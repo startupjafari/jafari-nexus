@@ -1,0 +1,397 @@
+//! Real shells on real PTYs (Unix). Every lifecycle test checks that nothing
+//! is left behind: shell, background jobs and threads.
+
+#![cfg(unix)]
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use jafari_pty::{
+    CloseMethod, Pty, PtyReader, PtyWriter, READ_CHUNK, ShellSpec, SpawnOptions, discover_shells,
+};
+
+fn bash() -> ShellSpec {
+    ShellSpec {
+        id: "bash".into(),
+        name: "Bash".into(),
+        program: PathBuf::from("/bin/bash"),
+        args: vec!["--noprofile".into(), "--norc".into()],
+    }
+}
+
+fn spawn(shell: ShellSpec) -> (Pty, Term) {
+    let (pty, reader, writer) = Pty::spawn(SpawnOptions {
+        shell,
+        cols: 80,
+        rows: 24,
+        cwd: None,
+        env: vec![
+            ("PS1".into(), "$ ".into()),
+            ("LANG".into(), "C.UTF-8".into()),
+        ],
+    })
+    .expect("spawn");
+    (
+        pty,
+        Term {
+            reader,
+            writer,
+            out: Vec::new(),
+            total: 0,
+        },
+    )
+}
+
+struct Term {
+    reader: PtyReader,
+    writer: PtyWriter,
+    out: Vec<u8>,
+    total: usize,
+}
+
+impl Term {
+    async fn send(&self, s: &str) {
+        self.writer.write_all(s.as_bytes()).await.expect("write");
+    }
+
+    /// Reads until `needle` shows up; keeps only a bounded tail in memory.
+    async fn expect(&mut self, needle: &str, limit: Duration) -> String {
+        let deadline = tokio::time::Instant::now() + limit;
+        let mut buf = vec![0u8; READ_CHUNK];
+        loop {
+            if let Some(pos) = find(&self.out, needle.as_bytes()) {
+                let text = String::from_utf8_lossy(&self.out[..pos + needle.len()]).into_owned();
+                self.out.drain(..pos + needle.len());
+                return text;
+            }
+            let n = tokio::time::timeout_at(deadline, self.reader.read(&mut buf))
+                .await
+                .unwrap_or_else(|_| {
+                    panic!(
+                        "timeout waiting for {needle:?}; tail: {:?}",
+                        String::from_utf8_lossy(&self.out[self.out.len().saturating_sub(300)..])
+                    )
+                })
+                .expect("read");
+            assert!(n > 0, "pty closed while waiting for {needle:?}");
+            self.total += n;
+            self.out.extend_from_slice(&buf[..n]);
+            if self.out.len() > 1 << 20 {
+                let cut = self.out.len() - (64 << 10);
+                self.out.drain(..cut);
+            }
+        }
+    }
+}
+
+fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
+    hay.windows(needle.len()).position(|w| w == needle)
+}
+
+/// Process exists and is not a zombie (portable: kill(pid, 0); /proc for zombies on Linux).
+fn alive(pid: u32) -> bool {
+    let Some(p) = rustix::process::Pid::from_raw(pid as i32) else {
+        return false;
+    };
+    if rustix::process::test_kill_process(p).is_err() {
+        return false;
+    }
+    match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
+        Ok(stat) => !stat
+            .rsplit(')')
+            .next()
+            .unwrap_or("")
+            .trim_start()
+            .starts_with('Z'),
+        Err(_) => true, // no /proc (macOS): the process exists
+    }
+}
+
+/// Threads of this process; `None` where /proc is unavailable (macOS).
+fn thread_count() -> Option<usize> {
+    std::fs::read_dir("/proc/self/task").ok().map(|d| d.count())
+}
+
+async fn wait_dead(pid: u32, limit: Duration) -> bool {
+    let deadline = Instant::now() + limit;
+    while alive(pid) {
+        if Instant::now() > deadline {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    true
+}
+
+/// Upper-casing keeps the marker out of the echoed command line.
+async fn background_job(t: &mut Term, cmd: &str) -> u32 {
+    t.send(&format!("{cmd} & echo m6:$!:pid | tr a-z A-Z\n"))
+        .await;
+    let text = t.expect(":PID", Duration::from_secs(5)).await;
+    text.rsplit("M6:")
+        .next()
+        .and_then(|s| s.split(':').next())
+        .and_then(|s| s.trim().parse().ok())
+        .expect("background pid")
+}
+
+#[tokio::test]
+async fn interactive_io_utf8_resize_and_ctrl_c() {
+    let (pty, mut t) = spawn(bash());
+    t.send("echo M1:$((6*7))\n").await;
+    t.expect("M1:42", Duration::from_secs(5)).await;
+
+    // UTF-8: Cyrillic, accents, emoji (4-byte), CJK (double width).
+    t.send("printf 'M2:%s\\n' 'мир héllo 🚀 漢字'\n").await;
+    t.expect("M2:мир héllo 🚀 漢字", Duration::from_secs(5))
+        .await;
+
+    pty.resize(132, 43).unwrap();
+    t.send("echo M3:$(stty size)\n").await;
+    t.expect("M3:43 132", Duration::from_secs(5)).await;
+
+    // Ctrl+C interrupts the foreground job; the shell survives.
+    t.send("sleep 30\n").await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    t.send("\x03").await;
+    t.send("echo M4:$((1+1))\n").await;
+    t.expect("M4:2", Duration::from_secs(5)).await;
+
+    assert!(pty.resize(0, 10).is_err(), "invalid size rejected");
+
+    t.send("exit 3\n").await;
+    let mut pty = pty;
+    let exit = tokio::time::timeout(Duration::from_secs(5), pty.wait_exit())
+        .await
+        .unwrap();
+    assert_eq!(exit.code, 3);
+    let report = pty.close().await;
+    assert_eq!(report.method, CloseMethod::AlreadyExited);
+}
+
+#[tokio::test]
+async fn large_output_streams_without_loss() {
+    let (pty, mut t) = spawn(bash());
+    let started = Instant::now();
+    // ~2.2 MiB of output.
+    t.send("seq 1 300000; echo m7:end | tr a-z A-Z\n").await;
+    let before = t.total;
+    t.expect("M7:END", Duration::from_secs(30)).await;
+    let bytes = t.total - before;
+    // 300000 lines of seq output + CRLF translation: at least the raw size.
+    assert!(bytes >= 2_088_895, "received only {bytes} bytes");
+    let secs = started.elapsed().as_secs_f64();
+    eprintln!(
+        "large output: {:.1} MiB in {secs:.2}s",
+        bytes as f64 / (1 << 20) as f64
+    );
+    pty.close().await;
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn unread_output_applies_backpressure_instead_of_buffering() {
+    let (pty, t) = spawn(bash());
+    let pid = pty.pid().unwrap();
+    // Nobody reads: the shell must block on a full PTY, not run ahead.
+    t.send("yes nexus-backpressure | head -c 50000000; echo M8:done\n")
+        .await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let children =
+        std::fs::read_to_string(format!("/proc/{pid}/task/{pid}/children")).unwrap_or_default();
+    assert!(
+        !children.trim().is_empty(),
+        "pipeline should still be running (blocked on the pty)"
+    );
+    let report = pty.close().await;
+    assert!(report.confirmed, "{report:?}");
+    drop(t);
+}
+
+/// The stress test required by ADR-0004: shell with a background job, closed
+/// 100 times; nothing may survive and no thread may leak.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn close_with_background_job_100_times_leaves_nothing() {
+    let threads_before = thread_count();
+    let mut hangups = 0;
+    let mut slowest = Duration::ZERO;
+    for i in 0..100 {
+        let (pty, mut t) = spawn(bash());
+        let shell = pty.pid().unwrap();
+        let job = background_job(&mut t, "sleep 1000").await;
+        let started = Instant::now();
+        let report = pty.close().await;
+        drop(t);
+        slowest = slowest.max(started.elapsed());
+        assert!(report.confirmed, "#{i}: {report:?}");
+        if report.method == CloseMethod::Hangup {
+            hangups += 1;
+        }
+        assert!(
+            wait_dead(shell, Duration::from_secs(2)).await,
+            "#{i}: shell {shell} alive"
+        );
+        if !wait_dead(job, Duration::from_secs(2)).await {
+            let status = std::fs::read_to_string(format!("/proc/{job}/status")).unwrap_or_default();
+            let stat = std::fs::read_to_string(format!("/proc/{job}/stat")).unwrap_or_default();
+            let pick = |k: &str| {
+                status
+                    .lines()
+                    .find(|l| l.starts_with(k))
+                    .unwrap_or("")
+                    .to_owned()
+            };
+            let _ = std::process::Command::new("kill")
+                .args(["-9", &job.to_string()])
+                .status();
+            panic!(
+                "#{i}: job {job} alive after {report:?}; {} {} {} {}; stat={stat}",
+                pick("State"),
+                pick("SigIgn"),
+                pick("SigBlk"),
+                pick("SigPnd")
+            );
+        }
+    }
+    // Waiter threads finish right after their shell exits.
+    if let Some(before) = threads_before {
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while thread_count().unwrap_or(0) > before && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let after = thread_count().unwrap_or(0);
+        assert!(after <= before, "threads leaked: {before} → {after}");
+    }
+    eprintln!("100 closes: {hangups} by hangup, slowest {slowest:?}");
+}
+
+#[tokio::test]
+async fn shell_ignoring_eof_still_exits_on_tty_hangup() {
+    // bash with SIGHUP ignored still leaves: its read() gets EOF/EIO.
+    let (pty, mut t) = spawn(bash());
+    let pid = pty.pid().unwrap();
+    t.send("trap '' HUP; echo m9:ready | tr a-z A-Z\n").await;
+    t.expect("M9:READY", Duration::from_secs(5)).await;
+    let report = pty.close().await;
+    assert_eq!(report.method, CloseMethod::Hangup, "{report:?}");
+    assert!(wait_dead(pid, Duration::from_secs(2)).await);
+}
+
+#[tokio::test]
+async fn process_ignoring_hangup_is_killed() {
+    // A "shell" that ignores SIGHUP and never reads the tty: only kill works.
+    let (pty, mut t) = spawn(ShellSpec {
+        id: "stubborn".into(),
+        name: "stubborn".into(),
+        program: "/bin/bash".into(),
+        args: vec![
+            "-c".into(),
+            "trap '' HUP; echo READY; exec sleep 1000".into(),
+        ],
+    });
+    let pid = pty.pid().unwrap();
+    t.expect("READY", Duration::from_secs(5)).await;
+    let report = pty.close().await;
+    assert_eq!(report.method, CloseMethod::Killed, "{report:?}");
+    assert!(report.confirmed);
+    assert!(report.elapsed_ms < 5_000.0, "{report:?}");
+    assert!(wait_dead(pid, Duration::from_secs(2)).await);
+}
+
+/// A process detached with setsid/nohup keeps the slave open. With a blocking
+/// reader the close would hang forever; ours must finish and leave the
+/// detached process alone (it is the user's), which we then clean up.
+#[tokio::test]
+async fn detached_process_does_not_block_close() {
+    let (pty, mut t) = spawn(bash());
+    let detached = background_job(&mut t, "setsid nohup sleep 1000 >/dev/null 2>&1").await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let report = tokio::time::timeout(Duration::from_secs(6), pty.close())
+        .await
+        .expect("close must not hang on a detached process");
+    assert!(report.confirmed, "{report:?}");
+    // The read side ends once all our fds are gone, even though `sleep` holds
+    // the slave: the reader is not a blocked thread.
+    drop(t);
+    // setsid'ed process may or may not still run (nohup ignores HUP); clean up.
+    let _ = std::process::Command::new("kill")
+        .args(["-9", &detached.to_string()])
+        .status();
+}
+
+#[tokio::test]
+async fn dropping_without_close_still_kills_the_shell() {
+    let (pty, t) = spawn(bash());
+    let pid = pty.pid().unwrap();
+    drop(pty);
+    drop(t);
+    assert!(
+        wait_dead(pid, Duration::from_secs(3)).await,
+        "shell {pid} leaked"
+    );
+}
+
+#[tokio::test]
+async fn reader_reports_end_of_output_after_exit() {
+    let (mut pty, mut t) = spawn(bash());
+    t.send("exit 0\n").await;
+    pty.wait_exit().await;
+    let mut buf = vec![0u8; READ_CHUNK];
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        let n = tokio::time::timeout_at(deadline, t.reader.read(&mut buf))
+            .await
+            .expect("EOF expected after the shell exited")
+            .unwrap();
+        if n == 0 {
+            break;
+        }
+    }
+    pty.close().await;
+}
+
+#[tokio::test]
+async fn posix_sh_and_discovered_shells_start() {
+    // `sh` (dash on Debian/Ubuntu) as a second, different shell.
+    if Path::new("/bin/sh").exists() {
+        let (pty, mut t) = spawn(ShellSpec {
+            id: "sh".into(),
+            name: "sh".into(),
+            program: "/bin/sh".into(),
+            args: vec![],
+        });
+        t.send("echo SH:$((40+2))\n").await;
+        t.expect("SH:42", Duration::from_secs(5)).await;
+        pty.close().await;
+    }
+    // Every discovered shell must at least start and accept `exit`.
+    for shell in discover_shells() {
+        let id = shell.id.clone();
+        let (mut pty, t) = spawn(shell);
+        t.send("exit\n").await;
+        let exit = tokio::time::timeout(Duration::from_secs(10), pty.wait_exit()).await;
+        assert!(exit.is_ok(), "{id} did not exit");
+        pty.close().await;
+    }
+}
+
+#[tokio::test]
+async fn zsh_when_available() {
+    let zsh = ["/bin/zsh", "/usr/bin/zsh"]
+        .into_iter()
+        .find(|p| Path::new(p).exists());
+    let Some(zsh) = zsh else {
+        eprintln!("SKIP: zsh is not installed on this machine");
+        return;
+    };
+    let (pty, mut t) = spawn(ShellSpec {
+        id: "zsh".into(),
+        name: "Zsh".into(),
+        program: zsh.into(),
+        args: vec!["-f".into()],
+    });
+    t.send("echo ZSH:$((40+2))\n").await;
+    t.expect("ZSH:42", Duration::from_secs(5)).await;
+    let report = pty.close().await;
+    assert!(report.confirmed);
+}

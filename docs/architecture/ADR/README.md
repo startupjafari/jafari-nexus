@@ -12,7 +12,7 @@
 | [0001](0001-desktop-shell-tauri-2.md) | Desktop-оболочка: Tauri 2 (стабильная ветка 2.x) | Accepted |
 | [0002](0002-ssh-library-russh.md) | SSH/SFTP: `russh` + `russh-sftp` | Accepted |
 | [0003](0003-host-key-verification-policy.md) | Политика проверки SSH host keys | Accepted |
-| [0004](0004-pty-backend.md) | PTY: `portable-pty` за собственным trait + обязательная процедура закрытия | Accepted with conditions (Phase 2) |
+| [0004](0004-pty-backend.md) | PTY: `portable-pty` за собственным trait + обязательная процедура закрытия (пересмотрена в Phase 2: настоящий hangup) | Accepted |
 | [0005](0005-storage-sqlite-rusqlite.md) | Хранилище: SQLite через `rusqlite` (bundled) | Accepted |
 | [0006](0006-secrets-storage.md) | Секреты: OS keychain через `keyring-core` + зашифрованный fallback-vault | Accepted |
 | [0007](0007-ipc-contract.md) | IPC: Tauri commands + Channels, типы через `ts-rs` | Accepted |

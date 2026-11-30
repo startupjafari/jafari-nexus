@@ -17,7 +17,18 @@ export function installFakeCore(seed: Partial<ConnectionGroup>[] = []) {
     createdAt: 0,
     updatedAt: 0,
   }));
-  let settings: Settings = { theme: 'dark' };
+  let settings: Settings = {
+    theme: 'dark',
+    terminal: {
+      fontSize: 13,
+      fontFamily: '',
+      scrollback: 5000,
+      cursorBlink: true,
+      copyOnSelect: false,
+      confirmMultilinePaste: true,
+      defaultShell: '',
+    },
+  };
   let seq = 100;
   const calls: { cmd: string; args: unknown }[] = [];
 
@@ -75,6 +86,8 @@ export function installFakeCore(seed: Partial<ConnectionGroup>[] = []) {
           return settings;
         case 'ipc_ping':
           return a.seq;
+        case 'shells_list':
+          return [{ id: 'bash', name: 'Bash', program: '/bin/bash', args: [] }];
         default:
           throw `unknown command ${cmd}`;
       }

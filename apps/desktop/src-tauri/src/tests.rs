@@ -226,3 +226,105 @@ fn core_is_shared_state() {
     let core = app.state::<Arc<Core>>();
     assert!(core.streams().is_empty());
 }
+
+#[test]
+fn shells_are_listed_with_absolute_programs() {
+    let (_dir, _app, w) = app();
+    let shells = invoke(&w, "shells_list", json!({})).unwrap();
+    let shells = shells.as_array().unwrap();
+    assert!(!shells.is_empty());
+    for s in shells {
+        assert!(s["id"].is_string() && s["name"].is_string());
+        assert!(std::path::Path::new(s["program"].as_str().unwrap()).is_absolute());
+    }
+}
+
+#[test]
+fn session_lifecycle_over_ipc() {
+    let (_dir, app, w) = app();
+    // A channel id as the JS side would send it; the mock webview drops frames.
+    let info = invoke(
+        &w,
+        "session_open_local",
+        json!({"shellId": null, "cols": 80, "rows": 24, "onOutput": "__CHANNEL__:1"}),
+    )
+    .unwrap();
+    assert_eq!(info["state"], "connected");
+    assert_eq!(info["kind"]["type"], "local");
+    let id = info["id"].as_str().unwrap().to_owned();
+
+    let list = invoke(&w, "sessions_list", json!({})).unwrap();
+    assert_eq!(list.as_array().unwrap().len(), 1);
+    assert_eq!(
+        invoke(&w, "session_write", json!({"id": id, "data": "echo hi\n"})).unwrap(),
+        Value::Null
+    );
+    assert_eq!(
+        invoke(
+            &w,
+            "session_resize",
+            json!({"id": id, "cols": 120, "rows": 40})
+        )
+        .unwrap(),
+        Value::Null
+    );
+    assert_eq!(
+        invoke(
+            &w,
+            "session_write",
+            json!({"id": id, "data": "\u{1b}[M !!", "binary": true})
+        )
+        .unwrap(),
+        Value::Null
+    );
+    let err = invoke(
+        &w,
+        "session_write",
+        json!({"id": id, "data": "я", "binary": true}),
+    )
+    .unwrap_err();
+    assert_eq!(err["code"], "validation.invalid");
+    let err = invoke(
+        &w,
+        "session_resize",
+        json!({"id": id, "cols": 0, "rows": 40}),
+    )
+    .unwrap_err();
+    assert_eq!(err["code"], "validation.invalid");
+
+    let report = invoke(&w, "session_close", json!({"id": id})).unwrap();
+    assert_eq!(report["confirmed"], true);
+    let err = invoke(&w, "session_write", json!({"id": id, "data": "x"})).unwrap_err();
+    assert_eq!(err["code"], "not_found");
+
+    use tauri::Manager;
+    let core = app.state::<Arc<Core>>();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while !core.sessions().list().is_empty() && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(core.sessions().list().is_empty());
+}
+
+#[test]
+fn unknown_shell_is_a_typed_error() {
+    let (_dir, _app, w) = app();
+    let err = invoke(
+        &w,
+        "session_open_local",
+        json!({"shellId": "nope", "cols": 80, "rows": 24, "onOutput": "__CHANNEL__:2"}),
+    )
+    .unwrap_err();
+    assert_eq!(err["code"], "pty.shell_not_found");
+}
+
+#[test]
+fn ui_log_accepts_known_levels_only() {
+    let (_dir, _app, w) = app();
+    assert_eq!(
+        invoke(&w, "ui_log", json!({"level": "error", "message": "boom"})).unwrap(),
+        Value::Null
+    );
+    let err = invoke(&w, "ui_log", json!({"level": "debug", "message": "x"})).unwrap_err();
+    assert_eq!(err["code"], "validation.invalid");
+}

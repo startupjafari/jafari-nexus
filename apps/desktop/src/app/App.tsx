@@ -4,26 +4,49 @@ import { Toasts } from '../components/Toasts';
 import { ConnectionsView } from '../features/connections/ConnectionsView';
 import { DiagnosticsView } from '../features/diagnostics/DiagnosticsView';
 import { SettingsView } from '../features/settings/SettingsView';
+import { allTerms } from '../features/terminal/registry';
+import { TERMINAL_THEMES, DEFAULT_FONT_STACK } from '../features/terminal/theme';
+import { TerminalView } from '../features/terminal/TerminalView';
 import { onCoreEvent } from '../ipc/events';
 import { describeError } from '../ipc/errors';
 import { AppShell } from '../layouts/AppShell';
 import { useGroups } from '../stores/groups';
+import { setAppChordFilter, useSessions } from '../stores/sessions';
 import { useSettings } from '../stores/settings';
 import { toast } from '../stores/toasts';
 import { useUi } from '../stores/ui';
-import { applyTheme } from './theme';
+import { runAction } from './actions';
+import { appShortcut } from './shortcuts';
+import { applyTheme, currentTheme } from './theme';
 
 export function App() {
   const view = useUi((s) => s.view);
-  const theme = useSettings((s) => s.settings?.theme ?? 'dark');
+  const settings = useSettings((s) => s.settings);
+  const theme = settings?.theme ?? 'dark';
 
-  useEffect(() => applyTheme(theme), [theme]);
+  useEffect(() => {
+    const undo = applyTheme(theme);
+    for (const h of allTerms()) h.term.options.theme = TERMINAL_THEMES[currentTheme()];
+    return undo;
+  }, [theme]);
+
+  // Live-apply terminal settings to open terminals.
+  useEffect(() => {
+    const t = settings?.terminal;
+    if (!t) return;
+    for (const h of allTerms()) {
+      h.term.options.fontSize = t.fontSize;
+      h.term.options.fontFamily = t.fontFamily.trim() || DEFAULT_FONT_STACK;
+      h.term.options.scrollback = t.scrollback;
+      h.term.options.cursorBlink = t.cursorBlink;
+      h.fit();
+    }
+  }, [settings?.terminal]);
 
   useEffect(() => {
     const fail = (e: unknown) => toast.error(describeError(e));
     useSettings.getState().load().catch(fail);
     useGroups.getState().load().catch(fail);
-    // Another window or the CLI may change data: refresh on core events.
     const unlisten = onCoreEvent((event) => {
       switch (event.type) {
         case 'groupsChanged':
@@ -32,15 +55,34 @@ export function App() {
         case 'settingsChanged':
           useSettings.getState().load().catch(fail);
           break;
+        case 'sessionChanged':
+        case 'sessionClosed':
+          useSessions.getState().applyEvent(event);
+          break;
       }
     });
+    // App chords pass through xterm to the window listener below.
+    setAppChordFilter((e) => appShortcut(e) !== null);
+    const onKey = (e: KeyboardEvent) => {
+      const action = appShortcut(e);
+      if (!action) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void runAction(action);
+    };
+    window.addEventListener('keydown', onKey);
     return () => {
+      window.removeEventListener('keydown', onKey);
       void unlisten.then((f) => f());
     };
   }, []);
 
   return (
     <AppShell>
+      {/* Terminals stay mounted so switching sections never drops their layout. */}
+      <div className={view === 'terminals' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
+        <TerminalView />
+      </div>
       {view === 'connections' && <ConnectionsView />}
       {view === 'diagnostics' && <DiagnosticsView />}
       {view === 'settings' && <SettingsView />}

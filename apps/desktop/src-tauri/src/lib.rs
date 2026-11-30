@@ -40,6 +40,14 @@ nexus_commands![
     ipc_ping,
     ipc_benchmark,
     stream_ack,
+    shells_list,
+    sessions_list,
+    session_open_local,
+    session_attach,
+    session_write,
+    session_resize,
+    session_close,
+    ui_log,
 ];
 
 /// Adds the core, the IPC handler and the event bridge to a builder.
@@ -93,12 +101,23 @@ pub fn run() {
         Ok(c) => c,
         Err(e) => fatal(&format!("cannot open the database: {e}")),
     };
-    let result = build(tauri::Builder::default(), core).run(tauri::generate_context!());
-    if let Err(e) = result {
-        tracing::error!(error = %e, "Tauri runtime failed");
-        fatal(&e.to_string());
-    }
-    tracing::info!("Jafari Nexus stopped");
+    let app = match build(tauri::Builder::default(), core.clone()).build(tauri::generate_context!())
+    {
+        Ok(app) => app,
+        Err(e) => fatal(&format!("cannot start the window: {e}")),
+    };
+    app.run(move |_app, event| {
+        if let tauri::RunEvent::Exit = event {
+            // Close every terminal properly (ADR-0004) before the process ends.
+            let reports = tauri::async_runtime::block_on(core.sessions().shutdown());
+            let unconfirmed = reports.iter().filter(|r| !r.confirmed).count();
+            tracing::info!(
+                sessions = reports.len(),
+                unconfirmed,
+                "Jafari Nexus stopped"
+            );
+        }
+    });
 }
 
 fn fatal(msg: &str) -> ! {

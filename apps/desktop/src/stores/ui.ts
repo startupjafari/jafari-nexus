@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type View = 'connections' | 'settings' | 'diagnostics';
+export type View = 'terminals' | 'connections' | 'settings' | 'diagnostics';
 
 interface UiState {
   view: View;
@@ -8,6 +8,6 @@ interface UiState {
 }
 
 export const useUi = create<UiState>((set) => ({
-  view: 'connections',
+  view: 'terminals',
   setView: (view) => set({ view }),
 }));

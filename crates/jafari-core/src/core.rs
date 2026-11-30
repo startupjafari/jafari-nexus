@@ -9,6 +9,7 @@ use ts_rs::TS;
 use crate::bench::{self, BenchReport, BenchRequest, FrameSink};
 use crate::events::{CoreEvent, EventBus};
 use crate::flow::StreamRegistry;
+use crate::session::SessionManager;
 use crate::{CoreError, CoreResult, Paths};
 
 /// Static facts about this build and installation (shown in Diagnostics).
@@ -34,6 +35,7 @@ pub struct Core {
     storage: Storage,
     events: EventBus,
     streams: StreamRegistry,
+    sessions: SessionManager,
 }
 
 impl Core {
@@ -51,11 +53,14 @@ impl Core {
 
     /// Core over an existing storage handle (tests, in-memory diagnostics).
     pub fn with_storage(paths: Paths, storage: Storage) -> Self {
+        let events = EventBus::new();
+        let streams = StreamRegistry::default();
         Self {
             paths,
             storage,
-            events: EventBus::new(),
-            streams: StreamRegistry::default(),
+            sessions: SessionManager::new(events.clone(), streams.clone()),
+            events,
+            streams,
         }
     }
 
@@ -65,6 +70,10 @@ impl Core {
 
     pub fn streams(&self) -> &StreamRegistry {
         &self.streams
+    }
+
+    pub fn sessions(&self) -> &SessionManager {
+        &self.sessions
     }
 
     pub fn paths(&self) -> &Paths {

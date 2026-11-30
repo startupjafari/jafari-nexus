@@ -12,4 +12,12 @@ pub const COMMANDS: &[&str] = &[
     "ipc_ping",
     "ipc_benchmark",
     "stream_ack",
+    "shells_list",
+    "sessions_list",
+    "session_open_local",
+    "session_attach",
+    "session_write",
+    "session_resize",
+    "session_close",
+    "ui_log",
 ];

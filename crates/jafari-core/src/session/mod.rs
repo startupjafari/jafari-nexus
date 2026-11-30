@@ -1,0 +1,258 @@
+//! Session Manager: one lifecycle for every terminal session (spec §2, item 6).
+//!
+//! Each session is an actor (a Tokio task) that owns its backend — a local
+//! PTY now, an SSH channel from Phase 3. The outside world talks to it with
+//! messages; only the actor changes the session's state (OVERVIEW §6).
+//!
+//! Output path (ADR-0007): backend → actor → batches of up to 64 KiB or 16 ms
+//! → [`FrameSink`] → UI → `ack`. Above the high watermark the actor stops
+//! reading the backend, so backpressure reaches the shell / server.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, Weak};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use jafari_pty::{CloseReport, ExitInfo, ShellSpec};
+use serde::Serialize;
+use tokio::sync::{mpsc, oneshot, watch};
+use ts_rs::TS;
+
+use crate::events::{CoreEvent, EventBus};
+use crate::flow::{FrameSink, StreamRegistry};
+use crate::{CoreError, CoreResult, ErrorPayload};
+
+mod local;
+
+pub use local::LocalSpawn;
+
+/// Largest single input write accepted from the UI (it splits bigger pastes).
+pub const MAX_INPUT_BYTES: usize = 1 << 20;
+/// Output batching (ADR-0007).
+pub const BATCH_BYTES: usize = 64 * 1024;
+pub const BATCH_DELAY: std::time::Duration = std::time::Duration::from_millis(16);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum SessionState {
+    Idle,
+    Connecting,
+    Connected,
+    Reconnecting,
+    Disconnected,
+    Error,
+    Closing,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, TS)]
+#[serde(tag = "type", rename_all = "camelCase")]
+#[ts(export)]
+pub enum SessionKind {
+    #[serde(rename_all = "camelCase")]
+    Local {
+        shell_id: String,
+        shell_name: String,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SessionInfo {
+    pub id: String,
+    pub kind: SessionKind,
+    pub title: String,
+    pub state: SessionState,
+    /// How the shell ended, once it has.
+    pub exit: Option<ExitInfo>,
+    pub error: Option<ErrorPayload>,
+    #[ts(type = "number")]
+    pub created_at: i64,
+}
+
+pub(crate) enum Command {
+    Resize {
+        cols: u16,
+        rows: u16,
+        reply: oneshot::Sender<CoreResult<()>>,
+    },
+    Attach(Box<dyn FrameSink>),
+    Close(oneshot::Sender<CloseReport>),
+}
+
+/// Handle the manager keeps for a running session.
+struct Entry {
+    commands: mpsc::Sender<Command>,
+    input: mpsc::Sender<Vec<u8>>,
+    info: watch::Receiver<SessionInfo>,
+}
+
+/// Shared context every actor needs.
+#[derive(Clone, Debug)]
+pub(crate) struct Ctx {
+    pub events: EventBus,
+    pub streams: StreamRegistry,
+}
+
+type SessionMap = Mutex<HashMap<String, EntryRef>>;
+
+#[derive(Debug)]
+pub struct SessionManager {
+    ctx: Ctx,
+    sessions: Arc<SessionMap>,
+}
+
+/// `Entry` is not `Debug` (it holds channels); wrap it for the manager.
+struct EntryRef(Arc<Entry>);
+
+impl std::fmt::Debug for EntryRef {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Session")
+            .field("info", &*self.0.info.borrow())
+            .finish()
+    }
+}
+
+impl SessionManager {
+    pub(crate) fn new(events: EventBus, streams: StreamRegistry) -> Self {
+        Self {
+            ctx: Ctx { events, streams },
+            sessions: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, EntryRef>> {
+        self.sessions.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn entry(&self, id: &str) -> CoreResult<Arc<Entry>> {
+        self.lock()
+            .get(id)
+            .map(|e| e.0.clone())
+            .ok_or_else(|| CoreError::NotFound(format!("session not found: {id}")))
+    }
+
+    pub fn shells(&self) -> Vec<ShellSpec> {
+        jafari_pty::discover_shells()
+    }
+
+    /// Opens a local terminal with `shell_id` (or the default shell).
+    pub async fn open_local(
+        &self,
+        spawn: LocalSpawn,
+        sink: Box<dyn FrameSink>,
+    ) -> CoreResult<SessionInfo> {
+        let id = uuid::Uuid::new_v4().to_string();
+        let started = local::start(id.clone(), spawn, sink, self.ctx.clone())?;
+        let info = started.info.borrow().clone();
+        self.lock().insert(
+            id.clone(),
+            EntryRef(Arc::new(Entry {
+                commands: started.commands,
+                input: started.input,
+                info: started.info,
+            })),
+        );
+        // Forget the session once its actor has finished (closed).
+        let finished = started.finished;
+        let sessions: Weak<SessionMap> = Arc::downgrade(&self.sessions);
+        let ctx = self.ctx.clone();
+        tokio::spawn(async move {
+            let _ = finished.await;
+            ctx.streams.remove(&id);
+            if let Some(map) = sessions.upgrade() {
+                map.lock().unwrap_or_else(|p| p.into_inner()).remove(&id);
+            }
+            ctx.events.publish(CoreEvent::SessionClosed { id });
+        });
+        Ok(info)
+    }
+
+    pub fn list(&self) -> Vec<SessionInfo> {
+        let mut all: Vec<_> = self
+            .lock()
+            .values()
+            .map(|e| e.0.info.borrow().clone())
+            .collect();
+        all.sort_by_key(|s| s.created_at);
+        all
+    }
+
+    pub fn get(&self, id: &str) -> CoreResult<SessionInfo> {
+        Ok(self.entry(id)?.info.borrow().clone())
+    }
+
+    /// User input. Queued to the session's writer, so a full PTY input
+    /// buffer never blocks output processing.
+    pub async fn write(&self, id: &str, data: Vec<u8>) -> CoreResult<()> {
+        if data.len() > MAX_INPUT_BYTES {
+            return Err(CoreError::invalid(
+                "data",
+                format!("at most {MAX_INPUT_BYTES} bytes per write"),
+            ));
+        }
+        let entry = self.entry(id)?;
+        entry
+            .input
+            .send(data)
+            .await
+            .map_err(|_| CoreError::Conflict("session is closing".into()))
+    }
+
+    pub async fn resize(&self, id: &str, cols: u16, rows: u16) -> CoreResult<()> {
+        let (reply, rx) = oneshot::channel();
+        self.send(id, Command::Resize { cols, rows, reply }).await?;
+        rx.await
+            .map_err(|_| CoreError::Conflict("session is closing".into()))?
+    }
+
+    /// Points the session's output at a new consumer (e.g. after the UI reloaded).
+    pub async fn attach(&self, id: &str, sink: Box<dyn FrameSink>) -> CoreResult<()> {
+        self.send(id, Command::Attach(sink)).await
+    }
+
+    /// Closes the session and waits for the close procedure to finish.
+    pub async fn close(&self, id: &str) -> CoreResult<CloseReport> {
+        let (reply, rx) = oneshot::channel();
+        self.send(id, Command::Close(reply)).await?;
+        rx.await
+            .map_err(|_| CoreError::Internal("session ended without a close report".into()))
+    }
+
+    /// Closes every session concurrently (application exit).
+    pub async fn shutdown(&self) -> Vec<CloseReport> {
+        let ids: Vec<String> = self.lock().keys().cloned().collect();
+        let mut tasks = tokio::task::JoinSet::new();
+        for id in ids {
+            if let Ok(entry) = self.entry(&id) {
+                tasks.spawn(async move {
+                    let (reply, rx) = oneshot::channel();
+                    entry.commands.send(Command::Close(reply)).await.ok()?;
+                    rx.await.ok()
+                });
+            }
+        }
+        let mut reports = Vec::new();
+        while let Some(r) = tasks.join_next().await {
+            if let Ok(Some(report)) = r {
+                reports.push(report);
+            }
+        }
+        reports
+    }
+
+    async fn send(&self, id: &str, cmd: Command) -> CoreResult<()> {
+        self.entry(id)?
+            .commands
+            .send(cmd)
+            .await
+            .map_err(|_| CoreError::Conflict("session is closing".into()))
+    }
+}
+
+pub(crate) fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+        .unwrap_or(0)
+}

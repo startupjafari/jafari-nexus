@@ -3,6 +3,7 @@ resolver = "3"
 members = [
     "crates/jafari-core",
     "crates/jafari-storage",
+    "crates/jafari-pty",
     "apps/desktop/src-tauri",
 ]
 # The Phase 0 spike is standalone and stays out of the product workspace.
@@ -18,6 +19,7 @@ publish = false
 [workspace.dependencies]
 jafari-core = { path = "crates/jafari-core" }
 jafari-storage = { path = "crates/jafari-storage" }
+jafari-pty = { path = "crates/jafari-pty" }
 
 tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "net"] }
 serde = { version = "1.0", features = ["derive"] }

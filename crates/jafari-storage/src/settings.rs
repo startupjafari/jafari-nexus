@@ -27,16 +27,82 @@ pub enum Theme {
 #[ts(export)]
 pub struct Settings {
     pub theme: Theme,
+    pub terminal: TerminalSettings,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { theme: Theme::Dark }
+        Self {
+            theme: Theme::Dark,
+            terminal: TerminalSettings::default(),
+        }
+    }
+}
+
+/// Terminal behaviour (spec §2 items 3 and 22).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct TerminalSettings {
+    pub font_size: u8,
+    /// CSS font-family list; empty = the built-in monospace stack.
+    pub font_family: String,
+    /// Lines kept per terminal. Bounded: scrollback is the main per-tab RAM cost.
+    pub scrollback: u32,
+    pub cursor_blink: bool,
+    /// Copy the selection to the clipboard as soon as it is made.
+    pub copy_on_select: bool,
+    /// Ask before pasting text that contains line breaks (it may run commands).
+    pub confirm_multiline_paste: bool,
+    /// Shell id for new local terminals; the system default when empty.
+    pub default_shell: String,
+}
+
+pub const SCROLLBACK_MIN: u32 = 100;
+pub const SCROLLBACK_MAX: u32 = 100_000;
+
+impl Default for TerminalSettings {
+    fn default() -> Self {
+        Self {
+            font_size: 13,
+            font_family: String::new(),
+            scrollback: 5_000,
+            cursor_blink: true,
+            copy_on_select: false,
+            confirm_multiline_paste: true,
+            default_shell: String::new(),
+        }
     }
 }
 
 impl Settings {
     pub fn validate(&self) -> StorageResult<()> {
+        let t = &self.terminal;
+        if !(8..=32).contains(&t.font_size) {
+            return Err(StorageError::invalid("terminal.fontSize", "must be 8..=32"));
+        }
+        if !(SCROLLBACK_MIN..=SCROLLBACK_MAX).contains(&t.scrollback) {
+            return Err(StorageError::invalid(
+                "terminal.scrollback",
+                format!("must be {SCROLLBACK_MIN}..={SCROLLBACK_MAX}"),
+            ));
+        }
+        if t.font_family.chars().count() > 200
+            || t.font_family
+                .chars()
+                .any(|c| c.is_control() || matches!(c, ';' | '{' | '}'))
+        {
+            return Err(StorageError::invalid(
+                "terminal.fontFamily",
+                "at most 200 characters, no control characters, ';' or braces",
+            ));
+        }
+        if t.default_shell.len() > 64 || t.default_shell.chars().any(char::is_control) {
+            return Err(StorageError::invalid(
+                "terminal.defaultShell",
+                "invalid shell id",
+            ));
+        }
         Ok(())
     }
 }
@@ -86,6 +152,7 @@ mod tests {
         let saved = s
             .save_settings(&Settings {
                 theme: Theme::Light,
+                ..Settings::default()
             })
             .unwrap();
         assert_eq!(saved.theme, Theme::Light);
@@ -102,6 +169,41 @@ mod tests {
             )
             .unwrap();
         assert_eq!(s.load_settings().unwrap(), Settings::default());
+    }
+
+    #[test]
+    fn terminal_settings_are_validated() {
+        let s = Storage::open_in_memory().unwrap();
+        let mut bad = Settings::default();
+        bad.terminal.scrollback = SCROLLBACK_MAX + 1;
+        assert!(matches!(
+            s.save_settings(&bad),
+            Err(StorageError::Invalid { .. })
+        ));
+        let mut bad = Settings::default();
+        bad.terminal.font_size = 4;
+        assert!(s.save_settings(&bad).is_err());
+        let mut bad = Settings::default();
+        bad.terminal.font_family = "x; } body { display:none".into();
+        assert!(s.save_settings(&bad).is_err(), "CSS injection rejected");
+        let mut ok = Settings::default();
+        ok.terminal.scrollback = 20_000;
+        ok.terminal.font_family = "'JetBrains Mono', monospace".into();
+        assert_eq!(s.save_settings(&ok).unwrap().terminal.scrollback, 20_000);
+    }
+
+    #[test]
+    fn settings_from_an_older_build_get_terminal_defaults() {
+        let s = Storage::open_in_memory().unwrap();
+        s.conn()
+            .execute(
+                "INSERT INTO settings (key, value, updated_at) VALUES (?1, ?2, 0)",
+                params![KEY, r#"{"theme":"light"}"#],
+            )
+            .unwrap();
+        let loaded = s.load_settings().unwrap();
+        assert_eq!(loaded.theme, Theme::Light);
+        assert_eq!(loaded.terminal, TerminalSettings::default());
     }
 
     #[test]

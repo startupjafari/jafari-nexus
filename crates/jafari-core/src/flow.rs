@@ -13,6 +13,12 @@ use std::sync::{Arc, Mutex};
 
 use tokio::sync::Notify;
 
+/// Delivers one frame to the consumer (a Tauri Channel in Desktop). An error
+/// means the consumer is gone.
+pub trait FrameSink: Send {
+    fn send(&mut self, frame: Vec<u8>) -> Result<(), String>;
+}
+
 pub const DEFAULT_HIGH_WATERMARK: u64 = 1 << 20;
 pub const DEFAULT_LOW_WATERMARK: u64 = 256 << 10;
 

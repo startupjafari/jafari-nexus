@@ -3,10 +3,13 @@ import type {
   AppInfo,
   BenchReport,
   BenchRequest,
+  CloseReport,
   CommandName,
   ConnectionGroup,
   GroupInput,
+  SessionInfo,
   Settings,
+  ShellSpec,
 } from '@jafari-nexus/shared-types';
 
 import { toIpcError } from './errors';
@@ -18,6 +21,12 @@ export async function call<T>(cmd: CommandName, args?: Record<string, unknown>):
   } catch (e) {
     throw toIpcError(e);
   }
+}
+
+function channel(onFrame: (frame: ArrayBuffer) => void): Channel<ArrayBuffer> {
+  const ch = new Channel<ArrayBuffer>();
+  ch.onmessage = onFrame;
+  return ch;
 }
 
 export const api = {
@@ -35,6 +44,24 @@ export const api = {
 
   ipcPing: (seq: number) => call<number>('ipc_ping', { seq }),
   streamAck: (streamId: string, bytes: number) => call<boolean>('stream_ack', { streamId, bytes }),
+
+  shellsList: () => call<ShellSpec[]>('shells_list'),
+  sessionsList: () => call<SessionInfo[]>('sessions_list'),
+  /** Opens a local shell; output arrives as binary frames on `onOutput`. */
+  sessionOpenLocal: (
+    shellId: string | null,
+    cols: number,
+    rows: number,
+    onOutput: (frame: ArrayBuffer) => void,
+  ) =>
+    call<SessionInfo>('session_open_local', { shellId, cols, rows, onOutput: channel(onOutput) }),
+  sessionAttach: (id: string, onOutput: (frame: ArrayBuffer) => void) =>
+    call<void>('session_attach', { id, onOutput: channel(onOutput) }),
+  sessionWrite: (id: string, data: string, binary = false) =>
+    call<void>('session_write', { id, data, binary }),
+  sessionResize: (id: string, cols: number, rows: number) =>
+    call<void>('session_resize', { id, cols, rows }),
+  sessionClose: (id: string) => call<CloseReport>('session_close', { id }),
 
   /** Streams binary frames to `onFrame`; each frame is acknowledged after processing. */
   ipcBenchmark: (

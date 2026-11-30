@@ -13,10 +13,13 @@ pub mod events;
 pub mod flow;
 pub mod logging;
 pub mod paths;
+pub mod session;
 
 pub use crate::core::{AppInfo, Core};
 pub use error::{CoreError, CoreResult, ErrorPayload};
 pub use events::{CoreEvent, EventBus};
+pub use jafari_pty as pty;
 pub use jafari_storage as storage;
 pub use logging::Sensitive;
 pub use paths::Paths;
+pub use session::{SessionInfo, SessionKind, SessionManager, SessionState};

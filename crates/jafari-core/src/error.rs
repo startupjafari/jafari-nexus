@@ -20,6 +20,13 @@ pub enum CoreError {
     Storage(String),
     #[error("{0}")]
     Internal(String),
+    /// A domain-specific failure with its own stable code (e.g. `pty.spawn_failed`).
+    #[error("{message}")]
+    Domain {
+        code: &'static str,
+        message: String,
+        details: Option<serde_json::Value>,
+    },
 }
 
 /// Wire form of every error crossing IPC: `{ code, message, details? }`.
@@ -34,6 +41,26 @@ pub struct ErrorPayload {
 }
 
 impl CoreError {
+    pub fn domain(code: &'static str, message: impl Into<String>) -> Self {
+        Self::Domain {
+            code,
+            message: message.into(),
+            details: None,
+        }
+    }
+
+    pub fn domain_with(
+        code: &'static str,
+        message: impl Into<String>,
+        details: serde_json::Value,
+    ) -> Self {
+        Self::Domain {
+            code,
+            message: message.into(),
+            details: Some(details),
+        }
+    }
+
     pub fn invalid(field: impl Into<String>, reason: impl Into<String>) -> Self {
         Self::Invalid {
             field: field.into(),
@@ -49,12 +76,14 @@ impl CoreError {
             Self::Invalid { .. } => "validation.invalid",
             Self::Storage(_) => "storage.failure",
             Self::Internal(_) => "internal",
+            Self::Domain { code, .. } => code,
         }
     }
 
     pub fn payload(&self) -> ErrorPayload {
         let details = match self {
             Self::Invalid { field, .. } => Some(serde_json::json!({ "field": field })),
+            Self::Domain { details, .. } => details.clone(),
             _ => None,
         };
         ErrorPayload {

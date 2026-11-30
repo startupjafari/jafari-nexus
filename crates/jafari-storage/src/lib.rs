@@ -25,7 +25,7 @@ mod util;
 
 pub use error::{StorageError, StorageResult};
 pub use groups::{ConnectionGroup, GroupInput};
-pub use settings::{Settings, Theme};
+pub use settings::{Settings, TerminalSettings, Theme};
 
 /// Thread-safe handle to the application database.
 ///

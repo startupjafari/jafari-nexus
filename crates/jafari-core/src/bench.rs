@@ -16,10 +16,7 @@ pub const MIN_FRAME: usize = 1 << 10;
 pub const MAX_FRAME: usize = 1 << 20;
 const DRAIN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// Delivers one frame to the consumer. An error means the consumer is gone.
-pub trait FrameSink: Send {
-    fn send(&mut self, frame: Vec<u8>) -> Result<(), String>;
-}
+pub use crate::flow::FrameSink;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]

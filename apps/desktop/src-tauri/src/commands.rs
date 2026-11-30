@@ -99,3 +99,113 @@ pub async fn ipc_benchmark(
 pub fn stream_ack(core: CoreState<'_>, stream_id: String, bytes: u64) -> bool {
     core.ack(&stream_id, bytes)
 }
+
+// ---- terminal sessions -----------------------------------------------------
+
+use jafari_core::SessionInfo;
+use jafari_core::pty::{CloseReport, ShellSpec};
+use jafari_core::session::LocalSpawn;
+
+#[tauri::command]
+pub fn shells_list(core: CoreState<'_>) -> Vec<ShellSpec> {
+    core.sessions().shells()
+}
+
+#[tauri::command]
+pub fn sessions_list(core: CoreState<'_>) -> Vec<SessionInfo> {
+    core.sessions().list()
+}
+
+/// Opens a local terminal; its output streams to `on_output` as binary frames.
+#[tauri::command]
+pub async fn session_open_local(
+    core: CoreState<'_>,
+    shell_id: Option<String>,
+    cols: u16,
+    rows: u16,
+    on_output: Channel<InvokeResponseBody>,
+) -> CmdResult<SessionInfo> {
+    core.sessions()
+        .open_local(
+            LocalSpawn {
+                shell_id: shell_id.filter(|s| !s.is_empty()),
+                cols,
+                rows,
+                cwd: None,
+            },
+            Box::new(ChannelSink(on_output)),
+        )
+        .await
+        .map_err(err)
+}
+
+/// Re-attaches a running session's output to a new channel (UI reload).
+#[tauri::command]
+pub async fn session_attach(
+    core: CoreState<'_>,
+    id: String,
+    on_output: Channel<InvokeResponseBody>,
+) -> CmdResult<()> {
+    core.sessions()
+        .attach(&id, Box::new(ChannelSink(on_output)))
+        .await
+        .map_err(err)
+}
+
+/// Keyboard input / paste. Text from xterm.js is UTF-8; `binary` input
+/// (xterm `onBinary`, e.g. X10 mouse reports) carries one byte per char.
+#[tauri::command]
+pub async fn session_write(
+    core: CoreState<'_>,
+    id: String,
+    data: String,
+    binary: Option<bool>,
+) -> CmdResult<()> {
+    let bytes = if binary.unwrap_or(false) {
+        binary_string_to_bytes(&data).map_err(err)?
+    } else {
+        data.into_bytes()
+    };
+    core.sessions().write(&id, bytes).await.map_err(err)
+}
+
+fn binary_string_to_bytes(data: &str) -> Result<Vec<u8>, CoreError> {
+    data.chars()
+        .map(|c| u8::try_from(u32::from(c)))
+        .collect::<Result<_, _>>()
+        .map_err(|_| CoreError::invalid("data", "binary input must be 8-bit"))
+}
+
+#[tauri::command]
+pub async fn session_resize(
+    core: CoreState<'_>,
+    id: String,
+    cols: u16,
+    rows: u16,
+) -> CmdResult<()> {
+    core.sessions().resize(&id, cols, rows).await.map_err(err)
+}
+
+#[tauri::command]
+pub async fn session_close(core: CoreState<'_>, id: String) -> CmdResult<CloseReport> {
+    core.sessions().close(&id).await.map_err(err)
+}
+
+// ---- diagnostics -----------------------------------------------------------
+
+/// Longest UI log message kept (the UI could otherwise flood the log).
+const UI_LOG_MAX: usize = 4000;
+
+/// Frontend errors and warnings go to the application log, so a broken
+/// WebView leaves a trace (there is no console in release builds).
+#[tauri::command]
+pub fn ui_log(level: String, message: String) -> CmdResult<()> {
+    let text: String = message.chars().take(UI_LOG_MAX).collect();
+    match level.as_str() {
+        "error" => tracing::error!(target: "ui", message = ?text),
+        "warn" => tracing::warn!(target: "ui", message = ?text),
+        "info" => tracing::info!(target: "ui", message = ?text),
+        _ => return Err(CoreError::invalid("level", "error | warn | info").payload()),
+    }
+    Ok(())
+}

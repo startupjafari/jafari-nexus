@@ -15,6 +15,14 @@
     "allow-groups-reorder",
     "allow-ipc-ping",
     "allow-ipc-benchmark",
-    "allow-stream-ack"
+    "allow-stream-ack",
+    "allow-shells-list",
+    "allow-sessions-list",
+    "allow-session-open-local",
+    "allow-session-attach",
+    "allow-session-write",
+    "allow-session-resize",
+    "allow-session-close",
+    "allow-ui-log"
   ]
 }

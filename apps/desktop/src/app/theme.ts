@@ -16,3 +16,8 @@ export function applyTheme(theme: Theme): () => void {
   media.addEventListener('change', set);
   return () => media.removeEventListener('change', set);
 }
+
+/** The theme actually shown right now (resolved "system"). */
+export function currentTheme(): 'dark' | 'light' {
+  return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+}

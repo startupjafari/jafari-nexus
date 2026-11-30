@@ -6,6 +6,8 @@ use serde::Serialize;
 use tokio::sync::broadcast;
 use ts_rs::TS;
 
+use crate::session::SessionInfo;
+
 /// Every event the core publishes.
 #[derive(Clone, Debug, PartialEq, Serialize, TS)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -15,6 +17,10 @@ pub enum CoreEvent {
     GroupsChanged,
     /// Settings were saved.
     SettingsChanged,
+    /// A session was opened or changed state (connected, exited, …).
+    SessionChanged { session: SessionInfo },
+    /// A session finished its close procedure and is gone.
+    SessionClosed { id: String },
 }
 
 /// Broadcast bus. A slow subscriber loses old events (and is told how many)

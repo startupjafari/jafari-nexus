@@ -4,8 +4,8 @@
 SSH-туннелей и workspaces. Desktop (Tauri 2 + React) и CLI на одном Rust Core.
 Local-first: без аккаунтов, облака и ИИ.
 
-> **Статус: Phase 1 — Core Foundation.** Rust workspace (`jafari-core`, `jafari-storage`),
-> Tauri 2 + React-оболочка, SQLite с миграциями, типизированный IPC, события, логирование и CI.
+> **Статус: Phase 2 — Local Terminal.** Локальные терминалы (PTY + xterm.js) поверх
+> Rust Core (`jafari-core`, `jafari-storage`, `jafari-pty`), Tauri 2 + React, SQLite, типизированный IPC, CI.
 > Разработка идёт по этапам из спецификации.
 
 ## Быстрый старт

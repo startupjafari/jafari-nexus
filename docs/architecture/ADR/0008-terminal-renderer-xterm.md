@@ -44,3 +44,18 @@
 Phase 2: Unicode/emoji/CJK ширины, большой вывод (`seq`, `cat` бинарного файла),
 resize, поиск, копирование/вставка, переключение рендерера при потере WebGL-контекста
 на трёх ОС.
+
+## Дополнение Phase 2 (2026-11-30): `freezePrototype` выключен
+
+В Phase 1 в `tauri.conf.json` был включён `app.security.freezePrototype` (защита от
+prototype pollution). С xterm.js 6 он ломает загрузку интерфейса: модуль клавиатурных
+кодов (наследие VS Code) делает `KeyCodeUtils.toString = function …`, а присваивание
+собственного свойства, которое существует в замороженном `Object.prototype` как
+неизменяемое, в strict mode бросает `TypeError: Attempted to assign to readonly property`
+(«override mistake»). Ошибка видна только в WebView Tauri (в Chromium-превью
+прототипы не заморожены) и была поймана через новый журнал ошибок UI (`ui_log`).
+
+Решение: `freezePrototype: false`. Защита от внедрения кода держится на строгом CSP
+(`script-src 'self'`, без `unsafe-eval`/inline), на capabilities (окно может вызывать только
+перечисленные команды) и на том, что UI не получает секретов. Перепроверить при
+обновлении xterm.js (Phase 8).

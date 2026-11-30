@@ -77,3 +77,16 @@ dialog::backdrop {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+
+/* xterm hosts: fill the pane; the terminal manages its own selection. */
+.nx-term-host {
+  height: 100%;
+  width: 100%;
+}
+.nx-terminal .xterm {
+  height: 100%;
+  user-select: none;
+}
+.nx-terminal .xterm-viewport {
+  background-color: var(--nx-terminal-bg) !important;
+}

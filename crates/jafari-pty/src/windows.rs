@@ -1,0 +1,212 @@
+//! Windows backend: ConPTY through portable-pty. Its pipes are blocking, so
+//! one reader and one writer thread per terminal feed bounded channels.
+
+use std::io::{self, Read, Write};
+use std::sync::{Arc, Mutex};
+
+use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
+use tokio::sync::{mpsc, watch};
+
+use crate::{ExitInfo, PtyError, PtyResult, READ_CHUNK, SpawnOptions, home_dir, terminal_env};
+
+/// Chunks queued between the reader thread and the consumer. Small on
+/// purpose: when the consumer stops (flow control), the thread blocks and
+/// ConPTY stops reading from the shell.
+const READ_QUEUE: usize = 4;
+
+pub(crate) struct PtyImpl {
+    master: Arc<Mutex<Option<Box<dyn MasterPty + Send>>>>,
+    killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
+    exit: watch::Receiver<Option<ExitInfo>>,
+}
+
+pub(crate) struct ReaderImpl {
+    rx: mpsc::Receiver<Vec<u8>>,
+    pending: Vec<u8>,
+    offset: usize,
+}
+
+#[derive(Clone)]
+pub(crate) struct WriterImpl {
+    tx: mpsc::Sender<Vec<u8>>,
+}
+
+type Spawned = (PtyImpl, ReaderImpl, WriterImpl, Option<u32>);
+
+pub(crate) fn spawn(
+    opts: &SpawnOptions,
+    exit_tx: watch::Sender<Option<ExitInfo>>,
+) -> PtyResult<Spawned> {
+    let pair = native_pty_system()
+        .openpty(PtySize {
+            rows: opts.rows,
+            cols: opts.cols,
+            pixel_width: 0,
+            pixel_height: 0,
+        })
+        .map_err(|e| PtyError::Open(e.to_string()))?;
+    let mut cmd = CommandBuilder::new(&opts.shell.program);
+    cmd.args(&opts.shell.args);
+    for (k, v) in terminal_env().into_iter().chain(opts.env.iter().cloned()) {
+        cmd.env(k, v);
+    }
+    if let Some(dir) = opts.cwd.clone().or_else(home_dir) {
+        cmd.cwd(dir);
+    }
+    let mut child = pair.slave.spawn_command(cmd).map_err(|e| PtyError::Spawn {
+        program: opts.shell.program.display().to_string(),
+        reason: e.to_string(),
+    })?;
+    drop(pair.slave);
+    let pid = child.process_id();
+    let killer = child.clone_killer();
+
+    let mut reader = pair
+        .master
+        .try_clone_reader()
+        .map_err(|e| PtyError::Open(e.to_string()))?;
+    let mut writer = pair
+        .master
+        .take_writer()
+        .map_err(|e| PtyError::Open(e.to_string()))?;
+
+    let (out_tx, out_rx) = mpsc::channel::<Vec<u8>>(READ_QUEUE);
+    std::thread::Builder::new()
+        .name(format!("pty-read-{}", pid.unwrap_or(0)))
+        .spawn(move || {
+            let mut buf = vec![0u8; READ_CHUNK];
+            let mut consumer_alive = true;
+            loop {
+                match reader.read(&mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        // After the consumer is gone keep draining: ConPTY can
+                        // block ClosePseudoConsole until its output is read.
+                        if consumer_alive && out_tx.blocking_send(buf[..n].to_vec()).is_err() {
+                            consumer_alive = false;
+                        }
+                    }
+                }
+            }
+        })
+        .map_err(PtyError::Io)?;
+
+    let (in_tx, mut in_rx) = mpsc::channel::<Vec<u8>>(64);
+    std::thread::Builder::new()
+        .name(format!("pty-write-{}", pid.unwrap_or(0)))
+        .spawn(move || {
+            while let Some(data) = in_rx.blocking_recv() {
+                if writer
+                    .write_all(&data)
+                    .and_then(|()| writer.flush())
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        })
+        .map_err(PtyError::Io)?;
+
+    let exit_rx = exit_tx.subscribe();
+    std::thread::Builder::new()
+        .name(format!("pty-wait-{}", pid.unwrap_or(0)))
+        .spawn(move || {
+            let info = match child.wait() {
+                Ok(status) => ExitInfo {
+                    code: status.exit_code(),
+                    signal: None,
+                },
+                Err(_) => ExitInfo {
+                    code: 1,
+                    signal: None,
+                },
+            };
+            let _ = exit_tx.send(Some(info));
+        })
+        .map_err(PtyError::Io)?;
+
+    Ok((
+        PtyImpl {
+            master: Arc::new(Mutex::new(Some(pair.master))),
+            killer: Mutex::new(killer),
+            exit: exit_rx,
+        },
+        ReaderImpl {
+            rx: out_rx,
+            pending: Vec::new(),
+            offset: 0,
+        },
+        WriterImpl { tx: in_tx },
+        pid,
+    ))
+}
+
+impl PtyImpl {
+    pub(crate) fn resize(&self, cols: u16, rows: u16) -> PtyResult<()> {
+        let guard = self.master.lock().unwrap_or_else(|p| p.into_inner());
+        let master = guard.as_ref().ok_or(PtyError::Closed)?;
+        master
+            .resize(PtySize {
+                rows,
+                cols,
+                pixel_width: 0,
+                pixel_height: 0,
+            })
+            .map_err(|e| PtyError::Io(io::Error::other(e.to_string())))
+    }
+
+    /// Windows has no SIGHUP: closing the pseudo console is the hangup
+    /// (attached processes receive CTRL_CLOSE_EVENT).
+    pub(crate) fn hangup(&self) {
+        self.close_console();
+    }
+
+    pub(crate) fn kill(&self) {
+        if self.exit.borrow().is_none() {
+            let mut killer = self.killer.lock().unwrap_or_else(|p| p.into_inner());
+            let _ = killer.kill();
+        }
+        self.close_console();
+    }
+
+    pub(crate) fn release(&mut self) {
+        self.close_console();
+    }
+
+    fn close_console(&self) {
+        let master = self.master.lock().unwrap_or_else(|p| p.into_inner()).take();
+        if let Some(master) = master {
+            // ClosePseudoConsole may wait for conhost to flush; never block the caller.
+            let _ = std::thread::Builder::new()
+                .name("pty-close".into())
+                .spawn(move || drop(master));
+        }
+    }
+}
+
+impl ReaderImpl {
+    pub(crate) async fn read(&mut self, buf: &mut [u8]) -> PtyResult<usize> {
+        if self.offset >= self.pending.len() {
+            match self.rx.recv().await {
+                Some(chunk) => {
+                    self.pending = chunk;
+                    self.offset = 0;
+                }
+                None => return Ok(0),
+            }
+        }
+        let n = buf.len().min(self.pending.len() - self.offset);
+        buf[..n].copy_from_slice(&self.pending[self.offset..self.offset + n]);
+        self.offset += n;
+        Ok(n)
+    }
+}
+
+impl WriterImpl {
+    pub(crate) async fn write_all(&self, data: &[u8]) -> PtyResult<()> {
+        self.tx
+            .send(data.to_vec())
+            .await
+            .map_err(|_| PtyError::Closed)
+    }
+}

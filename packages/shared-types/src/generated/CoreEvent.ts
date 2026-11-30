@@ -4,4 +4,4 @@ import type { SessionInfo } from "./SessionInfo";
 /**
  * Every event the core publishes.
  */
-export type CoreEvent = { "type": "groupsChanged" } | { "type": "settingsChanged" } | { "type": "sessionChanged", session: SessionInfo, } | { "type": "sessionClosed", id: string, } | { "type": "profilesChanged" } | { "type": "knownHostsChanged" } | { "type": "secretsChanged" };
+export type CoreEvent = { "type": "groupsChanged" } | { "type": "settingsChanged" } | { "type": "sessionChanged", session: SessionInfo, } | { "type": "sessionClosed", id: string, } | { "type": "profilesChanged" } | { "type": "knownHostsChanged" } | { "type": "secretsChanged" } | { "type": "workspacesChanged" };

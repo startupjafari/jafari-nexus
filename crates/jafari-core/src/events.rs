@@ -27,6 +27,8 @@ pub enum CoreEvent {
     KnownHostsChanged,
     /// Vault created / locked / unlocked.
     SecretsChanged,
+    /// Named workspaces were saved or deleted.
+    WorkspacesChanged,
 }
 
 /// Broadcast bus. A slow subscriber loses old events (and is told how many)

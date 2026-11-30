@@ -19,6 +19,7 @@ export function installFakeCore(seed: Partial<ConnectionGroup>[] = []) {
   }));
   let settings: Settings = {
     theme: 'dark',
+    restoreOnStartup: true,
     terminal: {
       fontSize: 13,
       fontFamily: '',
@@ -32,6 +33,8 @@ export function installFakeCore(seed: Partial<ConnectionGroup>[] = []) {
   let seq = 100;
   const calls: { cmd: string; args: unknown }[] = [];
   const profiles: unknown[] = [];
+  let autosave: unknown = null;
+  let sid = 1;
 
   const conflict = (name: string, id?: string) =>
     groups.some((g) => g.id !== id && g.name.toLowerCase() === name.trim().toLowerCase());
@@ -113,6 +116,57 @@ export function installFakeCore(seed: Partial<ConnectionGroup>[] = []) {
           return { id: 'k1' };
         case 'session_reconnect':
           return null;
+        case 'session_open_local':
+        case 'session_open_ssh': {
+          const id = `sess-${sid++}`;
+          return {
+            id,
+            kind:
+              cmd === 'session_open_local'
+                ? { type: 'local', shellId: 'sh', shellName: 'sh' }
+                : {
+                    type: 'ssh',
+                    profileId: a.profileId,
+                    profileName: 'x',
+                    host: 'h',
+                    port: 22,
+                    username: 'u',
+                    viaJump: false,
+                  },
+            title: 'sh',
+            state: cmd === 'session_open_local' ? 'connected' : 'connecting',
+            exit: null,
+            error: null,
+            createdAt: 1,
+            revision: 0,
+          };
+        }
+        case 'sessions_list':
+          return [];
+        case 'session_close':
+          return { method: 'hangup', elapsedMs: 1, exit: null, confirmed: true };
+        case 'session_resize':
+        case 'session_write':
+        case 'stream_ack':
+          return null;
+        case 'workspace_autosave_get':
+          return autosave
+            ? {
+                id: 'auto',
+                kind: 'autosave',
+                name: 'auto',
+                layout: autosave,
+                autoConnect: false,
+                createdAt: 1,
+                updatedAt: 1,
+                lastOpenedAt: null,
+              }
+            : null;
+        case 'workspace_autosave_put':
+          autosave = a.layout;
+          return null;
+        case 'workspaces_list':
+          return [];
         case 'secrets_status':
           return {
             keychainAvailable: false,
@@ -130,5 +184,12 @@ export function installFakeCore(seed: Partial<ConnectionGroup>[] = []) {
     { shouldMockEvents: true },
   );
 
-  return { calls, groups: () => groups, settings: () => settings };
+  return {
+    calls,
+    groups: () => groups,
+    settings: () => settings,
+    setAutosave: (l: unknown) => {
+      autosave = l;
+    },
+  };
 }

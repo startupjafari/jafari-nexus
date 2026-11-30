@@ -2,4 +2,8 @@
 import type { TerminalSettings } from "./TerminalSettings";
 import type { Theme } from "./Theme";
 
-export type Settings = { theme: Theme, terminal: TerminalSettings, };
+export type Settings = { theme: Theme, terminal: TerminalSettings, 
+/**
+ * Reopen the last tabs and panes on start (SSH panes wait for the user).
+ */
+restoreOnStartup: boolean, };

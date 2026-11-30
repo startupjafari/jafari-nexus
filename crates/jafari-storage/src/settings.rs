@@ -28,6 +28,8 @@ pub enum Theme {
 pub struct Settings {
     pub theme: Theme,
     pub terminal: TerminalSettings,
+    /// Reopen the last tabs and panes on start (SSH panes wait for the user).
+    pub restore_on_startup: bool,
 }
 
 impl Default for Settings {
@@ -35,6 +37,7 @@ impl Default for Settings {
         Self {
             theme: Theme::Dark,
             terminal: TerminalSettings::default(),
+            restore_on_startup: true,
         }
     }
 }

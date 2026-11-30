@@ -34,6 +34,13 @@ export const COMMANDS = [
   'vault_lock',
   'session_open_ssh',
   'session_reconnect',
+  'workspaces_list',
+  'workspace_save',
+  'workspace_open',
+  'workspace_delete',
+  'workspace_autosave_put',
+  'workspace_autosave_get',
+  'profile_set_favorite',
 ] as const;
 
 export type CommandName = (typeof COMMANDS)[number];

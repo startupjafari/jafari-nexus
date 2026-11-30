@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-workspace-autosave-put"
+description = "Enables the workspace_autosave_put command without any pre-configured scope."
+commands.allow = ["workspace_autosave_put"]
+
+[[permission]]
+identifier = "deny-workspace-autosave-put"
+description = "Denies the workspace_autosave_put command without any pre-configured scope."
+commands.deny = ["workspace_autosave_put"]

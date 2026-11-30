@@ -1,0 +1,405 @@
+/**
+ * Tabs and split panes as plain data, with pure update functions (easy to
+ * test, easy to save). A tab holds a tree of splits whose leaves are panes;
+ * a pane runs one session — or waits for one (`sessionId: null`, e.g. an SSH
+ * pane restored from a workspace that should not connect by itself).
+ */
+import type {
+  LayoutNode,
+  PaneSpec,
+  SplitDirection,
+  TabLayout,
+  WorkspaceLayout,
+} from '@jafari-nexus/shared-types';
+
+export type PaneId = string;
+
+export interface Pane {
+  id: PaneId;
+  spec: PaneSpec;
+  sessionId: string | null;
+}
+
+export type Node =
+  | { type: 'leaf'; paneId: PaneId }
+  | { type: 'split'; direction: SplitDirection; sizes: number[]; children: Node[] };
+
+export interface TabState {
+  id: string;
+  title: string | null;
+  color: string | null;
+  pinned: boolean;
+  root: Node;
+  activePane: PaneId;
+}
+
+export interface LayoutState {
+  tabs: TabState[];
+  activeTab: string | null;
+  panes: Record<PaneId, Pane>;
+}
+
+export const EMPTY: LayoutState = { tabs: [], activeTab: null, panes: {} };
+export const LAYOUT_VERSION = 1;
+export const MAX_DEPTH = 4;
+const MIN_SIZE = 0.1;
+
+let counter = 0;
+export function newId(prefix: string): string {
+  counter += 1;
+  return `${prefix}-${Date.now().toString(36)}-${counter}`;
+}
+
+export function leaves(node: Node): PaneId[] {
+  return node.type === 'leaf' ? [node.paneId] : node.children.flatMap(leaves);
+}
+
+function depth(node: Node): number {
+  return node.type === 'leaf' ? 0 : 1 + Math.max(...node.children.map(depth));
+}
+
+export function findTab(state: LayoutState, paneId: PaneId): TabState | undefined {
+  return state.tabs.find((t) => leaves(t.root).includes(paneId));
+}
+
+export function activeTab(state: LayoutState): TabState | undefined {
+  return state.tabs.find((t) => t.id === state.activeTab);
+}
+
+export function activePane(state: LayoutState): Pane | undefined {
+  const tab = activeTab(state);
+  return tab ? state.panes[tab.activePane] : undefined;
+}
+
+function updateTab(state: LayoutState, tabId: string, f: (t: TabState) => TabState): LayoutState {
+  return { ...state, tabs: state.tabs.map((t) => (t.id === tabId ? f(t) : t)) };
+}
+
+/** Pinned tabs always stay in front of unpinned ones. */
+function orderPinned(tabs: TabState[]): TabState[] {
+  return [...tabs.filter((t) => t.pinned), ...tabs.filter((t) => !t.pinned)];
+}
+
+export function addTab(
+  state: LayoutState,
+  pane: Pane,
+  opts: Partial<Omit<TabState, 'id' | 'root' | 'activePane'>> = {},
+): LayoutState {
+  const tab: TabState = {
+    id: newId('tab'),
+    title: opts.title ?? null,
+    color: opts.color ?? null,
+    pinned: opts.pinned ?? false,
+    root: { type: 'leaf', paneId: pane.id },
+    activePane: pane.id,
+  };
+  return {
+    tabs: orderPinned([...state.tabs, tab]),
+    activeTab: tab.id,
+    panes: { ...state.panes, [pane.id]: pane },
+  };
+}
+
+/** Splits `paneId` and puts `pane` after it (right of it for `row`, below for `column`). */
+export function splitPane(
+  state: LayoutState,
+  paneId: PaneId,
+  direction: SplitDirection,
+  pane: Pane,
+): LayoutState {
+  const tab = findTab(state, paneId);
+  if (!tab) return state;
+  const insert = (node: Node, level: number): Node => {
+    if (node.type === 'leaf') {
+      if (node.paneId !== paneId) return node;
+      return {
+        type: 'split',
+        direction,
+        sizes: [0.5, 0.5],
+        children: [node, { type: 'leaf', paneId: pane.id }],
+      };
+    }
+    const idx = node.children.findIndex((c) => c.type === 'leaf' && c.paneId === paneId);
+    if (idx >= 0 && node.direction === direction) {
+      // Same direction: add a sibling and share the space evenly.
+      const children = [...node.children];
+      children.splice(idx + 1, 0, { type: 'leaf', paneId: pane.id });
+      return { ...node, children, sizes: children.map(() => 1 / children.length) };
+    }
+    return { ...node, children: node.children.map((c) => insert(c, level + 1)) };
+  };
+  const root = insert(tab.root, 0);
+  if (depth(root) > MAX_DEPTH) return state;
+  return {
+    ...updateTab(state, tab.id, (t) => ({ ...t, root, activePane: pane.id })),
+    panes: { ...state.panes, [pane.id]: pane },
+    activeTab: tab.id,
+  };
+}
+
+/** Removes a pane; collapses splits left with one child; drops an empty tab. */
+export function removePane(state: LayoutState, paneId: PaneId): LayoutState {
+  const tab = findTab(state, paneId);
+  if (!tab) return state;
+  const panes = { ...state.panes };
+  delete panes[paneId];
+  const prune = (node: Node): Node | null => {
+    if (node.type === 'leaf') return node.paneId === paneId ? null : node;
+    const kept: { child: Node; size: number }[] = [];
+    node.children.forEach((c, i) => {
+      const p = prune(c);
+      if (p) kept.push({ child: p, size: node.sizes[i] ?? 0 });
+    });
+    if (kept.length === 0) return null;
+    if (kept.length === 1) return kept[0]!.child;
+    const total = kept.reduce((a, k) => a + k.size, 0) || 1;
+    return { ...node, children: kept.map((k) => k.child), sizes: kept.map((k) => k.size / total) };
+  };
+  const root = prune(tab.root);
+  if (!root) {
+    const idx = state.tabs.findIndex((t) => t.id === tab.id);
+    const tabs = state.tabs.filter((t) => t.id !== tab.id);
+    const activeTabId =
+      state.activeTab === tab.id
+        ? (tabs[Math.min(idx, tabs.length - 1)]?.id ?? null)
+        : state.activeTab;
+    return { tabs, activeTab: activeTabId, panes };
+  }
+  const order = leaves(tab.root);
+  const remaining = leaves(root);
+  let nextActive = tab.activePane;
+  if (tab.activePane === paneId) {
+    const i = order.indexOf(paneId);
+    nextActive = remaining[Math.min(i, remaining.length - 1)] ?? remaining[0]!;
+  }
+  return { ...updateTab(state, tab.id, (t) => ({ ...t, root, activePane: nextActive })), panes };
+}
+
+export function focusPane(state: LayoutState, paneId: PaneId): LayoutState {
+  const tab = findTab(state, paneId);
+  if (!tab) return state;
+  return { ...updateTab(state, tab.id, (t) => ({ ...t, activePane: paneId })), activeTab: tab.id };
+}
+
+export function setActiveTab(state: LayoutState, tabId: string): LayoutState {
+  return state.tabs.some((t) => t.id === tabId) ? { ...state, activeTab: tabId } : state;
+}
+
+export function cycleTab(state: LayoutState, delta: 1 | -1): LayoutState {
+  const n = state.tabs.length;
+  if (n < 2) return state;
+  const i = state.tabs.findIndex((t) => t.id === state.activeTab);
+  return { ...state, activeTab: state.tabs[(i + delta + n) % n]!.id };
+}
+
+/** Moves a tab to `toIndex`, respecting the pinned/unpinned zones. */
+export function moveTab(state: LayoutState, tabId: string, toIndex: number): LayoutState {
+  const from = state.tabs.findIndex((t) => t.id === tabId);
+  if (from < 0) return state;
+  const tab = state.tabs[from]!;
+  const pinnedCount = state.tabs.filter((t) => t.pinned).length;
+  const [lo, hi] = tab.pinned ? [0, pinnedCount - 1] : [pinnedCount, state.tabs.length - 1];
+  const to = Math.max(lo, Math.min(hi, toIndex));
+  if (to === from) return state;
+  const tabs = [...state.tabs];
+  tabs.splice(from, 1);
+  tabs.splice(to, 0, tab);
+  return { ...state, tabs };
+}
+
+export function renameTab(state: LayoutState, tabId: string, title: string | null): LayoutState {
+  const clean = title?.trim() ? [...title.trim()].slice(0, 64).join('') : null;
+  return updateTab(state, tabId, (t) => ({ ...t, title: clean }));
+}
+
+export function setTabColor(state: LayoutState, tabId: string, color: string | null): LayoutState {
+  if (color !== null && !/^#[0-9a-f]{6}$/i.test(color)) return state;
+  return updateTab(state, tabId, (t) => ({ ...t, color }));
+}
+
+export function togglePin(state: LayoutState, tabId: string): LayoutState {
+  const next = updateTab(state, tabId, (t) => ({ ...t, pinned: !t.pinned }));
+  return { ...next, tabs: orderPinned(next.tabs) };
+}
+
+/** Moves a pane out of its tab into a new tab of its own. */
+export function movePaneToNewTab(state: LayoutState, paneId: PaneId): LayoutState {
+  const pane = state.panes[paneId];
+  const tab = findTab(state, paneId);
+  if (!pane || !tab || leaves(tab.root).length < 2) return state;
+  return addTab(removePane(state, paneId), pane);
+}
+
+/** Moves a pane into another tab, split to the right of that tab's active pane. */
+export function movePaneToTab(state: LayoutState, paneId: PaneId, tabId: string): LayoutState {
+  const pane = state.panes[paneId];
+  const target = state.tabs.find((t) => t.id === tabId);
+  const source = findTab(state, paneId);
+  if (!pane || !target || !source || source.id === target.id) return state;
+  const removed = removePane(state, paneId);
+  const t = removed.tabs.find((x) => x.id === tabId);
+  if (!t) return state;
+  return splitPane(removed, t.activePane, 'row', pane);
+}
+
+export function setSizes(
+  state: LayoutState,
+  tabId: string,
+  path: number[],
+  sizes: number[],
+): LayoutState {
+  if (sizes.some((s) => !Number.isFinite(s) || s < MIN_SIZE)) return state;
+  const total = sizes.reduce((a, b) => a + b, 0);
+  const norm = sizes.map((s) => s / total);
+  const walk = (node: Node, p: number[]): Node => {
+    if (node.type === 'leaf') return node;
+    if (p.length === 0) return node.sizes.length === norm.length ? { ...node, sizes: norm } : node;
+    const [head, ...rest] = p;
+    return { ...node, children: node.children.map((c, i) => (i === head ? walk(c, rest) : c)) };
+  };
+  return updateTab(state, tabId, (t) => ({ ...t, root: walk(t.root, path) }));
+}
+
+export interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Pane rectangles in a unit square, for keyboard navigation between panes. */
+export function paneRects(
+  node: Node,
+  rect: Rect = { x: 0, y: 0, w: 1, h: 1 },
+): Record<PaneId, Rect> {
+  if (node.type === 'leaf') return { [node.paneId]: rect };
+  let offset = 0;
+  const out: Record<PaneId, Rect> = {};
+  node.children.forEach((c, i) => {
+    const s = node.sizes[i] ?? 0;
+    const r =
+      node.direction === 'row'
+        ? { x: rect.x + offset * rect.w, y: rect.y, w: s * rect.w, h: rect.h }
+        : { x: rect.x, y: rect.y + offset * rect.h, w: rect.w, h: s * rect.h };
+    Object.assign(out, paneRects(c, r));
+    offset += s;
+  });
+  return out;
+}
+
+export type Direction = 'left' | 'right' | 'up' | 'down';
+
+/** The pane next to `paneId` in a direction (nearest overlapping neighbour). */
+export function neighbor(state: LayoutState, paneId: PaneId, dir: Direction): PaneId | null {
+  const tab = findTab(state, paneId);
+  if (!tab) return null;
+  const rects = paneRects(tab.root);
+  const me = rects[paneId]!;
+  const eps = 1e-6;
+  let best: { id: PaneId; dist: number } | null = null;
+  for (const [id, r] of Object.entries(rects)) {
+    if (id === paneId) continue;
+    const overlapsY = r.y < me.y + me.h - eps && r.y + r.h > me.y + eps;
+    const overlapsX = r.x < me.x + me.w - eps && r.x + r.w > me.x + eps;
+    let dist = -1;
+    if (dir === 'right' && overlapsY && r.x >= me.x + me.w - eps) dist = r.x - (me.x + me.w);
+    if (dir === 'left' && overlapsY && r.x + r.w <= me.x + eps) dist = me.x - (r.x + r.w);
+    if (dir === 'down' && overlapsX && r.y >= me.y + me.h - eps) dist = r.y - (me.y + me.h);
+    if (dir === 'up' && overlapsX && r.y + r.h <= me.y + eps) dist = me.y - (r.y + r.h);
+    if (dist >= 0 && (!best || dist < best.dist)) best = { id, dist };
+  }
+  return best?.id ?? null;
+}
+
+/** Grows (delta > 0) or shrinks the active pane within its parent split. */
+export function resizePane(state: LayoutState, paneId: PaneId, delta: number): LayoutState {
+  const tab = findTab(state, paneId);
+  if (!tab) return state;
+  const find = (
+    node: Node,
+    path: number[],
+  ): { path: number[]; index: number; sizes: number[] } | null => {
+    if (node.type === 'leaf') return null;
+    const i = node.children.findIndex((c) => c.type === 'leaf' && c.paneId === paneId);
+    if (i >= 0) return { path, index: i, sizes: node.sizes };
+    for (let k = 0; k < node.children.length; k++) {
+      const r = find(node.children[k]!, [...path, k]);
+      if (r) return r;
+    }
+    return null;
+  };
+  const hit = find(tab.root, []);
+  if (!hit) return state;
+  const sizes = [...hit.sizes];
+  const other = hit.index === sizes.length - 1 ? hit.index - 1 : hit.index + 1;
+  sizes[hit.index] = sizes[hit.index]! + delta;
+  sizes[other] = sizes[other]! - delta;
+  return setSizes(state, tab.id, hit.path, sizes);
+}
+
+// ---- persistence -----------------------------------------------------------
+
+export function toWorkspaceLayout(state: LayoutState): WorkspaceLayout {
+  const toNode = (node: Node): LayoutNode =>
+    node.type === 'leaf'
+      ? { type: 'leaf', spec: state.panes[node.paneId]!.spec }
+      : {
+          type: 'split',
+          direction: node.direction,
+          sizes: node.sizes,
+          children: node.children.map(toNode),
+        };
+  const tabs: TabLayout[] = state.tabs.map((t) => ({
+    title: t.title,
+    color: t.color,
+    pinned: t.pinned,
+    root: toNode(t.root),
+    activePane: Math.max(0, leaves(t.root).indexOf(t.activePane)),
+  }));
+  const active = state.tabs.findIndex((t) => t.id === state.activeTab);
+  return { version: LAYOUT_VERSION, tabs, activeTab: Math.max(0, active) };
+}
+
+/** Rebuilds tabs from a saved layout; every pane starts without a session. */
+export function fromWorkspaceLayout(layout: WorkspaceLayout): LayoutState {
+  const panes: Record<PaneId, Pane> = {};
+  const toNode = (node: LayoutNode): Node => {
+    if (node.type === 'leaf') {
+      const id = newId('pane');
+      panes[id] = { id, spec: node.spec, sessionId: null };
+      return { type: 'leaf', paneId: id };
+    }
+    return {
+      type: 'split',
+      direction: node.direction,
+      sizes: node.sizes,
+      children: node.children.map(toNode),
+    };
+  };
+  const tabs: TabState[] = layout.tabs.map((t) => {
+    const root = toNode(t.root);
+    const ids = leaves(root);
+    return {
+      id: newId('tab'),
+      title: t.title,
+      color: t.color,
+      pinned: t.pinned,
+      root,
+      activePane: ids[t.activePane] ?? ids[0]!,
+    };
+  });
+  return {
+    tabs: orderPinned(tabs),
+    activeTab: tabs[layout.activeTab]?.id ?? tabs[0]?.id ?? null,
+    panes,
+  };
+}
+
+/** Appends another layout's tabs (opening a workspace never closes yours). */
+export function merge(state: LayoutState, extra: LayoutState): LayoutState {
+  return {
+    tabs: orderPinned([...state.tabs, ...extra.tabs]),
+    activeTab: extra.activeTab ?? state.activeTab,
+    panes: { ...state.panes, ...extra.panes },
+  };
+}

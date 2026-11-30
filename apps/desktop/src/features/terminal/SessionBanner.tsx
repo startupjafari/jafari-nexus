@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { KeyRound, Loader2, RotateCw, ShieldAlert, ShieldQuestion, Unplug } from 'lucide-react';
-import type { ErrorPayload } from '@jafari-nexus/shared-types';
+import type { ErrorPayload, SessionInfo } from '@jafari-nexus/shared-types';
 
 import { Button } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
@@ -8,7 +8,7 @@ import { Field, TextInput } from '../../components/Field';
 import { api, type Credentials } from '../../ipc/api';
 import { describeError } from '../../ipc/errors';
 import { useProfiles } from '../../stores/profiles';
-import { useSessions, type Tab } from '../../stores/sessions';
+import { useSessions } from '../../stores/sessions';
 import { toast } from '../../stores/toasts';
 import { VaultDialog } from '../security/VaultDialog';
 import { getTerm } from './registry';
@@ -33,16 +33,15 @@ function promptFor(code: string): Prompt {
 }
 
 /** State line + the dialog the error calls for, for one SSH tab. */
-export function SessionBanner({ tab }: { tab: Tab }) {
+export function SessionBanner({ session: info }: { session: SessionInfo }) {
   const { reconnect } = useSessions();
   const [prompt, setPromptState] = useState<Prompt>(null);
   const setPrompt = (p: Prompt) => {
     setPromptState(p);
     // Closing a dialog gives the keyboard back to the terminal.
-    if (p === null) setTimeout(() => getTerm(tab.id)?.term.focus(), 0);
+    if (p === null) setTimeout(() => getTerm(info.id)?.term.focus(), 0);
   };
   const shown = useRef<ErrorPayload | null>(null);
-  const { info } = tab;
   const error = info.error;
   const kind = info.kind.type === 'ssh' ? info.kind : null;
 

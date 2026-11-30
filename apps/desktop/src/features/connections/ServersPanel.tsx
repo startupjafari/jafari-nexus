@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { KeyRound, Pencil, Play, Plus, Server, Trash2 } from 'lucide-react';
+import { KeyRound, Pencil, Play, Plus, Server, Star, Trash2 } from 'lucide-react';
 import type { SshProfile } from '@jafari-nexus/shared-types';
 
 import { Button, IconButton } from '../../components/Button';
@@ -9,7 +9,7 @@ import { api } from '../../ipc/api';
 import { describeError } from '../../ipc/errors';
 import { useGroups } from '../../stores/groups';
 import { useProfiles } from '../../stores/profiles';
-import { useSessions } from '../../stores/sessions';
+import { useLayout } from '../../stores/layout';
 import { toast } from '../../stores/toasts';
 import { useUi } from '../../stores/ui';
 import { ProfileDialog } from './ProfileDialog';
@@ -24,10 +24,19 @@ export function ServersPanel() {
 
   async function connect(p: SshProfile) {
     useUi.getState().setView('terminals');
-    await useSessions.getState().openSsh(p.id);
+    await useLayout.getState().newTab({ type: 'ssh', profileId: p.id });
   }
 
+  const favorites = profiles.filter((p) => p.favorite);
   const sections = [
+    ...(favorites.length
+      ? [
+          {
+            group: { id: '__fav', name: 'Избранное', icon: 'star', color: '#fbbf24' },
+            items: favorites,
+          },
+        ]
+      : []),
     ...groups.map((g) => ({ group: g, items: profiles.filter((p) => p.groupId === g.id) })),
     {
       group: null,
@@ -82,6 +91,27 @@ export function ServersPanel() {
                         </p>
                       </div>
                       <div className="flex items-center gap-0.5 opacity-70 group-hover:opacity-100">
+                        <IconButton
+                          label={
+                            p.favorite
+                              ? `Убрать «${p.name}» из избранного`
+                              : `В избранное «${p.name}»`
+                          }
+                          icon={
+                            <Star
+                              size={14}
+                              className={p.favorite ? 'fill-warning text-warning' : ''}
+                            />
+                          }
+                          aria-pressed={p.favorite}
+                          onClick={async () => {
+                            try {
+                              await api.profileSetFavorite(p.id, !p.favorite);
+                            } catch (e) {
+                              toast.error(describeError(e));
+                            }
+                          }}
+                        />
                         {p.passwordSaved && (
                           <IconButton
                             label={`Забыть пароль «${p.name}»`}

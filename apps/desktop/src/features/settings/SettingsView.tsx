@@ -5,7 +5,7 @@ import { describeError } from '../../ipc/errors';
 import { useSettings } from '../../stores/settings';
 import { toast } from '../../stores/toasts';
 import { SecretsSection } from './SecretsSection';
-import { TerminalSettingsSection } from './TerminalSettingsSection';
+import { TerminalSettingsSection, Toggle } from './TerminalSettingsSection';
 
 const THEMES: { value: Theme; label: string }[] = [
   { value: 'dark', label: 'Тёмная' },
@@ -53,6 +53,14 @@ export function SettingsView() {
                   ))}
                 </div>
               </Row>
+            </Section>
+            <Section title="Запуск">
+              <Toggle
+                label="Восстанавливать вкладки и панели"
+                hint="Локальные терминалы запускаются заново; SSH-панели ждут нажатия «Подключить»"
+                checked={settings.restoreOnStartup}
+                onChange={(restoreOnStartup) => apply({ restoreOnStartup })}
+              />
             </Section>
             <TerminalSettingsSection
               value={settings.terminal}

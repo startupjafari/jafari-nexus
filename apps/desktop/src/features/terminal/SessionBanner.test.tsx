@@ -8,8 +8,6 @@ import { SessionBanner } from './SessionBanner';
 
 function tab(error: SessionInfo['error'], state: SessionInfo['state'] = 'error') {
   return {
-    id: 's1',
-    remoteTitle: null,
     info: {
       id: 's1',
       kind: {
@@ -36,18 +34,20 @@ describe('SessionBanner', () => {
     const core = installFakeCore();
     render(
       <SessionBanner
-        tab={tab({
-          code: 'ssh.hostkey_unknown',
-          message: 'not trusted',
-          details: {
-            token: 'tok-1',
-            host: 'web',
-            port: 22,
-            algorithm: 'ssh-ed25519',
-            fingerprint: 'SHA256:abc',
-            verification: { verdict: 'unknown' },
-          },
-        })}
+        session={
+          tab({
+            code: 'ssh.hostkey_unknown',
+            message: 'not trusted',
+            details: {
+              token: 'tok-1',
+              host: 'web',
+              port: 22,
+              algorithm: 'ssh-ed25519',
+              fingerprint: 'SHA256:abc',
+              verification: { verdict: 'unknown' },
+            },
+          }).info
+        }
       />,
     );
     const dialog = await screen.findByRole('dialog', { name: 'Неизвестный сервер' });
@@ -63,11 +63,13 @@ describe('SessionBanner', () => {
     installFakeCore();
     render(
       <SessionBanner
-        tab={tab({
-          code: 'ssh.hostkey_changed',
-          message: 'changed',
-          details: { token: 't', fingerprint: 'SHA256:new' },
-        })}
+        session={
+          tab({
+            code: 'ssh.hostkey_changed',
+            message: 'changed',
+            details: { token: 't', fingerprint: 'SHA256:new' },
+          }).info
+        }
       />,
     );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -78,7 +80,9 @@ describe('SessionBanner', () => {
   it('prompts for a password and reconnects with it; saving needs a storage', async () => {
     const core = installFakeCore();
     render(
-      <SessionBanner tab={tab({ code: 'ssh.password_required', message: 'need', details: {} })} />,
+      <SessionBanner
+        session={tab({ code: 'ssh.password_required', message: 'need', details: {} }).info}
+      />,
     );
     const dialog = await screen.findByRole('dialog', { name: 'Пароль для deploy@web' });
     await waitFor(() => expect(within(dialog).getByRole('checkbox')).toBeDisabled());
@@ -97,7 +101,7 @@ describe('SessionBanner', () => {
     installFakeCore();
     const t = tab(null, 'disconnected');
     t.info.exit = { code: 3, signal: null };
-    render(<SessionBanner tab={t} />);
+    render(<SessionBanner session={t.info} />);
     expect(screen.getByRole('status')).toHaveTextContent('Сессия завершена (код 3)');
   });
 });

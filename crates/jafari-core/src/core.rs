@@ -6,6 +6,7 @@ use jafari_security::{KdfParams, SecretStatus, SecretStore, SecretString};
 use jafari_ssh::known_hosts::ImportStats;
 use jafari_storage::{
     ConnectionGroup, GroupInput, KnownHost, Settings, SshProfile, SshProfileInput, Storage,
+    Workspace, WorkspaceLayout,
 };
 use serde::Serialize;
 use ts_rs::TS;
@@ -228,6 +229,14 @@ impl Core {
         Ok(())
     }
 
+    pub async fn set_favorite(&self, id: String, favorite: bool) -> CoreResult<SshProfile> {
+        let p = self
+            .db(move |s| s.set_profile_favorite(&id, favorite))
+            .await?;
+        self.events.publish(CoreEvent::ProfilesChanged);
+        Ok(p)
+    }
+
     /// Removes a saved password ("forget password").
     pub async fn forget_password(&self, id: String) -> CoreResult<()> {
         let key = crate::session::secret_key_for(&id);
@@ -238,6 +247,49 @@ impl Core {
         self.db(move |s| s.set_password_saved(&id, false)).await?;
         self.events.publish(CoreEvent::ProfilesChanged);
         Ok(())
+    }
+
+    // ---- workspaces --------------------------------------------------------
+
+    pub async fn list_workspaces(&self) -> CoreResult<Vec<Workspace>> {
+        self.db(|s| s.list_workspaces()).await
+    }
+
+    pub async fn save_workspace(
+        &self,
+        name: String,
+        layout: WorkspaceLayout,
+        auto_connect: bool,
+    ) -> CoreResult<Workspace> {
+        let w = self
+            .db(move |s| s.save_workspace(&name, &layout, auto_connect))
+            .await?;
+        self.events.publish(CoreEvent::WorkspacesChanged);
+        Ok(w)
+    }
+
+    /// Returns a workspace to open and records that it was opened.
+    pub async fn open_workspace(&self, id: String) -> CoreResult<Workspace> {
+        self.db(move |s| {
+            s.touch_workspace_opened(&id)?;
+            s.get_workspace(&id)
+        })
+        .await
+    }
+
+    pub async fn delete_workspace(&self, id: String) -> CoreResult<()> {
+        self.db(move |s| s.delete_workspace(&id)).await?;
+        self.events.publish(CoreEvent::WorkspacesChanged);
+        Ok(())
+    }
+
+    /// Saves the current tabs/panes; restored on the next start.
+    pub async fn put_autosave(&self, layout: WorkspaceLayout) -> CoreResult<()> {
+        self.db(move |s| s.put_autosave(&layout)).await
+    }
+
+    pub async fn get_autosave(&self) -> CoreResult<Option<Workspace>> {
+        self.db(|s| s.get_autosave()).await
     }
 
     // ---- known hosts -------------------------------------------------------

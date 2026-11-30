@@ -461,3 +461,58 @@ fn ssh_session_for_missing_profile_is_not_found() {
     .unwrap_err();
     assert_eq!(err["code"], "not_found");
 }
+
+#[test]
+fn workspace_round_trip_over_ipc() {
+    let (_dir, _app, w) = app();
+    let layout = json!({
+        "version": 1, "activeTab": 0,
+        "tabs": [{
+            "title": "Работа", "color": "#22d3ee", "pinned": true, "activePane": 1,
+            "root": {"type": "split", "direction": "row", "sizes": [0.5, 0.5], "children": [
+                {"type": "leaf", "spec": {"type": "local", "shellId": null}},
+                {"type": "leaf", "spec": {"type": "ssh", "profileId": "p1"}}
+            ]}
+        }]
+    });
+    let saved = invoke(
+        &w,
+        "workspace_save",
+        json!({"name": "Дежурство", "layout": layout, "autoConnect": false}),
+    )
+    .unwrap();
+    assert_eq!(saved["kind"], "named");
+    assert_eq!(saved["layout"], layout);
+    let id = saved["id"].as_str().unwrap().to_owned();
+    assert_eq!(
+        invoke(&w, "workspaces_list", json!({}))
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let opened = invoke(&w, "workspace_open", json!({"id": id})).unwrap();
+    assert!(opened["lastOpenedAt"].is_number());
+
+    assert_eq!(
+        invoke(&w, "workspace_autosave_get", json!({})).unwrap(),
+        Value::Null
+    );
+    invoke(&w, "workspace_autosave_put", json!({"layout": layout})).unwrap();
+    assert_eq!(
+        invoke(&w, "workspace_autosave_get", json!({})).unwrap()["layout"],
+        layout
+    );
+
+    let mut bad = layout.clone();
+    bad["tabs"][0]["activePane"] = json!(7);
+    let err = invoke(
+        &w,
+        "workspace_save",
+        json!({"name": "x", "layout": bad, "autoConnect": false}),
+    )
+    .unwrap_err();
+    assert_eq!(err["code"], "validation.invalid");
+    invoke(&w, "workspace_delete", json!({"id": id})).unwrap();
+}

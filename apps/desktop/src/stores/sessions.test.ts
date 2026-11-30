@@ -3,8 +3,8 @@ import type { SessionInfo } from '@jafari-nexus/shared-types';
 
 import { useSessions } from './sessions';
 
-const info = (state: SessionInfo['state'], revision: number): SessionInfo => ({
-  id: 's1',
+const info = (state: SessionInfo['state'], revision: number, id = 's1'): SessionInfo => ({
+  id,
   kind: { type: 'local', shellId: 'sh', shellName: 'sh' },
   title: 'sh',
   state,
@@ -16,10 +16,7 @@ const info = (state: SessionInfo['state'], revision: number): SessionInfo => ({
 
 describe('sessions store', () => {
   beforeEach(() =>
-    useSessions.setState({
-      tabs: [{ id: 's1', info: info('connecting', 1), remoteTitle: null }],
-      activeId: 's1',
-    }),
+    useSessions.setState({ sessions: { s1: info('connecting', 1) }, remoteTitles: {} }),
   );
 
   it('applies newer state and ignores stale snapshots that arrive later', () => {
@@ -27,13 +24,18 @@ describe('sessions store', () => {
     applyEvent({ type: 'sessionChanged', session: info('error', 3) });
     // A list response requested before the error, delivered after it:
     applyEvent({ type: 'sessionChanged', session: info('connecting', 2) });
-    expect(useSessions.getState().tabs[0]?.info.state).toBe('error');
+    expect(useSessions.getState().sessions.s1?.state).toBe('error');
   });
 
-  it('ignores events for sessions without a tab', () => {
+  it('ignores sessions this window did not open', () => {
     useSessions
       .getState()
-      .applyEvent({ type: 'sessionChanged', session: { ...info('error', 9), id: 'other' } });
-    expect(useSessions.getState().tabs).toHaveLength(1);
+      .applyEvent({ type: 'sessionChanged', session: info('error', 9, 'other') });
+    expect(Object.keys(useSessions.getState().sessions)).toEqual(['s1']);
+  });
+
+  it('forgets a session the core closed', () => {
+    useSessions.getState().applyEvent({ type: 'sessionClosed', id: 's1' });
+    expect(useSessions.getState().sessions).toEqual({});
   });
 });

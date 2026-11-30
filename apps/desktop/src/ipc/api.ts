@@ -15,6 +15,8 @@ import type {
   ShellSpec,
   SshProfile,
   SshProfileInput,
+  Workspace,
+  WorkspaceLayout,
 } from '@jafari-nexus/shared-types';
 
 /** Secrets typed for one connection attempt: sent to the core, never returned. */
@@ -100,6 +102,17 @@ export const api = {
     call<SshProfile>('profile_update', { id, input }),
   profileDelete: (id: string) => call<void>('profile_delete', { id }),
   profileForgetPassword: (id: string) => call<void>('profile_forget_password', { id }),
+  profileSetFavorite: (id: string, favorite: boolean) =>
+    call<SshProfile>('profile_set_favorite', { id, favorite }),
+
+  workspacesList: () => call<Workspace[]>('workspaces_list'),
+  workspaceSave: (name: string, layout: WorkspaceLayout, autoConnect: boolean) =>
+    call<Workspace>('workspace_save', { name, layout, autoConnect }),
+  workspaceOpen: (id: string) => call<Workspace>('workspace_open', { id }),
+  workspaceDelete: (id: string) => call<void>('workspace_delete', { id }),
+  workspaceAutosavePut: (layout: WorkspaceLayout) =>
+    call<void>('workspace_autosave_put', { layout }),
+  workspaceAutosaveGet: () => call<Workspace | null>('workspace_autosave_get'),
 
   knownHostsList: () => call<KnownHost[]>('known_hosts_list'),
   knownHostDelete: (id: string) => call<void>('known_host_delete', { id }),

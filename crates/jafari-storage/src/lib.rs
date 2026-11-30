@@ -24,12 +24,14 @@ mod migrations;
 pub mod profiles;
 pub mod settings;
 mod util;
+pub mod workspaces;
 
 pub use error::{StorageError, StorageResult};
 pub use groups::{ConnectionGroup, GroupInput};
 pub use known_hosts::{HostKeyVerdict, KnownHost, PresentedKey};
 pub use profiles::{AuthMethod, SshProfile, SshProfileInput};
 pub use settings::{Settings, TerminalSettings, Theme};
+pub use workspaces::{LayoutNode, PaneSpec, SplitDirection, TabLayout, Workspace, WorkspaceLayout};
 
 /// Thread-safe handle to the application database.
 ///

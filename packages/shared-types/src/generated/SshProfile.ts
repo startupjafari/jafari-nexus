@@ -17,4 +17,8 @@ keepaliveMax: number, connectTimeoutSecs: number,
 /**
  * Reconnect automatically when the connection drops.
  */
-autoReconnect: boolean, termType: string, notes: string, createdAt: number, updatedAt: number, lastConnectedAt: number | null, };
+autoReconnect: boolean, termType: string, notes: string, createdAt: number, updatedAt: number, lastConnectedAt: number | null, 
+/**
+ * Shown first and offered in the "new tab" menu.
+ */
+favorite: boolean, };

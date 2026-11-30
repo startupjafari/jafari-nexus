@@ -365,3 +365,53 @@ pub async fn session_reconnect(
         .await
         .map_err(err)
 }
+
+// ---- workspaces and favourites ---------------------------------------------
+
+use jafari_core::storage::{Workspace, WorkspaceLayout};
+
+#[tauri::command]
+pub async fn workspaces_list(core: CoreState<'_>) -> CmdResult<Vec<Workspace>> {
+    core.list_workspaces().await.map_err(err)
+}
+
+#[tauri::command]
+pub async fn workspace_save(
+    core: CoreState<'_>,
+    name: String,
+    layout: WorkspaceLayout,
+    auto_connect: bool,
+) -> CmdResult<Workspace> {
+    core.save_workspace(name, layout, auto_connect)
+        .await
+        .map_err(err)
+}
+
+#[tauri::command]
+pub async fn workspace_open(core: CoreState<'_>, id: String) -> CmdResult<Workspace> {
+    core.open_workspace(id).await.map_err(err)
+}
+
+#[tauri::command]
+pub async fn workspace_delete(core: CoreState<'_>, id: String) -> CmdResult<()> {
+    core.delete_workspace(id).await.map_err(err)
+}
+
+#[tauri::command]
+pub async fn workspace_autosave_put(core: CoreState<'_>, layout: WorkspaceLayout) -> CmdResult<()> {
+    core.put_autosave(layout).await.map_err(err)
+}
+
+#[tauri::command]
+pub async fn workspace_autosave_get(core: CoreState<'_>) -> CmdResult<Option<Workspace>> {
+    core.get_autosave().await.map_err(err)
+}
+
+#[tauri::command]
+pub async fn profile_set_favorite(
+    core: CoreState<'_>,
+    id: String,
+    favorite: bool,
+) -> CmdResult<SshProfile> {
+    core.set_favorite(id, favorite).await.map_err(err)
+}

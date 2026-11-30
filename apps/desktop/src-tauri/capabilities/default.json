@@ -38,6 +38,13 @@
     "allow-vault-unlock",
     "allow-vault-lock",
     "allow-session-open-ssh",
-    "allow-session-reconnect"
+    "allow-session-reconnect",
+    "allow-workspaces-list",
+    "allow-workspace-save",
+    "allow-workspace-open",
+    "allow-workspace-delete",
+    "allow-workspace-autosave-put",
+    "allow-workspace-autosave-get",
+    "allow-profile-set-favorite"
   ]
 }

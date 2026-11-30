@@ -12,6 +12,7 @@ import { describeError } from '../ipc/errors';
 import { AppShell } from '../layouts/AppShell';
 import { useGroups } from '../stores/groups';
 import { useProfiles } from '../stores/profiles';
+import { restoreLastSession, startAutosave } from '../stores/layout';
 import { setAppChordFilter, useSessions } from '../stores/sessions';
 import { useSettings } from '../stores/settings';
 import { toast } from '../stores/toasts';
@@ -46,7 +47,17 @@ export function App() {
 
   useEffect(() => {
     const fail = (e: unknown) => toast.error(describeError(e));
-    useSettings.getState().load().catch(fail);
+    const stopAutosave = startAutosave();
+    useSettings
+      .getState()
+      .load()
+      .then(
+        () => restoreLastSession(useSettings.getState().settings?.restoreOnStartup ?? true),
+        (e) => {
+          fail(e);
+          return restoreLastSession(false);
+        },
+      );
     useGroups.getState().load().catch(fail);
     useProfiles.getState().load().catch(fail);
     const unlisten = onCoreEvent((event) => {
@@ -83,6 +94,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => {
+      stopAutosave();
       window.removeEventListener('keydown', onKey);
       void unlisten.then((f) => f());
     };

@@ -74,6 +74,23 @@ const SCHEMA: &[&str] = &[
         UNIQUE (host, port, algorithm)
     ) STRICT;
     "#,
+    // v3 — Phase 4: favourite servers and saved workspaces (tab/pane layouts).
+    r#"
+    ALTER TABLE ssh_profiles ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0;
+
+    CREATE TABLE workspaces (
+        id             TEXT PRIMARY KEY NOT NULL,
+        kind           TEXT NOT NULL CHECK (kind IN ('named', 'autosave')),
+        name           TEXT NOT NULL,
+        layout         TEXT NOT NULL,
+        auto_connect   INTEGER NOT NULL DEFAULT 0,
+        created_at     INTEGER NOT NULL,
+        updated_at     INTEGER NOT NULL,
+        last_opened_at INTEGER
+    ) STRICT;
+    CREATE UNIQUE INDEX workspaces_named ON workspaces(name COLLATE NOCASE) WHERE kind = 'named';
+    CREATE UNIQUE INDEX workspaces_autosave ON workspaces(kind) WHERE kind = 'autosave';
+    "#,
 ];
 
 fn migrations() -> Migrations<'static> {

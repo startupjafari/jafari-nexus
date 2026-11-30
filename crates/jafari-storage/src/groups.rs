@@ -92,6 +92,16 @@ fn map_write_err(err: rusqlite::Error, name: &str) -> StorageError {
 }
 
 impl Storage {
+    /// SQLite's NOCASE folds ASCII only; reject names equal under Unicode
+    /// case folding («Кластер» = «кластер»).
+    fn group_name_taken(&self, name: &str, except: Option<&str>) -> StorageResult<bool> {
+        let key = name.to_lowercase();
+        Ok(self
+            .list_groups()?
+            .iter()
+            .any(|g| Some(g.id.as_str()) != except && g.name.to_lowercase() == key))
+    }
+
     pub fn list_groups(&self) -> StorageResult<Vec<ConnectionGroup>> {
         let conn = self.conn();
         let mut st = conn.prepare_cached(
@@ -117,6 +127,12 @@ impl Storage {
 
     pub fn create_group(&self, input: GroupInput) -> StorageResult<ConnectionGroup> {
         let input = input.validate()?;
+        if self.group_name_taken(&input.name, None)? {
+            return Err(StorageError::Conflict(format!(
+                "a group named \"{}\" already exists",
+                input.name
+            )));
+        }
         let id = new_id();
         let now = now_ms();
         {
@@ -147,6 +163,12 @@ impl Storage {
 
     pub fn update_group(&self, id: &str, input: GroupInput) -> StorageResult<ConnectionGroup> {
         let input = input.validate()?;
+        if self.group_name_taken(&input.name, Some(id))? {
+            return Err(StorageError::Conflict(format!(
+                "a group named \"{}\" already exists",
+                input.name
+            )));
+        }
         let changed = self
             .conn()
             .execute(
@@ -294,6 +316,12 @@ mod tests {
         let s = Storage::open_in_memory().unwrap();
         let err = s.create_group(input("production")).unwrap_err();
         assert!(matches!(err, StorageError::Conflict(_)), "{err:?}");
+        s.create_group(input("Кластер")).unwrap();
+        let err = s.create_group(input("кластер")).unwrap_err();
+        assert!(
+            matches!(err, StorageError::Conflict(_)),
+            "Unicode case folding: {err:?}"
+        );
         let other = s.create_group(input("Other")).unwrap();
         let err = s.update_group(&other.id, input("TESTING")).unwrap_err();
         assert!(matches!(err, StorageError::Conflict(_)), "{err:?}");

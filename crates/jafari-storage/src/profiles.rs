@@ -71,6 +71,8 @@ pub struct SshProfile {
     pub updated_at: i64,
     #[ts(type = "number | null")]
     pub last_connected_at: Option<i64>,
+    /// Shown first and offered in the "new tab" menu.
+    pub favorite: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -240,6 +242,7 @@ fn from_row(r: &Row<'_>) -> rusqlite::Result<SshProfile> {
         created_at: r.get("created_at")?,
         updated_at: r.get("updated_at")?,
         last_connected_at: r.get("last_connected_at")?,
+        favorite: r.get("favorite")?,
     })
 }
 
@@ -384,6 +387,17 @@ impl Storage {
         Ok(())
     }
 
+    pub fn set_profile_favorite(&self, id: &str, favorite: bool) -> StorageResult<SshProfile> {
+        let n = self.conn().execute(
+            "UPDATE ssh_profiles SET favorite = ?2 WHERE id = ?1",
+            params![id, favorite],
+        )?;
+        if n == 0 {
+            return Err(not_found(id));
+        }
+        self.get_profile(id)
+    }
+
     pub fn touch_profile_connected(&self, id: &str) -> StorageResult<()> {
         self.conn().execute(
             "UPDATE ssh_profiles SET last_connected_at = ?2 WHERE id = ?1",
@@ -423,6 +437,7 @@ mod tests {
         assert_eq!(u.auth_method, AuthMethod::Key);
 
         s.set_password_saved(&p.id, true).unwrap();
+        assert!(s.set_profile_favorite(&p.id, true).unwrap().favorite);
         assert!(s.get_profile(&p.id).unwrap().password_saved);
         s.delete_profile(&p.id).unwrap();
         assert!(matches!(

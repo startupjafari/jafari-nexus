@@ -20,6 +20,9 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
   RUST_BACKTRACE: 1
+  # Desktop/core tests must not touch the runner's real keychain; the
+  # keychain itself is exercised by jafari-security's own test.
+  JAFARI_NEXUS_NO_KEYCHAIN: 1
 
 jobs:
   core:
@@ -57,6 +60,10 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+
+      - name: SSH against real OpenSSH (Docker)
+        if: runner.os == 'Linux'
+        run: scripts/test-ssh-openssh.sh
 
       - name: Generated TypeScript is up to date
         shell: bash

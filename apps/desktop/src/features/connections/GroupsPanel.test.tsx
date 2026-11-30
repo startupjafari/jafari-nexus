@@ -5,14 +5,14 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { useGroups } from '../../stores/groups';
 import { useToasts } from '../../stores/toasts';
 import { installFakeCore } from '../../test/fakeCore';
-import { ConnectionsView } from './ConnectionsView';
+import { GroupsPanel } from './GroupsPanel';
 
 async function renderLoaded() {
   await useGroups.getState().load();
-  render(<ConnectionsView />);
+  render(<GroupsPanel />);
 }
 
-describe('ConnectionsView', () => {
+describe('GroupsPanel', () => {
   beforeEach(() => {
     useGroups.setState({ groups: [], loaded: false });
     useToasts.setState({ toasts: [] });

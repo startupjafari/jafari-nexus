@@ -10,6 +10,8 @@ publish.workspace = true
 [dependencies]
 jafari-storage.workspace = true
 jafari-pty.workspace = true
+jafari-security.workspace = true
+jafari-ssh.workspace = true
 tokio.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -22,6 +24,7 @@ directories.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+jafari-ssh = { workspace = true, features = ["test-server"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 

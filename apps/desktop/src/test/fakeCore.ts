@@ -31,6 +31,7 @@ export function installFakeCore(seed: Partial<ConnectionGroup>[] = []) {
   };
   let seq = 100;
   const calls: { cmd: string; args: unknown }[] = [];
+  const profiles: unknown[] = [];
 
   const conflict = (name: string, id?: string) =>
     groups.some((g) => g.id !== id && g.name.toLowerCase() === name.trim().toLowerCase());
@@ -86,6 +87,40 @@ export function installFakeCore(seed: Partial<ConnectionGroup>[] = []) {
           return settings;
         case 'ipc_ping':
           return a.seq;
+        case 'profiles_list':
+          return profiles;
+        case 'profile_create': {
+          const input = a.input as Record<string, unknown>;
+          if (typeof input.host !== 'string' || input.host.startsWith('-'))
+            throw {
+              code: 'validation.invalid',
+              message: 'invalid host',
+              details: { field: 'host' },
+            };
+          const p = {
+            ...input,
+            id: `p${seq++}`,
+            passwordSaved: false,
+            createdAt: 1,
+            updatedAt: 1,
+            lastConnectedAt: null,
+          };
+          profiles.push(p);
+          return p;
+        }
+        case 'known_host_trust':
+          if (a.token !== 'tok-1') throw { code: 'ssh.hostkey_token_expired', message: 'expired' };
+          return { id: 'k1' };
+        case 'session_reconnect':
+          return null;
+        case 'secrets_status':
+          return {
+            keychainAvailable: false,
+            keychainError: 'test',
+            vaultExists: false,
+            vaultUnlocked: false,
+            active: null,
+          };
         case 'shells_list':
           return [{ id: 'bash', name: 'Bash', program: '/bin/bash', args: [] }];
         default:

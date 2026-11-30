@@ -11,6 +11,7 @@ import { onCoreEvent } from '../ipc/events';
 import { describeError } from '../ipc/errors';
 import { AppShell } from '../layouts/AppShell';
 import { useGroups } from '../stores/groups';
+import { useProfiles } from '../stores/profiles';
 import { setAppChordFilter, useSessions } from '../stores/sessions';
 import { useSettings } from '../stores/settings';
 import { toast } from '../stores/toasts';
@@ -47,6 +48,7 @@ export function App() {
     const fail = (e: unknown) => toast.error(describeError(e));
     useSettings.getState().load().catch(fail);
     useGroups.getState().load().catch(fail);
+    useProfiles.getState().load().catch(fail);
     const unlisten = onCoreEvent((event) => {
       switch (event.type) {
         case 'groupsChanged':
@@ -58,6 +60,15 @@ export function App() {
         case 'sessionChanged':
         case 'sessionClosed':
           useSessions.getState().applyEvent(event);
+          break;
+        case 'profilesChanged':
+          useProfiles.getState().load().catch(fail);
+          break;
+        case 'knownHostsChanged':
+          useProfiles.getState().loadKnownHosts().catch(fail);
+          break;
+        case 'secretsChanged':
+          useProfiles.getState().loadSecrets().catch(fail);
           break;
       }
     });

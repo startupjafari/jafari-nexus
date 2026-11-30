@@ -8,4 +8,9 @@ export type SessionInfo = { id: string, kind: SessionKind, title: string, state:
 /**
  * How the shell ended, once it has.
  */
-exit: ExitInfo | null, error: ErrorPayload | null, createdAt: number, };
+exit: ExitInfo | null, error: ErrorPayload | null, createdAt: number, 
+/**
+ * Increases with every change. Consumers drop snapshots older than what
+ * they already have (an event and a list response can cross in flight).
+ */
+revision: number, };

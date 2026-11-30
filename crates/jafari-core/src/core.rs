@@ -2,14 +2,19 @@
 
 use std::sync::Arc;
 
-use jafari_storage::{ConnectionGroup, GroupInput, Settings, Storage};
+use jafari_security::{KdfParams, SecretStatus, SecretStore, SecretString};
+use jafari_ssh::known_hosts::ImportStats;
+use jafari_storage::{
+    ConnectionGroup, GroupInput, KnownHost, Settings, SshProfile, SshProfileInput, Storage,
+};
 use serde::Serialize;
 use ts_rs::TS;
 
 use crate::bench::{self, BenchReport, BenchRequest, FrameSink};
 use crate::events::{CoreEvent, EventBus};
 use crate::flow::StreamRegistry;
-use crate::session::SessionManager;
+use crate::hostkeys::{HostKeys, presented};
+use crate::session::{Ctx, SessionManager};
 use crate::{CoreError, CoreResult, Paths};
 
 /// Static facts about this build and installation (shown in Diagnostics).
@@ -29,6 +34,23 @@ pub struct AppInfo {
     pub sqlite_version: String,
 }
 
+/// Options for opening the core.
+#[derive(Clone, Copy, Debug)]
+pub struct CoreOptions {
+    /// Use the OS keychain when available (tests turn it off).
+    pub use_keychain: bool,
+    pub vault_kdf: KdfParams,
+}
+
+impl Default for CoreOptions {
+    fn default() -> Self {
+        Self {
+            use_keychain: std::env::var_os("JAFARI_NEXUS_NO_KEYCHAIN").is_none(),
+            vault_kdf: KdfParams::default(),
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct Core {
     paths: Paths,
@@ -36,11 +58,17 @@ pub struct Core {
     events: EventBus,
     streams: StreamRegistry,
     sessions: SessionManager,
+    secrets: Arc<SecretStore>,
+    host_keys: HostKeys,
 }
 
 impl Core {
     /// Opens the database under `paths` (creating directories as needed).
     pub fn open(paths: Paths) -> CoreResult<Arc<Self>> {
+        Self::open_with(paths, CoreOptions::default())
+    }
+
+    pub fn open_with(paths: Paths, options: CoreOptions) -> CoreResult<Arc<Self>> {
         paths.ensure()?;
         let (storage, report) = Storage::open(&paths.database())?;
         tracing::info!(
@@ -48,19 +76,34 @@ impl Core {
             schema = report.schema_version,
             "core opened"
         );
-        Ok(Arc::new(Self::with_storage(paths, storage)))
+        Ok(Arc::new(Self::with_storage(paths, storage, options)))
     }
 
     /// Core over an existing storage handle (tests, in-memory diagnostics).
-    pub fn with_storage(paths: Paths, storage: Storage) -> Self {
+    pub fn with_storage(paths: Paths, storage: Storage, options: CoreOptions) -> Self {
         let events = EventBus::new();
         let streams = StreamRegistry::default();
+        let secrets = Arc::new(SecretStore::with_kdf(
+            paths.data_dir.join("vault.json"),
+            options.use_keychain,
+            options.vault_kdf,
+        ));
+        let host_keys = HostKeys::default();
+        let sessions = SessionManager::new(Ctx {
+            events: events.clone(),
+            streams: streams.clone(),
+            storage: storage.clone(),
+            secrets: secrets.clone(),
+            host_keys: host_keys.clone(),
+        });
         Self {
             paths,
             storage,
-            sessions: SessionManager::new(events.clone(), streams.clone()),
+            sessions,
             events,
             streams,
+            secrets,
+            host_keys,
         }
     }
 
@@ -152,6 +195,155 @@ impl Core {
         Ok(groups)
     }
 
+    // ---- SSH profiles ------------------------------------------------------
+
+    pub async fn list_profiles(&self) -> CoreResult<Vec<SshProfile>> {
+        self.db(|s| s.list_profiles()).await
+    }
+
+    pub async fn create_profile(&self, input: SshProfileInput) -> CoreResult<SshProfile> {
+        let p = self.db(move |s| s.create_profile(input)).await?;
+        self.events.publish(CoreEvent::ProfilesChanged);
+        Ok(p)
+    }
+
+    pub async fn update_profile(
+        &self,
+        id: String,
+        input: SshProfileInput,
+    ) -> CoreResult<SshProfile> {
+        let p = self.db(move |s| s.update_profile(&id, input)).await?;
+        self.events.publish(CoreEvent::ProfilesChanged);
+        Ok(p)
+    }
+
+    /// Deletes the profile and its saved password.
+    pub async fn delete_profile(&self, id: String) -> CoreResult<()> {
+        let key = crate::session::secret_key_for(&id);
+        let secrets = self.secrets.clone();
+        self.db(move |s| s.delete_profile(&id)).await?;
+        // Best effort: a locked vault keeps the orphan entry until unlocked.
+        let _ = tokio::task::spawn_blocking(move || secrets.delete(&key)).await;
+        self.events.publish(CoreEvent::ProfilesChanged);
+        Ok(())
+    }
+
+    /// Removes a saved password ("forget password").
+    pub async fn forget_password(&self, id: String) -> CoreResult<()> {
+        let key = crate::session::secret_key_for(&id);
+        let secrets = self.secrets.clone();
+        tokio::task::spawn_blocking(move || secrets.delete(&key))
+            .await?
+            .map_err(security_error)?;
+        self.db(move |s| s.set_password_saved(&id, false)).await?;
+        self.events.publish(CoreEvent::ProfilesChanged);
+        Ok(())
+    }
+
+    // ---- known hosts -------------------------------------------------------
+
+    pub async fn list_known_hosts(&self) -> CoreResult<Vec<KnownHost>> {
+        self.db(|s| s.list_known_hosts()).await
+    }
+
+    pub async fn delete_known_host(&self, id: String) -> CoreResult<()> {
+        self.db(move |s| s.delete_known_host(&id)).await?;
+        self.events.publish(CoreEvent::KnownHostsChanged);
+        Ok(())
+    }
+
+    /// Trusts the key a server presented (by the token from the error details).
+    pub async fn trust_host_key(&self, token: &str) -> CoreResult<KnownHost> {
+        let problem = self.host_keys.take(token).ok_or_else(|| {
+            CoreError::domain(
+                "ssh.hostkey_token_expired",
+                "the host key request expired; connect again",
+            )
+        })?;
+        if matches!(
+            problem.verification,
+            jafari_ssh::Verification::Changed { .. }
+        ) {
+            // ADR-0003: a changed key is never accepted from the dialog.
+            return Err(CoreError::domain(
+                "ssh.hostkey_changed",
+                "the host key changed: remove the old key in Known Hosts first",
+            ));
+        }
+        let key = presented(&problem.key);
+        let k = self
+            .db(move |s| s.trust_host_key(&problem.host, problem.port, &key, "user"))
+            .await?;
+        self.events.publish(CoreEvent::KnownHostsChanged);
+        Ok(k)
+    }
+
+    /// Imports an OpenSSH known_hosts file (default `~/.ssh/known_hosts`).
+    pub async fn import_known_hosts(
+        &self,
+        path: Option<std::path::PathBuf>,
+    ) -> CoreResult<ImportReport> {
+        let path = match path {
+            Some(p) => p,
+            None => home_dir()
+                .ok_or_else(|| CoreError::Internal("no home directory".into()))?
+                .join(".ssh")
+                .join("known_hosts"),
+        };
+        let text = tokio::fs::read_to_string(&path).await.map_err(|e| {
+            CoreError::domain(
+                "known_hosts.unreadable",
+                format!("cannot read {}: {e}", path.display()),
+            )
+        })?;
+        let (entries, stats) = jafari_ssh::known_hosts::parse(&text);
+        let rows: Vec<_> = entries
+            .iter()
+            .map(|(h, p, k)| (h.clone(), *p, presented(k)))
+            .collect();
+        let (added, existing) = self.db(move |s| s.import_known_hosts(&rows)).await?;
+        if added > 0 {
+            self.events.publish(CoreEvent::KnownHostsChanged);
+        }
+        Ok(ImportReport {
+            path: path.display().to_string(),
+            added: added as u32,
+            already_known: existing as u32,
+            stats,
+        })
+    }
+
+    // ---- secrets -----------------------------------------------------------
+
+    pub fn secret_status(&self) -> SecretStatus {
+        self.secrets.status()
+    }
+
+    pub async fn create_vault(&self, master: SecretString) -> CoreResult<SecretStatus> {
+        let secrets = self.secrets.clone();
+        tokio::task::spawn_blocking(move || secrets.create_vault(&master))
+            .await?
+            .map_err(security_error)?;
+        self.events.publish(CoreEvent::SecretsChanged);
+        Ok(self.secrets.status())
+    }
+
+    /// Argon2id is deliberately slow (~0.3 s): runs off the async workers.
+    pub async fn unlock_vault(&self, master: SecretString) -> CoreResult<SecretStatus> {
+        let secrets = self.secrets.clone();
+        tokio::task::spawn_blocking(move || secrets.unlock_vault(&master))
+            .await?
+            .map_err(security_error)?;
+        self.events.publish(CoreEvent::SecretsChanged);
+        Ok(self.secrets.status())
+    }
+
+    pub fn lock_vault(&self) -> SecretStatus {
+        self.secrets.lock_vault();
+        self.events.publish(CoreEvent::SecretsChanged);
+        self.secrets.status()
+    }
+
     // ---- streams / diagnostics ---------------------------------------------
 
     /// Acknowledges `bytes` processed by the UI on stream `id`.
@@ -170,6 +362,25 @@ impl Core {
         }
         bench::run(req, stream_id, &self.streams, sink).await
     }
+}
+
+/// Result of importing a known_hosts file.
+#[derive(Clone, Debug, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ImportReport {
+    pub path: String,
+    pub added: u32,
+    pub already_known: u32,
+    pub stats: ImportStats,
+}
+
+fn security_error(e: jafari_security::SecurityError) -> CoreError {
+    CoreError::domain(e.code(), e.to_string())
+}
+
+fn home_dir() -> Option<std::path::PathBuf> {
+    directories::BaseDirs::new().map(|d| d.home_dir().to_path_buf())
 }
 
 #[cfg(test)]

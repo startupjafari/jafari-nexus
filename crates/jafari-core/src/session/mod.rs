@@ -22,8 +22,16 @@ use crate::flow::{FrameSink, StreamRegistry};
 use crate::{CoreError, CoreResult, ErrorPayload};
 
 mod local;
+mod pump;
+mod ssh;
 
 pub use local::LocalSpawn;
+pub use ssh::{SshCredentials, SshSpawn};
+
+/// Secret-store key of a profile's saved password.
+pub fn secret_key_for(profile_id: &str) -> String {
+    ssh::secret_key(profile_id)
+}
 
 /// Largest single input write accepted from the UI (it splits bigger pastes).
 pub const MAX_INPUT_BYTES: usize = 1 << 20;
@@ -53,6 +61,15 @@ pub enum SessionKind {
         shell_id: String,
         shell_name: String,
     },
+    #[serde(rename_all = "camelCase")]
+    Ssh {
+        profile_id: String,
+        profile_name: String,
+        host: String,
+        port: u16,
+        username: String,
+        via_jump: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, TS)]
@@ -68,6 +85,17 @@ pub struct SessionInfo {
     pub error: Option<ErrorPayload>,
     #[ts(type = "number")]
     pub created_at: i64,
+    /// Increases with every change. Consumers drop snapshots older than what
+    /// they already have (an event and a list response can cross in flight).
+    pub revision: u32,
+}
+
+/// What a started actor hands back to the manager.
+pub(crate) struct Started {
+    pub commands: mpsc::Sender<Command>,
+    pub input: mpsc::Sender<Vec<u8>>,
+    pub info: watch::Receiver<SessionInfo>,
+    pub finished: oneshot::Receiver<()>,
 }
 
 pub(crate) enum Command {
@@ -77,6 +105,11 @@ pub(crate) enum Command {
         reply: oneshot::Sender<CoreResult<()>>,
     },
     Attach(Box<dyn FrameSink>),
+    /// Retry after an error or disconnect (SSH), with new credentials if any.
+    Reconnect {
+        creds: SshCredentials,
+        reply: oneshot::Sender<CoreResult<()>>,
+    },
     Close(oneshot::Sender<CloseReport>),
 }
 
@@ -92,6 +125,9 @@ struct Entry {
 pub(crate) struct Ctx {
     pub events: EventBus,
     pub streams: StreamRegistry,
+    pub storage: jafari_storage::Storage,
+    pub secrets: Arc<jafari_security::SecretStore>,
+    pub host_keys: crate::hostkeys::HostKeys,
 }
 
 type SessionMap = Mutex<HashMap<String, EntryRef>>;
@@ -114,9 +150,9 @@ impl std::fmt::Debug for EntryRef {
 }
 
 impl SessionManager {
-    pub(crate) fn new(events: EventBus, streams: StreamRegistry) -> Self {
+    pub(crate) fn new(ctx: Ctx) -> Self {
         Self {
-            ctx: Ctx { events, streams },
+            ctx,
             sessions: Arc::new(Mutex::new(HashMap::new())),
         }
     }
@@ -144,6 +180,30 @@ impl SessionManager {
     ) -> CoreResult<SessionInfo> {
         let id = uuid::Uuid::new_v4().to_string();
         let started = local::start(id.clone(), spawn, sink, self.ctx.clone())?;
+        Ok(self.register(id, started))
+    }
+
+    /// Opens an SSH terminal for a saved profile. Returns at once in state
+    /// `Connecting`; progress arrives as `SessionChanged` events.
+    pub async fn open_ssh(
+        &self,
+        spawn: SshSpawn,
+        sink: Box<dyn FrameSink>,
+    ) -> CoreResult<SessionInfo> {
+        let id = uuid::Uuid::new_v4().to_string();
+        let started = ssh::start(id.clone(), spawn, sink, self.ctx.clone()).await?;
+        Ok(self.register(id, started))
+    }
+
+    /// Retries a disconnected or failed SSH session.
+    pub async fn reconnect(&self, id: &str, creds: SshCredentials) -> CoreResult<()> {
+        let (reply, rx) = oneshot::channel();
+        self.send(id, Command::Reconnect { creds, reply }).await?;
+        rx.await
+            .map_err(|_| CoreError::Conflict("session is closing".into()))?
+    }
+
+    fn register(&self, id: String, started: Started) -> SessionInfo {
         let info = started.info.borrow().clone();
         self.lock().insert(
             id.clone(),
@@ -165,7 +225,7 @@ impl SessionManager {
             }
             ctx.events.publish(CoreEvent::SessionClosed { id });
         });
-        Ok(info)
+        info
     }
 
     pub fn list(&self) -> Vec<SessionInfo> {

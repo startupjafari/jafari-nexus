@@ -1,0 +1,626 @@
+//! SSH terminal sessions: an actor that connects, pumps the remote shell,
+//! detects drops and reconnects (OVERVIEW §6).
+//!
+//! States: Connecting → Connected → (Disconnected | Reconnecting → Connected
+//! | Error). A changed host key or a credential problem never retries
+//! automatically; the user decides (trust dialog, password prompt).
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use jafari_pty::{CloseMethod, CloseReport, ExitInfo};
+use jafari_security::{SecretString, SecurityError};
+use jafari_ssh::{
+    Auth, Connection, Options, PtyRequest, Shell, ShellEvent, ShellWriter, SshError, Target,
+};
+use jafari_storage::{AuthMethod, SshProfile};
+use serde_json::json;
+use tokio::sync::{mpsc, oneshot, watch};
+
+use super::pump::Pump;
+use super::{Command, Ctx, SessionInfo, SessionKind, SessionState, Started, now_ms};
+use crate::events::CoreEvent;
+use crate::flow::FrameSink;
+use crate::hostkeys::StorageVerifier;
+use crate::{CoreError, CoreResult};
+
+/// Delays between automatic reconnect attempts.
+const BACKOFF: &[Duration] = &[
+    Duration::from_millis(500),
+    Duration::from_secs(1),
+    Duration::from_secs(2),
+    Duration::from_secs(4),
+    Duration::from_secs(8),
+    Duration::from_secs(15),
+    Duration::from_secs(15),
+    Duration::from_secs(15),
+];
+
+/// Secrets the user typed for this session. Kept in memory (zeroed on drop)
+/// so automatic reconnects do not ask again; saved only if requested.
+#[derive(Clone, Debug, Default)]
+pub struct SshCredentials {
+    pub password: Option<SecretString>,
+    pub passphrase: Option<SecretString>,
+    pub jump_password: Option<SecretString>,
+    pub jump_passphrase: Option<SecretString>,
+    /// Save `password` (and `jump_password`) in the keychain/vault after a
+    /// successful login.
+    pub save_password: bool,
+}
+
+impl SshCredentials {
+    fn merge(&mut self, newer: SshCredentials) {
+        if newer.password.is_some() {
+            self.password = newer.password;
+        }
+        if newer.passphrase.is_some() {
+            self.passphrase = newer.passphrase;
+        }
+        if newer.jump_password.is_some() {
+            self.jump_password = newer.jump_password;
+        }
+        if newer.jump_passphrase.is_some() {
+            self.jump_passphrase = newer.jump_passphrase;
+        }
+        self.save_password |= newer.save_password;
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct SshSpawn {
+    pub profile_id: String,
+    pub cols: u16,
+    pub rows: u16,
+    pub creds: SshCredentials,
+}
+
+pub(crate) fn secret_key(profile_id: &str) -> String {
+    format!("ssh-password:{profile_id}")
+}
+
+pub(crate) async fn start(
+    id: String,
+    spawn: SshSpawn,
+    sink: Box<dyn FrameSink>,
+    ctx: Ctx,
+) -> CoreResult<Started> {
+    jafari_pty::validate_size(spawn.cols, spawn.rows)
+        .map_err(|e| CoreError::invalid("size", e.to_string()))?;
+    let storage = ctx.storage.clone();
+    let pid = spawn.profile_id.clone();
+    let (profile, jump) = tokio::task::spawn_blocking(move || -> CoreResult<_> {
+        let profile = storage.get_profile(&pid)?;
+        let jump = match &profile.jump_profile_id {
+            Some(j) => Some(storage.get_profile(j)?),
+            None => None,
+        };
+        Ok((profile, jump))
+    })
+    .await??;
+
+    let info = SessionInfo {
+        id: id.clone(),
+        kind: SessionKind::Ssh {
+            profile_id: profile.id.clone(),
+            profile_name: profile.name.clone(),
+            host: profile.host.clone(),
+            port: profile.port,
+            username: profile.username.clone(),
+            via_jump: jump.is_some(),
+        },
+        title: profile.name.clone(),
+        state: SessionState::Connecting,
+        exit: None,
+        error: None,
+        created_at: now_ms(),
+        revision: 0,
+    };
+    let (info_tx, info_rx) = watch::channel(info.clone());
+    ctx.events.publish(CoreEvent::SessionChanged {
+        session: Box::new(info),
+    });
+
+    let (writer_tx, writer_rx) = watch::channel(None);
+    let (input_tx, input_rx) = mpsc::channel(256);
+    let input_task = tokio::spawn(pump_input(input_rx, writer_rx));
+    let (cmd_tx, cmd_rx) = mpsc::channel(32);
+    let (done_tx, done_rx) = oneshot::channel();
+    let pump = Pump::new(&id, sink, ctx.clone());
+    tokio::spawn(
+        Actor {
+            id,
+            profile,
+            jump,
+            creds: spawn.creds,
+            size: (spawn.cols, spawn.rows),
+            commands: cmd_rx,
+            pump,
+            info: info_tx,
+            writer: writer_tx,
+            input_task,
+            ctx,
+        }
+        .run(done_tx),
+    );
+    Ok(Started {
+        commands: cmd_tx,
+        input: input_tx,
+        info: info_rx,
+        finished: done_rx,
+    })
+}
+
+/// Input goes to whatever shell is current; while disconnected it is dropped.
+async fn pump_input(
+    mut input: mpsc::Receiver<Vec<u8>>,
+    writer: watch::Receiver<Option<ShellWriter>>,
+) {
+    while let Some(data) = input.recv().await {
+        let current = writer.borrow().clone();
+        if let Some(w) = current {
+            let _ = w.write_all(&data).await;
+        }
+    }
+}
+
+enum Outcome {
+    Close(Option<oneshot::Sender<CloseReport>>),
+    Reconnect,
+}
+
+enum Ended {
+    Close(Option<oneshot::Sender<CloseReport>>),
+    /// The remote shell exited (user typed `exit`, server ended it).
+    Exited(ExitInfo),
+    /// The connection dropped (network, server down, keep-alive timeout).
+    Dropped,
+}
+
+struct Actor {
+    id: String,
+    profile: SshProfile,
+    jump: Option<SshProfile>,
+    creds: SshCredentials,
+    size: (u16, u16),
+    commands: mpsc::Receiver<Command>,
+    pump: Pump,
+    info: watch::Sender<SessionInfo>,
+    writer: watch::Sender<Option<ShellWriter>>,
+    input_task: tokio::task::JoinHandle<()>,
+    ctx: Ctx,
+}
+
+impl Actor {
+    fn update(&self, f: impl FnOnce(&mut SessionInfo)) {
+        self.info.send_modify(|i| {
+            f(i);
+            i.revision += 1;
+        });
+        let session = self.info.borrow().clone();
+        self.ctx.events.publish(CoreEvent::SessionChanged {
+            session: Box::new(session),
+        });
+    }
+
+    fn set_state(&self, state: SessionState) {
+        self.update(|i| {
+            i.state = state;
+            if state != SessionState::Error {
+                i.error = None;
+            }
+        });
+    }
+
+    async fn run(mut self, done: oneshot::Sender<()>) {
+        let started = Instant::now();
+        let mut attempt = 0usize;
+        let reply = 'session: loop {
+            self.set_state(if attempt == 0 {
+                SessionState::Connecting
+            } else {
+                SessionState::Reconnecting
+            });
+            let result = match self.connect_interruptible().await {
+                Err(close) => break 'session close,
+                Ok(r) => r,
+            };
+            match result {
+                Ok((conn, shell)) => {
+                    // Accept input before telling the user we are back.
+                    self.writer.send_replace(Some(shell.writer()));
+                    if attempt > 0 {
+                        self.pump
+                            .notice("переподключено — это новая сессия shell на сервере");
+                    }
+                    self.on_connected().await;
+                    match self.run_connected(conn, shell).await {
+                        Ended::Close(reply) => break 'session reply,
+                        Ended::Exited(exit) => {
+                            self.update(|i| {
+                                i.state = SessionState::Disconnected;
+                                i.exit = Some(exit);
+                            });
+                        }
+                        Ended::Dropped if self.profile.auto_reconnect => {
+                            self.pump.notice("соединение потеряно — переподключение…");
+                            attempt = 1;
+                            if let Err(close) = self.backoff(attempt).await {
+                                break 'session close;
+                            }
+                            continue 'session;
+                        }
+                        Ended::Dropped => {
+                            self.pump.notice("соединение потеряно");
+                            self.fail(CoreError::domain("ssh.disconnected", "connection lost"));
+                        }
+                    }
+                }
+                Err(e) => {
+                    let transient = matches!(&e, ConnectFailure::Ssh(s) if s.is_transient());
+                    if attempt > 0 && transient && attempt < BACKOFF.len() {
+                        attempt += 1;
+                        if let Err(close) = self.backoff(attempt).await {
+                            break 'session close;
+                        }
+                        continue 'session;
+                    }
+                    if attempt > 0 && transient {
+                        self.pump.notice("переподключиться не удалось");
+                    }
+                    let err = self.error_payload(e);
+                    self.fail(err);
+                }
+            }
+            // Disconnected or Error: wait for the user.
+            match self.idle().await {
+                Outcome::Close(reply) => break 'session reply,
+                Outcome::Reconnect => attempt = 0,
+            }
+        };
+
+        self.set_state(SessionState::Closing);
+        self.writer.send_replace(None);
+        self.input_task.abort();
+        self.pump.close();
+        tracing::info!(session = %self.id, "ssh session closed");
+        if let Some(reply) = reply {
+            let _ = reply.send(CloseReport {
+                method: CloseMethod::Hangup,
+                elapsed_ms: started.elapsed().as_secs_f64() * 1000.0,
+                exit: self.info.borrow().exit.clone(),
+                confirmed: true,
+            });
+        }
+        let _ = done.send(());
+    }
+
+    fn fail(&self, err: CoreError) {
+        tracing::info!(session = %self.id, code = err.code(), "ssh session error");
+        let payload = err.payload();
+        self.update(|i| {
+            i.state = SessionState::Error;
+            i.error = Some(payload);
+        });
+    }
+
+    /// Waits between reconnect attempts; still obeys Close/Resize/Attach.
+    async fn backoff(
+        &mut self,
+        attempt: usize,
+    ) -> Result<(), Option<oneshot::Sender<CloseReport>>> {
+        let delay = BACKOFF[(attempt - 1).min(BACKOFF.len() - 1)];
+        self.set_state(SessionState::Reconnecting);
+        let sleep = tokio::time::sleep(delay);
+        tokio::pin!(sleep);
+        loop {
+            tokio::select! {
+                () = &mut sleep => return Ok(()),
+                cmd = self.commands.recv() => match self.common(cmd) {
+                    Some(Outcome::Close(reply)) => return Err(reply),
+                    Some(Outcome::Reconnect) => return Ok(()),
+                    None => {}
+                },
+                () = self.pump.flush_timer() => self.pump.flush(),
+            }
+        }
+    }
+
+    /// Commands valid in every state. Returns Some for those that end the wait.
+    fn common(&mut self, cmd: Option<Command>) -> Option<Outcome> {
+        match cmd {
+            None => Some(Outcome::Close(None)),
+            Some(Command::Close(reply)) => Some(Outcome::Close(Some(reply))),
+            Some(Command::Resize { cols, rows, reply }) => {
+                self.size = (cols, rows);
+                let _ = reply.send(Ok(()));
+                None
+            }
+            Some(Command::Attach(sink)) => {
+                self.pump.attach(sink);
+                None
+            }
+            Some(Command::Reconnect { creds, reply }) => {
+                self.creds.merge(creds);
+                let _ = reply.send(Ok(()));
+                Some(Outcome::Reconnect)
+            }
+        }
+    }
+
+    async fn idle(&mut self) -> Outcome {
+        loop {
+            tokio::select! {
+                cmd = self.commands.recv() => if let Some(o) = self.common(cmd) { return o; },
+                () = self.pump.flush_timer() => self.pump.flush(),
+                () = self.pump.resume() => self.pump.on_resume(),
+            }
+        }
+    }
+
+    /// Connects while still answering commands. `Err` = closed meanwhile.
+    async fn connect_interruptible(
+        &mut self,
+    ) -> Result<Result<(Connection, Shell), ConnectFailure>, Option<oneshot::Sender<CloseReport>>>
+    {
+        let plan = match self.plan().await {
+            Ok(p) => p,
+            Err(e) => return Ok(Err(e)),
+        };
+        let ctx = self.ctx.clone();
+        let size = self.size;
+        let term = self.profile.term_type.clone();
+        let connect = async move {
+            let verifier = Arc::new(StorageVerifier(ctx.storage.clone()));
+            let conn =
+                Connection::open(&plan.target, plan.jump.as_ref(), &plan.options, verifier).await?;
+            let shell = conn
+                .shell(&PtyRequest {
+                    term,
+                    cols: size.0,
+                    rows: size.1,
+                })
+                .await?;
+            Ok::<_, SshError>((conn, shell))
+        };
+        tokio::pin!(connect);
+        loop {
+            tokio::select! {
+                r = &mut connect => return Ok(r.map_err(ConnectFailure::Ssh)),
+                cmd = self.commands.recv() => match cmd {
+                    // Already (re)connecting: a manual reconnect just updates credentials.
+                    Some(Command::Reconnect { creds, reply }) => {
+                        self.creds.merge(creds);
+                        let _ = reply.send(Ok(()));
+                    }
+                    other => if let Some(Outcome::Close(reply)) = self.common(other) {
+                        return Err(reply);
+                    },
+                },
+            }
+        }
+    }
+
+    /// Resolves credentials (memory → keychain/vault) into a connect plan.
+    /// Takes owned data: nothing borrowed from the actor crosses an await.
+    fn plan(
+        &self,
+    ) -> impl std::future::Future<Output = Result<Plan, ConnectFailure>> + Send + use<> {
+        let secrets = self.ctx.secrets.clone();
+        let profile = self.profile.clone();
+        let jump = self.jump.clone();
+        let creds = self.creds.clone();
+        async move {
+            let target = target_for(
+                &secrets,
+                &profile,
+                creds.password.clone(),
+                creds.passphrase.clone(),
+            )
+            .await?;
+            let jump = match &jump {
+                Some(j) => Some(
+                    target_for(
+                        &secrets,
+                        j,
+                        creds.jump_password.clone(),
+                        creds.jump_passphrase.clone(),
+                    )
+                    .await?,
+                ),
+                None => None,
+            };
+            Ok(Plan {
+                target,
+                jump,
+                options: Options {
+                    connect_timeout: Duration::from_secs(u64::from(profile.connect_timeout_secs)),
+                    keepalive_interval: (profile.keepalive_secs > 0)
+                        .then(|| Duration::from_secs(u64::from(profile.keepalive_secs))),
+                    keepalive_max: profile.keepalive_max as usize,
+                },
+            })
+        }
+    }
+
+    async fn on_connected(&mut self) {
+        self.set_state(SessionState::Connected);
+        let storage = self.ctx.storage.clone();
+        let pid = self.profile.id.clone();
+        let _ = tokio::task::spawn_blocking(move || storage.touch_profile_connected(&pid)).await;
+        if self.creds.save_password {
+            self.save_passwords().await;
+            self.creds.save_password = false;
+        }
+    }
+
+    /// Saves typed passwords after they proved correct.
+    async fn save_passwords(&mut self) {
+        let mut todo = Vec::new();
+        if self.profile.auth_method == AuthMethod::Password
+            && let Some(p) = &self.creds.password
+        {
+            todo.push((self.profile.id.clone(), p.clone()));
+        }
+        if let (Some(j), Some(p)) = (&self.jump, &self.creds.jump_password)
+            && j.auth_method == AuthMethod::Password
+        {
+            todo.push((j.id.clone(), p.clone()));
+        }
+        for (pid, secret) in todo {
+            let secrets = self.ctx.secrets.clone();
+            let storage = self.ctx.storage.clone();
+            let id = pid.clone();
+            let result = tokio::task::spawn_blocking(move || -> Result<(), String> {
+                secrets
+                    .set(&secret_key(&id), &secret)
+                    .map_err(|e| e.to_string())?;
+                storage
+                    .set_password_saved(&id, true)
+                    .map_err(|e| e.to_string())
+            })
+            .await
+            .unwrap_or_else(|e| Err(e.to_string()));
+            match result {
+                Ok(()) => {
+                    if pid == self.profile.id {
+                        self.profile.password_saved = true;
+                    }
+                    self.ctx.events.publish(CoreEvent::ProfilesChanged);
+                }
+                Err(e) => {
+                    tracing::warn!(profile = %pid, error = %e, "password not saved");
+                    self.pump.notice(&format!("пароль не сохранён: {e}"));
+                }
+            }
+        }
+    }
+
+    async fn run_connected(&mut self, conn: Connection, mut shell: Shell) -> Ended {
+        self.writer.send_replace(Some(shell.writer()));
+        let writer = shell.writer();
+        let mut exit: Option<ExitInfo> = None;
+        let ended = loop {
+            let can_read = self.pump.can_read();
+            tokio::select! {
+                biased;
+                cmd = self.commands.recv() => match cmd {
+                    Some(Command::Resize { cols, rows, reply }) => {
+                        self.size = (cols, rows);
+                        let r = writer.resize(cols, rows).await.map_err(|e| CoreError::domain(e.code(), e.to_string()));
+                        let _ = reply.send(r);
+                    }
+                    Some(Command::Reconnect { reply, .. }) => {
+                        let _ = reply.send(Err(CoreError::Conflict("already connected".into())));
+                    }
+                    other => if let Some(Outcome::Close(reply)) = self.common(other) {
+                        writer.close().await;
+                        break Ended::Close(reply);
+                    },
+                },
+                () = self.pump.flush_timer() => self.pump.flush(),
+                () = self.pump.resume() => self.pump.on_resume(),
+                ev = shell.next(), if can_read => match ev {
+                    ShellEvent::Data(d) => self.pump.push(&d),
+                    ShellEvent::Exit { code, signal } => exit = Some(ExitInfo { code, signal }),
+                    ShellEvent::Closed => {
+                        self.pump.flush();
+                        break match exit.take() {
+                            Some(e) => Ended::Exited(e),
+                            None if conn.is_closed() => Ended::Dropped,
+                            // Channel closed without a status while the
+                            // connection lives: the server ended the shell.
+                            None => Ended::Exited(ExitInfo { code: 0, signal: None }),
+                        };
+                    }
+                },
+            }
+        };
+        self.writer.send_replace(None);
+        conn.close().await;
+        ended
+    }
+
+    fn error_payload(&self, failure: ConnectFailure) -> CoreError {
+        match failure {
+            ConnectFailure::Secrets(e) => CoreError::domain(e.code(), e.to_string()),
+            ConnectFailure::Ssh(e) => {
+                let via_jump = e.via_jump();
+                let hop = if via_jump {
+                    self.jump.as_ref().unwrap_or(&self.profile)
+                } else {
+                    &self.profile
+                };
+                let mut details = json!({
+                    "viaJump": via_jump,
+                    "profileId": hop.id,
+                    "host": hop.host,
+                    "port": hop.port,
+                    "username": hop.username,
+                });
+                if let SshError::HostKey(problem) = e.root() {
+                    let token = self.ctx.host_keys.park((**problem).clone());
+                    details["token"] = json!(token);
+                    details["host"] = json!(problem.host);
+                    details["port"] = json!(problem.port);
+                    details["algorithm"] = json!(problem.key.algorithm);
+                    details["fingerprint"] = json!(problem.key.fingerprint);
+                    details["verification"] =
+                        serde_json::to_value(&problem.verification).unwrap_or_default();
+                }
+                CoreError::domain_with(e.code(), e.to_string(), details)
+            }
+        }
+    }
+}
+
+async fn target_for(
+    secrets: &Arc<jafari_security::SecretStore>,
+    profile: &SshProfile,
+    password: Option<SecretString>,
+    passphrase: Option<SecretString>,
+) -> Result<Target, ConnectFailure> {
+    let auth = match profile.auth_method {
+        AuthMethod::Agent => Auth::Agent,
+        AuthMethod::Key => Auth::Key {
+            path: profile.key_path.clone().into(),
+            passphrase,
+        },
+        AuthMethod::Password => {
+            let password = match password {
+                Some(p) => Some(p),
+                None if profile.password_saved => {
+                    let secrets = secrets.clone();
+                    let key = secret_key(&profile.id);
+                    tokio::task::spawn_blocking(move || secrets.get(&key))
+                        .await
+                        .map_err(|_| {
+                            ConnectFailure::Secrets(SecurityError::Invalid(
+                                "secret lookup failed".into(),
+                            ))
+                        })?
+                        .map_err(ConnectFailure::Secrets)?
+                }
+                None => None,
+            };
+            Auth::Password(password)
+        }
+    };
+    Ok(Target {
+        host: profile.host.clone(),
+        port: profile.port,
+        username: profile.username.clone(),
+        auth,
+    })
+}
+
+struct Plan {
+    target: Target,
+    jump: Option<Target>,
+    options: Options,
+}
+
+enum ConnectFailure {
+    Ssh(SshError),
+    Secrets(SecurityError),
+}

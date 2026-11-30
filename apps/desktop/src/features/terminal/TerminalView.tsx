@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Plus, SquareTerminal, X } from 'lucide-react';
+import { Globe, Plus, SquareTerminal, X } from 'lucide-react';
 import type { ShellSpec } from '@jafari-nexus/shared-types';
 
 import { Button, IconButton } from '../../components/Button';
 import { api } from '../../ipc/api';
 import { tabTitle, useSessions } from '../../stores/sessions';
 import { PasteConfirm } from './PasteConfirm';
+import { SessionBanner } from './SessionBanner';
 import { TerminalPane } from './TerminalPane';
 
 const STATE_DOT: Record<string, string> = {
@@ -21,6 +22,7 @@ const STATE_DOT: Record<string, string> = {
 export function TerminalView() {
   const { tabs, activeId, opening, openLocal, close, activate } = useSessions();
   const [shells, setShells] = useState<ShellSpec[]>([]);
+  const activeTab = tabs.find((t) => t.id === activeId) ?? null;
 
   useEffect(() => {
     api.shellsList().then(setShells, () => setShells([]));
@@ -50,6 +52,15 @@ export function TerminalView() {
                     : 'border-transparent text-muted hover:bg-surface-2 hover:text-fg'
                 }`}
               >
+                {tab.info.kind.type === 'ssh' ? (
+                  <Globe size={12} className="shrink-0 text-accent" aria-label="SSH" />
+                ) : (
+                  <SquareTerminal
+                    size={12}
+                    className="shrink-0 text-muted"
+                    aria-label="Локальный"
+                  />
+                )}
                 <span
                   className={`size-1.5 shrink-0 rounded-full ${STATE_DOT[tab.info.state] ?? 'bg-faint'}`}
                   title={tab.info.state}
@@ -115,9 +126,12 @@ export function TerminalView() {
             <p className="text-xs text-faint">Ctrl+Shift+T</p>
           </div>
         ) : (
-          activeId && (
-            <div role="tabpanel" className="absolute inset-0">
-              <TerminalPane key={activeId} sessionId={activeId} focused />
+          activeTab && (
+            <div role="tabpanel" className="absolute inset-0 flex flex-col">
+              <SessionBanner key={activeTab.id} tab={activeTab} />
+              <div className="relative min-h-0 flex-1">
+                <TerminalPane key={activeTab.id} sessionId={activeTab.id} focused />
+              </div>
             </div>
           )
         )}

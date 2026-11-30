@@ -23,6 +23,21 @@
     "allow-session-write",
     "allow-session-resize",
     "allow-session-close",
-    "allow-ui-log"
+    "allow-ui-log",
+    "allow-profiles-list",
+    "allow-profile-create",
+    "allow-profile-update",
+    "allow-profile-delete",
+    "allow-profile-forget-password",
+    "allow-known-hosts-list",
+    "allow-known-host-delete",
+    "allow-known-host-trust",
+    "allow-known-hosts-import",
+    "allow-secrets-status",
+    "allow-vault-create",
+    "allow-vault-unlock",
+    "allow-vault-lock",
+    "allow-session-open-ssh",
+    "allow-session-reconnect"
   ]
 }

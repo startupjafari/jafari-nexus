@@ -43,6 +43,36 @@ export function describeError(e: unknown): string {
       return `Некорректные данные: ${err.message}`;
     case 'storage.failure':
       return 'Ошибка базы данных. Подробности — в журнале приложения.';
+    case 'ssh.dns':
+      return 'Имя хоста не найдено (DNS).';
+    case 'ssh.refused':
+      return 'Сервер отклонил соединение — порт закрыт или SSH не запущен.';
+    case 'ssh.unreachable':
+      return 'Сервер недоступен по сети.';
+    case 'ssh.timeout':
+      return 'Истекло время ожидания ответа сервера.';
+    case 'ssh.hostkey_unknown':
+      return 'Ключ сервера неизвестен — нужно подтвердить отпечаток.';
+    case 'ssh.hostkey_changed':
+      return 'Ключ сервера ИЗМЕНИЛСЯ. Подключение заблокировано: возможна атака «человек посередине».';
+    case 'ssh.auth_failed':
+      return 'Аутентификация не удалась: неверные учётные данные.';
+    case 'ssh.password_required':
+      return 'Нужен пароль.';
+    case 'ssh.passphrase_required':
+      return 'Ключ зашифрован — нужна парольная фраза.';
+    case 'ssh.wrong_passphrase':
+      return 'Неверная парольная фраза ключа.';
+    case 'ssh.agent_unavailable':
+      return `ssh-agent недоступен: ${err.message}`;
+    case 'ssh.disconnected':
+      return 'Соединение потеряно.';
+    case 'secrets.vault_locked':
+      return 'Хранилище паролей заблокировано — введите мастер-пароль.';
+    case 'secrets.wrong_master_password':
+      return 'Неверный мастер-пароль.';
+    case 'secrets.no_storage':
+      return 'Негде сохранить пароль: системного хранилища нет, создайте зашифрованное хранилище в настройках.';
     default:
       return err.message;
   }

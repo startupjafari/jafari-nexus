@@ -18,9 +18,15 @@ pub enum CoreEvent {
     /// Settings were saved.
     SettingsChanged,
     /// A session was opened or changed state (connected, exited, …).
-    SessionChanged { session: SessionInfo },
+    SessionChanged { session: Box<SessionInfo> },
     /// A session finished its close procedure and is gone.
     SessionClosed { id: String },
+    /// SSH profiles were created, edited, deleted, or a password was saved.
+    ProfilesChanged,
+    /// Trusted host keys changed (trust, delete, import).
+    KnownHostsChanged,
+    /// Vault created / locked / unlocked.
+    SecretsChanged,
 }
 
 /// Broadcast bus. A slow subscriber loses old events (and is told how many)

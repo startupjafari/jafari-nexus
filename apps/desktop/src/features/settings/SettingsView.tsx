@@ -4,6 +4,7 @@ import { PageHeader } from '../../components/PageHeader';
 import { describeError } from '../../ipc/errors';
 import { useSettings } from '../../stores/settings';
 import { toast } from '../../stores/toasts';
+import { SecretsSection } from './SecretsSection';
 import { TerminalSettingsSection } from './TerminalSettingsSection';
 
 const THEMES: { value: Theme; label: string }[] = [
@@ -57,6 +58,7 @@ export function SettingsView() {
               value={settings.terminal}
               onChange={(patch) => apply({ terminal: { ...settings.terminal, ...patch } })}
             />
+            <SecretsSection />
           </div>
         )}
       </div>

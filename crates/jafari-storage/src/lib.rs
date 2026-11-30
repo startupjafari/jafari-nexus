@@ -19,12 +19,16 @@ use rusqlite::Connection;
 
 mod error;
 pub mod groups;
+pub mod known_hosts;
 mod migrations;
+pub mod profiles;
 pub mod settings;
 mod util;
 
 pub use error::{StorageError, StorageResult};
 pub use groups::{ConnectionGroup, GroupInput};
+pub use known_hosts::{HostKeyVerdict, KnownHost, PresentedKey};
+pub use profiles::{AuthMethod, SshProfile, SshProfileInput};
 pub use settings::{Settings, TerminalSettings, Theme};
 
 /// Thread-safe handle to the application database.

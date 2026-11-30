@@ -7,11 +7,10 @@ use jafari_pty::{Pty, PtyError, PtyReader, PtyWriter, READ_CHUNK, SpawnOptions};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::Instant;
 
-use super::{
-    BATCH_BYTES, BATCH_DELAY, Command, Ctx, SessionInfo, SessionKind, SessionState, now_ms,
-};
+use super::pump::Pump;
+use super::{Command, Ctx, SessionInfo, SessionKind, SessionState, Started, now_ms};
 use crate::events::CoreEvent;
-use crate::flow::{DEFAULT_LOW_WATERMARK, FlowControl, FrameSink};
+use crate::flow::FrameSink;
 use crate::{CoreError, CoreResult};
 
 /// After the shell exits, output still in the PTY is drained for this long.
@@ -25,13 +24,6 @@ pub struct LocalSpawn {
     pub cols: u16,
     pub rows: u16,
     pub cwd: Option<PathBuf>,
-}
-
-pub(crate) struct Started {
-    pub commands: mpsc::Sender<Command>,
-    pub input: mpsc::Sender<Vec<u8>>,
-    pub info: watch::Receiver<SessionInfo>,
-    pub finished: oneshot::Receiver<()>,
 }
 
 pub(crate) fn pty_error(e: PtyError) -> CoreError {
@@ -88,14 +80,15 @@ pub(crate) fn start(
         exit: None,
         error: None,
         created_at: now_ms(),
+        revision: 0,
     };
     let (info_tx, info_rx) = watch::channel(info.clone());
-    ctx.events
-        .publish(CoreEvent::SessionChanged { session: info });
+    ctx.events.publish(CoreEvent::SessionChanged {
+        session: Box::new(info),
+    });
     tracing::info!(session = %id, shell = %shell.id, pid = pty.pid(), "local session opened");
 
-    let flow = FlowControl::with_defaults();
-    ctx.streams.register(&id, flow.clone());
+    let id_for_pump = id.clone();
 
     let (input_tx, input_rx) = mpsc::channel(256);
     let writer_task = tokio::spawn(pump_input(writer, input_rx));
@@ -108,8 +101,7 @@ pub(crate) fn start(
             reader,
             writer_task,
             commands: cmd_rx,
-            sink: Some(sink),
-            flow,
+            pump: Pump::new(&id_for_pump, sink, ctx.clone()),
             info: info_tx,
             ctx,
         }
@@ -139,60 +131,39 @@ struct Actor {
     reader: PtyReader,
     writer_task: tokio::task::JoinHandle<()>,
     commands: mpsc::Receiver<Command>,
-    sink: Option<Box<dyn FrameSink>>,
-    flow: FlowControl,
+    pump: Pump,
     info: watch::Sender<SessionInfo>,
     ctx: Ctx,
 }
 
-async fn at(deadline: Option<Instant>) {
-    match deadline {
-        Some(d) => tokio::time::sleep_until(d).await,
-        None => std::future::pending().await,
-    }
-}
-
 impl Actor {
     fn update(&self, f: impl FnOnce(&mut SessionInfo)) {
-        self.info.send_modify(f);
+        self.info.send_modify(|i| {
+            f(i);
+            i.revision += 1;
+        });
         let session = self.info.borrow().clone();
-        self.ctx
-            .events
-            .publish(CoreEvent::SessionChanged { session });
-    }
-
-    /// Sends the pending batch. Returns whether the stream must pause.
-    fn flush(&mut self, batch: &mut Vec<u8>) -> bool {
-        if batch.is_empty() {
-            return false;
-        }
-        let frame = std::mem::replace(batch, Vec::with_capacity(BATCH_BYTES));
-        let len = frame.len() as u64;
-        if let Some(sink) = self.sink.as_mut() {
-            if let Err(e) = sink.send(frame) {
-                // The UI went away (reload, crash). Keep the shell, stop
-                // reading until a new consumer attaches.
-                tracing::info!(session = %self.id, error = %e, "output consumer detached");
-                self.sink = None;
-                return true;
-            }
-            self.flow.on_sent(len);
-        }
-        self.flow.unacked() > self.flow.high_watermark()
+        self.ctx.events.publish(CoreEvent::SessionChanged {
+            session: Box::new(session),
+        });
     }
 
     async fn run(mut self, done: oneshot::Sender<()>) {
         let mut buf = vec![0u8; READ_CHUNK];
-        let mut batch: Vec<u8> = Vec::with_capacity(BATCH_BYTES);
-        let mut flush_at: Option<Instant> = None;
         let mut drain_until: Option<Instant> = None;
-        let mut paused = false;
         let mut reading = true;
         let mut exited = false;
 
         let reply = loop {
-            let can_read = reading && !paused && self.sink.is_some();
-            let flow = self.flow.clone();
+            let can_read = reading && self.pump.can_read();
+            let flush_timer = self.pump.flush_timer();
+            let resume = self.pump.resume();
+            let drain = async {
+                match drain_until {
+                    Some(d) => tokio::time::sleep_until(d).await,
+                    None => std::future::pending().await,
+                }
+            };
             tokio::select! {
                 biased;
                 cmd = self.commands.recv() => match cmd {
@@ -201,12 +172,11 @@ impl Actor {
                     Some(Command::Resize { cols, rows, reply }) => {
                         let _ = reply.send(self.pty.resize(cols, rows).map_err(pty_error));
                     }
-                    Some(Command::Attach(sink)) => {
-                        self.flow.close();
-                        self.flow = FlowControl::with_defaults();
-                        self.ctx.streams.register(&self.id, self.flow.clone());
-                        self.sink = Some(sink);
-                        paused = false;
+                    Some(Command::Attach(sink)) => self.pump.attach(sink),
+                    Some(Command::Reconnect { reply, .. }) => {
+                        let _ = reply.send(Err(CoreError::Conflict(
+                            "local terminals cannot reconnect; open a new one".into(),
+                        )));
                     }
                 },
                 exit = self.pty.wait_exit(), if !exited => {
@@ -218,33 +188,18 @@ impl Actor {
                         i.exit = Some(exit);
                     });
                 }
-                _ = at(flush_at), if flush_at.is_some() => {
-                    flush_at = None;
-                    paused = self.flush(&mut batch);
-                }
-                _ = at(drain_until), if drain_until.is_some() && reading => {
+                () = flush_timer => self.pump.flush(),
+                () = drain, if reading => {
                     reading = false;
-                    flush_at = None;
-                    paused = self.flush(&mut batch);
+                    self.pump.flush();
                 }
-                _ = flow.wait_until_at_most(DEFAULT_LOW_WATERMARK), if paused && self.sink.is_some() => {
-                    paused = false;
-                }
+                () = resume => self.pump.on_resume(),
                 read = self.reader.read(&mut buf), if can_read => match read {
                     Ok(0) | Err(_) => {
                         reading = false;
-                        flush_at = None;
-                        paused = self.flush(&mut batch);
+                        self.pump.flush();
                     }
-                    Ok(n) => {
-                        batch.extend_from_slice(&buf[..n]);
-                        if batch.len() >= BATCH_BYTES {
-                            flush_at = None;
-                            paused = self.flush(&mut batch);
-                        } else if flush_at.is_none() {
-                            flush_at = Some(Instant::now() + BATCH_DELAY);
-                        }
-                    }
+                    Ok(n) => self.pump.push(&buf[..n]),
                 },
             }
         };
@@ -255,7 +210,7 @@ impl Actor {
         let _ = (&mut self.writer_task).await;
         let report = self.pty.close().await;
         drop(self.reader);
-        self.flow.close();
+        self.pump.close();
         tracing::info!(session = %self.id, ?report, "local session closed");
         if let Some(reply) = reply {
             let _ = reply.send(report);

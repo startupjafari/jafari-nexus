@@ -34,6 +34,46 @@ const SCHEMA: &[&str] = &[
         ('00000000-0000-4000-8000-000000000004', 'Personal',    '#a78bfa', 'user',     'Личные машины',             3, 0, 0),
         ('00000000-0000-4000-8000-000000000005', 'Databases',   '#34d399', 'database', 'Серверы баз данных',        4, 0, 0);
     "#,
+    // v2 — Phase 3: SSH profiles and known host keys. No secrets: a profile
+    // only records whether a password was saved in the keychain/vault.
+    r#"
+    CREATE TABLE ssh_profiles (
+        id                   TEXT PRIMARY KEY NOT NULL,
+        name                 TEXT NOT NULL,
+        group_id             TEXT REFERENCES connection_groups(id) ON DELETE SET NULL,
+        host                 TEXT NOT NULL,
+        port                 INTEGER NOT NULL CHECK (port BETWEEN 1 AND 65535),
+        username             TEXT NOT NULL,
+        auth_method          TEXT NOT NULL CHECK (auth_method IN ('password', 'key', 'agent')),
+        key_path             TEXT NOT NULL DEFAULT '',
+        password_saved       INTEGER NOT NULL DEFAULT 0,
+        jump_profile_id      TEXT REFERENCES ssh_profiles(id) ON DELETE SET NULL,
+        keepalive_secs       INTEGER NOT NULL,
+        keepalive_max        INTEGER NOT NULL,
+        connect_timeout_secs INTEGER NOT NULL,
+        auto_reconnect       INTEGER NOT NULL,
+        term_type            TEXT NOT NULL,
+        notes                TEXT NOT NULL DEFAULT '',
+        created_at           INTEGER NOT NULL,
+        updated_at           INTEGER NOT NULL,
+        last_connected_at    INTEGER
+    ) STRICT;
+    CREATE INDEX ssh_profiles_group ON ssh_profiles(group_id);
+
+    CREATE TABLE known_hosts (
+        id           TEXT PRIMARY KEY NOT NULL,
+        host         TEXT NOT NULL COLLATE NOCASE,
+        port         INTEGER NOT NULL,
+        algorithm    TEXT NOT NULL,
+        public_key   TEXT NOT NULL,
+        fingerprint  TEXT NOT NULL,
+        source       TEXT NOT NULL CHECK (source IN ('user', 'imported')),
+        comment      TEXT NOT NULL DEFAULT '',
+        added_at     INTEGER NOT NULL,
+        last_seen_at INTEGER,
+        UNIQUE (host, port, algorithm)
+    ) STRICT;
+    "#,
 ];
 
 fn migrations() -> Migrations<'static> {

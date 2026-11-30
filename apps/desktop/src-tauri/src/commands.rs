@@ -209,3 +209,159 @@ pub fn ui_log(level: String, message: String) -> CmdResult<()> {
     }
     Ok(())
 }
+
+// ---- SSH profiles, known hosts, secrets ------------------------------------
+
+use jafari_core::ImportReport;
+use jafari_core::security::{SecretStatus, SecretString};
+use jafari_core::session::{SshCredentials, SshSpawn};
+use jafari_core::storage::{KnownHost, SshProfile, SshProfileInput};
+
+#[tauri::command]
+pub async fn profiles_list(core: CoreState<'_>) -> CmdResult<Vec<SshProfile>> {
+    core.list_profiles().await.map_err(err)
+}
+
+#[tauri::command]
+pub async fn profile_create(core: CoreState<'_>, input: SshProfileInput) -> CmdResult<SshProfile> {
+    core.create_profile(input).await.map_err(err)
+}
+
+#[tauri::command]
+pub async fn profile_update(
+    core: CoreState<'_>,
+    id: String,
+    input: SshProfileInput,
+) -> CmdResult<SshProfile> {
+    core.update_profile(id, input).await.map_err(err)
+}
+
+#[tauri::command]
+pub async fn profile_delete(core: CoreState<'_>, id: String) -> CmdResult<()> {
+    core.delete_profile(id).await.map_err(err)
+}
+
+#[tauri::command]
+pub async fn profile_forget_password(core: CoreState<'_>, id: String) -> CmdResult<()> {
+    core.forget_password(id).await.map_err(err)
+}
+
+#[tauri::command]
+pub async fn known_hosts_list(core: CoreState<'_>) -> CmdResult<Vec<KnownHost>> {
+    core.list_known_hosts().await.map_err(err)
+}
+
+#[tauri::command]
+pub async fn known_host_delete(core: CoreState<'_>, id: String) -> CmdResult<()> {
+    core.delete_known_host(id).await.map_err(err)
+}
+
+/// Trusts the key the server actually presented, identified by the token from
+/// the error details. The UI cannot submit a key of its own.
+#[tauri::command]
+pub async fn known_host_trust(core: CoreState<'_>, token: String) -> CmdResult<KnownHost> {
+    core.trust_host_key(&token).await.map_err(err)
+}
+
+/// Imports `~/.ssh/known_hosts` (or an absolute path). Returns counts only.
+#[tauri::command]
+pub async fn known_hosts_import(
+    core: CoreState<'_>,
+    path: Option<String>,
+) -> CmdResult<ImportReport> {
+    let path = match path.filter(|p| !p.trim().is_empty()) {
+        None => None,
+        Some(p) => {
+            let p = std::path::PathBuf::from(p.trim());
+            if !p.is_absolute() {
+                return Err(CoreError::invalid("path", "must be an absolute path").payload());
+            }
+            Some(p)
+        }
+    };
+    core.import_known_hosts(path).await.map_err(err)
+}
+
+#[tauri::command]
+pub fn secrets_status(core: CoreState<'_>) -> SecretStatus {
+    core.secret_status()
+}
+
+#[tauri::command]
+pub async fn vault_create(core: CoreState<'_>, master: String) -> CmdResult<SecretStatus> {
+    core.create_vault(SecretString::new(master))
+        .await
+        .map_err(err)
+}
+
+#[tauri::command]
+pub async fn vault_unlock(core: CoreState<'_>, master: String) -> CmdResult<SecretStatus> {
+    core.unlock_vault(SecretString::new(master))
+        .await
+        .map_err(err)
+}
+
+#[tauri::command]
+pub fn vault_lock(core: CoreState<'_>) -> SecretStatus {
+    core.lock_vault()
+}
+
+/// Secrets typed by the user for one connection attempt. They travel only
+/// UI → core and are wrapped at once; nothing returns them to the UI.
+#[derive(Debug, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CredentialsInput {
+    password: Option<String>,
+    passphrase: Option<String>,
+    jump_password: Option<String>,
+    jump_passphrase: Option<String>,
+    save_password: bool,
+}
+
+impl From<CredentialsInput> for SshCredentials {
+    fn from(c: CredentialsInput) -> Self {
+        let wrap = |s: Option<String>| s.filter(|v| !v.is_empty()).map(SecretString::new);
+        SshCredentials {
+            password: wrap(c.password),
+            passphrase: wrap(c.passphrase),
+            jump_password: wrap(c.jump_password),
+            jump_passphrase: wrap(c.jump_passphrase),
+            save_password: c.save_password,
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn session_open_ssh(
+    core: CoreState<'_>,
+    profile_id: String,
+    cols: u16,
+    rows: u16,
+    credentials: Option<CredentialsInput>,
+    on_output: Channel<InvokeResponseBody>,
+) -> CmdResult<SessionInfo> {
+    core.sessions()
+        .open_ssh(
+            SshSpawn {
+                profile_id,
+                cols,
+                rows,
+                creds: credentials.unwrap_or_default().into(),
+            },
+            Box::new(ChannelSink(on_output)),
+        )
+        .await
+        .map_err(err)
+}
+
+#[tauri::command]
+pub async fn session_reconnect(
+    core: CoreState<'_>,
+    id: String,
+    credentials: Option<CredentialsInput>,
+) -> CmdResult<()> {
+    core.sessions()
+        .reconnect(&id, credentials.unwrap_or_default().into())
+        .await
+        .map_err(err)
+}

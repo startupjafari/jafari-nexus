@@ -11,14 +11,17 @@ mod core;
 mod error;
 pub mod events;
 pub mod flow;
+mod hostkeys;
 pub mod logging;
 pub mod paths;
 pub mod session;
 
-pub use crate::core::{AppInfo, Core};
+pub use crate::core::{AppInfo, Core, CoreOptions, ImportReport};
 pub use error::{CoreError, CoreResult, ErrorPayload};
 pub use events::{CoreEvent, EventBus};
 pub use jafari_pty as pty;
+pub use jafari_security as security;
+pub use jafari_ssh as ssh;
 pub use jafari_storage as storage;
 pub use logging::Sensitive;
 pub use paths::Paths;

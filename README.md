@@ -4,8 +4,9 @@
 SSH-туннелей и workspaces. Desktop (Tauri 2 + React) и CLI на одном Rust Core.
 Local-first: без аккаунтов, облака и ИИ.
 
-> **Статус: Phase 2 — Local Terminal.** Локальные терминалы (PTY + xterm.js) поверх
-> Rust Core (`jafari-core`, `jafari-storage`, `jafari-pty`), Tauri 2 + React, SQLite, типизированный IPC, CI.
+> **Статус: Phase 3 — SSH.** Локальные терминалы и SSH (профили, проверка host keys,
+> пароль/ключ/agent, jump host, keep-alive, переподключение, vault для паролей) поверх Rust Core
+> (`jafari-core`, `jafari-storage`, `jafari-pty`, `jafari-ssh`, `jafari-security`), Tauri 2 + React.
 > Разработка идёт по этапам из спецификации.
 
 ## Быстрый старт
@@ -15,6 +16,7 @@ source ~/.nvm/nvm.sh && nvm use   # Node 24
 pnpm install
 pnpm dev                          # Nexus Desktop в режиме разработки
 cargo test --workspace && pnpm -r test
+scripts/test-ssh-openssh.sh      # SSH против настоящего OpenSSH в Docker
 ```
 
 Требования к окружению — [TOOLCHAIN](docs/development/TOOLCHAIN.md).

@@ -7,10 +7,24 @@ import type {
   CommandName,
   ConnectionGroup,
   GroupInput,
+  ImportReport,
+  KnownHost,
+  SecretStatus,
   SessionInfo,
   Settings,
   ShellSpec,
+  SshProfile,
+  SshProfileInput,
 } from '@jafari-nexus/shared-types';
+
+/** Secrets typed for one connection attempt: sent to the core, never returned. */
+export interface Credentials {
+  password?: string;
+  passphrase?: string;
+  jumpPassword?: string;
+  jumpPassphrase?: string;
+  savePassword?: boolean;
+}
 
 import { toIpcError } from './errors';
 
@@ -62,6 +76,40 @@ export const api = {
   sessionResize: (id: string, cols: number, rows: number) =>
     call<void>('session_resize', { id, cols, rows }),
   sessionClose: (id: string) => call<CloseReport>('session_close', { id }),
+
+  sessionOpenSsh: (
+    profileId: string,
+    cols: number,
+    rows: number,
+    credentials: Credentials | null,
+    onOutput: (frame: ArrayBuffer) => void,
+  ) =>
+    call<SessionInfo>('session_open_ssh', {
+      profileId,
+      cols,
+      rows,
+      credentials,
+      onOutput: channel(onOutput),
+    }),
+  sessionReconnect: (id: string, credentials: Credentials | null = null) =>
+    call<void>('session_reconnect', { id, credentials }),
+
+  profilesList: () => call<SshProfile[]>('profiles_list'),
+  profileCreate: (input: SshProfileInput) => call<SshProfile>('profile_create', { input }),
+  profileUpdate: (id: string, input: SshProfileInput) =>
+    call<SshProfile>('profile_update', { id, input }),
+  profileDelete: (id: string) => call<void>('profile_delete', { id }),
+  profileForgetPassword: (id: string) => call<void>('profile_forget_password', { id }),
+
+  knownHostsList: () => call<KnownHost[]>('known_hosts_list'),
+  knownHostDelete: (id: string) => call<void>('known_host_delete', { id }),
+  knownHostTrust: (token: string) => call<KnownHost>('known_host_trust', { token }),
+  knownHostsImport: (path: string | null) => call<ImportReport>('known_hosts_import', { path }),
+
+  secretsStatus: () => call<SecretStatus>('secrets_status'),
+  vaultCreate: (master: string) => call<SecretStatus>('vault_create', { master }),
+  vaultUnlock: (master: string) => call<SecretStatus>('vault_unlock', { master }),
+  vaultLock: () => call<SecretStatus>('vault_lock'),
 
   /** Streams binary frames to `onFrame`; each frame is acknowledged after processing. */
   ipcBenchmark: (

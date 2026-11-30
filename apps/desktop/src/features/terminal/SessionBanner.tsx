@@ -1,0 +1,330 @@
+import { useEffect, useRef, useState } from 'react';
+import { KeyRound, Loader2, RotateCw, ShieldAlert, ShieldQuestion, Unplug } from 'lucide-react';
+import type { ErrorPayload } from '@jafari-nexus/shared-types';
+
+import { Button } from '../../components/Button';
+import { Dialog } from '../../components/Dialog';
+import { Field, TextInput } from '../../components/Field';
+import { api, type Credentials } from '../../ipc/api';
+import { describeError } from '../../ipc/errors';
+import { useProfiles } from '../../stores/profiles';
+import { useSessions, type Tab } from '../../stores/sessions';
+import { toast } from '../../stores/toasts';
+import { VaultDialog } from '../security/VaultDialog';
+import { getTerm } from './registry';
+
+type Prompt = 'hostkey' | 'password' | 'passphrase' | 'vault' | null;
+
+function promptFor(code: string): Prompt {
+  switch (code) {
+    case 'ssh.hostkey_unknown':
+      return 'hostkey';
+    case 'ssh.password_required':
+    case 'ssh.auth_failed':
+      return 'password';
+    case 'ssh.passphrase_required':
+    case 'ssh.wrong_passphrase':
+      return 'passphrase';
+    case 'secrets.vault_locked':
+      return 'vault';
+    default:
+      return null;
+  }
+}
+
+/** State line + the dialog the error calls for, for one SSH tab. */
+export function SessionBanner({ tab }: { tab: Tab }) {
+  const { reconnect } = useSessions();
+  const [prompt, setPromptState] = useState<Prompt>(null);
+  const setPrompt = (p: Prompt) => {
+    setPromptState(p);
+    // Closing a dialog gives the keyboard back to the terminal.
+    if (p === null) setTimeout(() => getTerm(tab.id)?.term.focus(), 0);
+  };
+  const shown = useRef<ErrorPayload | null>(null);
+  const { info } = tab;
+  const error = info.error;
+  const kind = info.kind.type === 'ssh' ? info.kind : null;
+
+  // Open the matching dialog once per new error.
+  useEffect(() => {
+    if (error && error !== shown.current) {
+      shown.current = error;
+      setPromptState(promptFor(error.code));
+    }
+  }, [error]);
+
+  if (!kind || info.state === 'connected' || info.state === 'closing') return null;
+  const viaJump = error?.details?.viaJump === true;
+  const hop = viaJump
+    ? `jump host ${String(error?.details?.username)}@${String(error?.details?.host)}`
+    : `${kind.username}@${kind.host}`;
+
+  let icon = <Loader2 size={14} className="animate-spin text-accent" />;
+  let text = '';
+  let tone = 'border-border bg-surface';
+  let actions: React.ReactNode = null;
+  if (info.state === 'connecting')
+    text = `Подключение к ${kind.username}@${kind.host}:${kind.port}…`;
+  else if (info.state === 'reconnecting') {
+    text = 'Связь потеряна — переподключение…';
+    tone = 'border-warning/40 bg-warning-soft';
+  } else if (info.state === 'disconnected') {
+    icon = <Unplug size={14} className="text-muted" />;
+    text = `Сессия завершена${info.exit ? ` (код ${info.exit.code})` : ''}.`;
+    actions = (
+      <Button size="sm" icon={<RotateCw size={12} />} onClick={() => void reconnect(info.id)}>
+        Переподключить
+      </Button>
+    );
+  } else if (info.state === 'error' && error) {
+    const p = promptFor(error.code);
+    const changed = error.code === 'ssh.hostkey_changed';
+    icon = changed ? (
+      <ShieldAlert size={14} className="text-danger" />
+    ) : (
+      <ShieldQuestion size={14} className="text-warning" />
+    );
+    tone = changed ? 'border-danger/50 bg-danger-soft' : 'border-warning/40 bg-warning-soft';
+    text = `${viaJump ? 'Jump host: ' : ''}${describeError(error)}`;
+    actions = changed ? (
+      <span className="font-mono text-xs" data-selectable>
+        новый отпечаток {String(error.details?.fingerprint)}
+      </span>
+    ) : p ? (
+      <Button
+        size="sm"
+        variant="primary"
+        icon={<KeyRound size={12} />}
+        onClick={() => setPrompt(p)}
+      >
+        {p === 'hostkey' ? 'Проверить ключ' : p === 'vault' ? 'Разблокировать' : 'Ввести'}
+      </Button>
+    ) : (
+      <Button size="sm" icon={<RotateCw size={12} />} onClick={() => void reconnect(info.id)}>
+        Повторить
+      </Button>
+    );
+  }
+
+  return (
+    <>
+      <div
+        role="status"
+        className={`flex items-center gap-2 border-b px-3 py-1.5 text-[13px] ${tone}`}
+      >
+        {icon}
+        <span className="flex-1">{text}</span>
+        {actions}
+      </div>
+      {error && (
+        <>
+          <HostKeyDialog
+            open={prompt === 'hostkey'}
+            error={error}
+            onClose={() => setPrompt(null)}
+            onTrusted={() => {
+              setPrompt(null);
+              void reconnect(info.id);
+            }}
+          />
+          <CredentialDialog
+            open={prompt === 'password' || prompt === 'passphrase'}
+            kind={prompt === 'passphrase' ? 'passphrase' : 'password'}
+            who={hop}
+            failed={error.code === 'ssh.auth_failed' || error.code === 'ssh.wrong_passphrase'}
+            onClose={() => setPrompt(null)}
+            onSubmit={(secret, save) => {
+              setPrompt(null);
+              const creds: Credentials =
+                prompt === 'passphrase'
+                  ? viaJump
+                    ? { jumpPassphrase: secret }
+                    : { passphrase: secret }
+                  : viaJump
+                    ? { jumpPassword: secret, savePassword: save }
+                    : { password: secret, savePassword: save };
+              void reconnect(info.id, creds);
+            }}
+          />
+          <VaultDialog
+            open={prompt === 'vault'}
+            mode="unlock"
+            onClose={() => setPrompt(null)}
+            onDone={() => {
+              setPrompt(null);
+              void reconnect(info.id);
+            }}
+          />
+        </>
+      )}
+    </>
+  );
+}
+
+function HostKeyDialog({
+  open,
+  error,
+  onClose,
+  onTrusted,
+}: {
+  open: boolean;
+  error: ErrorPayload;
+  onClose: () => void;
+  onTrusted: () => void;
+}) {
+  const d = error.details ?? {};
+  const verification = d.verification as
+    { verdict?: string; knownFingerprints?: string[] } | undefined;
+  const otherAlgo = verification?.verdict === 'unknownAlgorithm';
+  const [busy, setBusy] = useState(false);
+  return (
+    <Dialog
+      open={open}
+      title={otherAlgo ? 'Новый тип ключа сервера' : 'Неизвестный сервер'}
+      onClose={onClose}
+      width={560}
+      footer={
+        <>
+          <Button onClick={onClose}>Отмена</Button>
+          <Button
+            variant="primary"
+            busy={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await api.knownHostTrust(String(d.token));
+                onTrusted();
+              } catch (e) {
+                toast.error(describeError(e));
+                onClose();
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Доверять и подключиться
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3 text-[13px]">
+        <p>
+          Подлинность сервера{' '}
+          <b className="font-mono">
+            {String(d.host)}:{String(d.port)}
+          </b>
+          {d.viaJump === true && ' (jump host)'} ещё не подтверждена. Сверьте отпечаток с выводом
+          <code className="mx-1 rounded bg-surface-2 px-1 font-mono text-xs">
+            ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub
+          </code>
+          на сервере.
+        </p>
+        {otherAlgo && (
+          <p className="rounded border border-warning/40 bg-warning-soft p-2 text-xs">
+            Для этого хоста уже сохранён ключ другого типа (
+            {verification?.knownFingerprints?.join(', ')}). Сервер предъявил новый алгоритм —
+            убедитесь, что это ожидаемо.
+          </p>
+        )}
+        <dl className="grid grid-cols-[110px_1fr] gap-y-1 rounded border border-border bg-surface-2 p-3">
+          <dt className="text-muted">Алгоритм</dt>
+          <dd className="font-mono text-xs">{String(d.algorithm)}</dd>
+          <dt className="text-muted">Отпечаток</dt>
+          <dd className="font-mono text-xs break-all" data-selectable>
+            {String(d.fingerprint)}
+          </dd>
+        </dl>
+      </div>
+    </Dialog>
+  );
+}
+
+function CredentialDialog({
+  open,
+  kind,
+  who,
+  failed,
+  onClose,
+  onSubmit,
+}: {
+  open: boolean;
+  kind: 'password' | 'passphrase';
+  who: string;
+  failed: boolean;
+  onClose: () => void;
+  onSubmit: (secret: string, save: boolean) => void;
+}) {
+  const secrets = useProfiles((s) => s.secrets);
+  const [value, setValue] = useState('');
+  const [save, setSave] = useState(false);
+  useEffect(() => {
+    if (open)
+      useProfiles
+        .getState()
+        .loadSecrets()
+        .catch(() => {});
+  }, [open]);
+  const canSave = kind === 'password' && secrets?.active != null;
+  return (
+    <Dialog
+      open={open}
+      title={kind === 'password' ? `Пароль для ${who}` : 'Парольная фраза ключа'}
+      onClose={onClose}
+      width={440}
+    >
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const secret = value;
+          setValue('');
+          onSubmit(secret, canSave && save);
+        }}
+      >
+        {failed && (
+          <p role="alert" className="text-xs text-danger">
+            {kind === 'password'
+              ? 'Неверный пароль — попробуйте снова.'
+              : 'Неверная парольная фраза.'}
+          </p>
+        )}
+        <Field label={kind === 'password' ? 'Пароль' : 'Парольная фраза'}>
+          {(id) => (
+            <TextInput
+              id={id}
+              type="password"
+              autoFocus
+              autoComplete="off"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+            />
+          )}
+        </Field>
+        {kind === 'password' && (
+          <label className={`flex items-center gap-2 text-[13px] ${canSave ? '' : 'text-faint'}`}>
+            <input
+              type="checkbox"
+              disabled={!canSave}
+              checked={canSave && save}
+              onChange={(e) => setSave(e.target.checked)}
+              className="accent-[var(--nx-accent)]"
+            />
+            Сохранить пароль
+            {!canSave && (
+              <span className="text-xs">
+                — нет доступного хранилища (Настройки → Хранилище паролей)
+              </span>
+            )}
+          </label>
+        )}
+        <div className="flex justify-end gap-2 pt-1">
+          <Button onClick={onClose}>Отмена</Button>
+          <Button type="submit" variant="primary" disabled={!value}>
+            Подключиться
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}

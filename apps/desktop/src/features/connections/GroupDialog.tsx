@@ -85,7 +85,7 @@ function GroupForm({
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4">
+    <form noValidate onSubmit={submit} className="flex flex-col gap-4">
       <Field label="Название" error={error?.field === 'name' ? error.text : null}>
         {(id) => (
           <TextInput

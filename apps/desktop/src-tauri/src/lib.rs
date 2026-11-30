@@ -48,6 +48,21 @@ nexus_commands![
     session_resize,
     session_close,
     ui_log,
+    profiles_list,
+    profile_create,
+    profile_update,
+    profile_delete,
+    profile_forget_password,
+    known_hosts_list,
+    known_host_delete,
+    known_host_trust,
+    known_hosts_import,
+    secrets_status,
+    vault_create,
+    vault_unlock,
+    vault_lock,
+    session_open_ssh,
+    session_reconnect,
 ];
 
 /// Adds the core, the IPC handler and the event bridge to a builder.

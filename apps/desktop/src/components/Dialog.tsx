@@ -27,7 +27,14 @@ export function Dialog({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (open && !el.open) el.showModal();
+    if (open && !el.open) {
+      el.showModal();
+      // showModal() focuses the first focusable element (the close button);
+      // put the cursor in the first field instead, as autoFocus intends.
+      el.querySelector<HTMLElement>(
+        'input:not([type=hidden]):not([type=checkbox]):not([disabled]), textarea, select',
+      )?.focus();
+    }
     if (!open && el.open) el.close();
   }, [open]);
 
@@ -38,6 +45,18 @@ export function Dialog({
       onCancel={(e) => {
         e.preventDefault();
         onClose();
+      }}
+      // WebKitGTK may close a modal on Esc without a cancel event: keep React
+      // state in sync with however the dialog was closed.
+      onClose={() => {
+        if (open) onClose();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          onClose();
+        }
       }}
       className="m-auto rounded-lg border border-border bg-surface p-0 text-fg shadow-[var(--nx-shadow)]"
       style={{ width }}

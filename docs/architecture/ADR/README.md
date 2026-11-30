@@ -1,0 +1,48 @@
+# Architecture Decision Records
+
+Каждое значимое архитектурное решение фиксируется отдельным ADR. ADR не
+переписываются задним числом: если решение меняется, создаётся новый ADR со
+статусом `Supersedes ADR-XXXX`, а старый получает статус `Superseded by ADR-YYYY`.
+
+Статусы: `Proposed` → `Accepted` → (`Superseded` | `Deprecated`).
+`Accepted with conditions` — принято, но с условием перепроверки на указанном этапе.
+
+| ADR | Решение | Статус |
+|---|---|---|
+| [0001](0001-desktop-shell-tauri-2.md) | Desktop-оболочка: Tauri 2 (стабильная ветка 2.x) | Accepted |
+| [0002](0002-ssh-library-russh.md) | SSH/SFTP: `russh` + `russh-sftp` | Accepted |
+| [0003](0003-host-key-verification-policy.md) | Политика проверки SSH host keys | Accepted |
+| [0004](0004-pty-backend.md) | PTY: `portable-pty` за собственным trait + обязательная процедура закрытия | Accepted with conditions (Phase 2) |
+| [0005](0005-storage-sqlite-rusqlite.md) | Хранилище: SQLite через `rusqlite` (bundled) | Accepted |
+| [0006](0006-secrets-storage.md) | Секреты: OS keychain через `keyring-core` + зашифрованный fallback-vault | Accepted |
+| [0007](0007-ipc-contract.md) | IPC: Tauri commands + Channels, типы через `ts-rs` | Accepted |
+| [0008](0008-terminal-renderer-xterm.md) | Рендерер терминала: xterm.js 6 | Accepted |
+| [0009](0009-crate-layout-and-process-model.md) | Раскладка crates и процессная модель | Accepted |
+| [0010](0010-cli-desktop-interaction.md) | Взаимодействие CLI ↔ Desktop | Proposed (Phase 9) |
+| [0011](0011-dependency-and-license-policy.md) | Политика зависимостей, лицензий и supply chain | Accepted |
+| [0012](0012-frontend-toolchain.md) | Frontend-toolchain | Accepted |
+
+## Шаблон
+
+```markdown
+# ADR-NNNN: <решение одной фразой>
+
+- Статус: Proposed | Accepted | Accepted with conditions | Superseded by ADR-XXXX
+- Дата: YYYY-MM-DD
+- Этап: Phase N
+
+## Контекст
+Какая проблема, какие ограничения, какие факты (версии, измерения).
+
+## Решение
+Что выбрано и в каких границах.
+
+## Рассмотренные альтернативы
+Что ещё рассматривали и почему отвергли.
+
+## Последствия
+Что становится проще, что сложнее, какие риски и как они контролируются.
+
+## Проверка
+Чем решение подтверждено (тест, прототип, измерение) и что нужно проверить позже.
+```

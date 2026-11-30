@@ -1,0 +1,86 @@
+import { mockIPC } from '@tauri-apps/api/mocks';
+import type { ConnectionGroup, GroupInput, Settings } from '@jafari-nexus/shared-types';
+
+/**
+ * In-memory stand-in for the Rust core, enforcing the same rules the UI
+ * relies on (unique names, typed error payloads). Contract tests in Rust
+ * check the real implementation; this keeps UI tests honest about shapes.
+ */
+export function installFakeCore(seed: Partial<ConnectionGroup>[] = []) {
+  let groups: ConnectionGroup[] = seed.map((g, i) => ({
+    id: g.id ?? `g${i}`,
+    name: g.name ?? `Group ${i}`,
+    color: g.color ?? '#38bdf8',
+    icon: g.icon ?? 'server',
+    description: g.description ?? '',
+    sortOrder: i,
+    createdAt: 0,
+    updatedAt: 0,
+  }));
+  let settings: Settings = { theme: 'dark' };
+  let seq = 100;
+  const calls: { cmd: string; args: unknown }[] = [];
+
+  const conflict = (name: string, id?: string) =>
+    groups.some((g) => g.id !== id && g.name.toLowerCase() === name.trim().toLowerCase());
+
+  mockIPC(
+    (cmd, args) => {
+      const a = (args ?? {}) as Record<string, unknown>;
+      calls.push({ cmd, args });
+      switch (cmd) {
+        case 'groups_list':
+          return [...groups].sort((x, y) => x.sortOrder - y.sortOrder);
+        case 'group_create': {
+          const input = a.input as GroupInput;
+          if (conflict(input.name))
+            throw {
+              code: 'conflict',
+              message: `a group named "${input.name.trim()}" already exists`,
+            };
+          const g: ConnectionGroup = {
+            ...input,
+            name: input.name.trim(),
+            id: `g${seq++}`,
+            sortOrder: groups.length,
+            createdAt: 1,
+            updatedAt: 1,
+          };
+          groups.push(g);
+          return g;
+        }
+        case 'group_update': {
+          const input = a.input as GroupInput;
+          const g = groups.find((x) => x.id === a.id);
+          if (!g) throw { code: 'not_found', message: 'group not found' };
+          if (conflict(input.name, g.id))
+            throw { code: 'conflict', message: `a group named "${input.name}" already exists` };
+          Object.assign(g, input);
+          return g;
+        }
+        case 'group_delete':
+          if (!groups.some((g) => g.id === a.id)) throw { code: 'not_found', message: 'x' };
+          groups = groups.filter((g) => g.id !== a.id);
+          return null;
+        case 'groups_reorder':
+          (a.ids as string[]).forEach((id, i) => {
+            const g = groups.find((x) => x.id === id);
+            if (g) g.sortOrder = i;
+          });
+          return [...groups].sort((x, y) => x.sortOrder - y.sortOrder);
+        case 'settings_get':
+          return settings;
+        case 'settings_save':
+          settings = a.settings as Settings;
+          return settings;
+        case 'ipc_ping':
+          return a.seq;
+        default:
+          throw `unknown command ${cmd}`;
+      }
+    },
+    { shouldMockEvents: true },
+  );
+
+  return { calls, groups: () => groups, settings: () => settings };
+}

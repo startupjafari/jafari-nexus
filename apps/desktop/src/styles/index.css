@@ -1,0 +1,79 @@
+@import 'tailwindcss';
+@import '@jafari-nexus/design-system/tokens.css';
+
+@theme inline {
+  --color-bg: var(--nx-bg);
+  --color-surface: var(--nx-surface);
+  --color-surface-2: var(--nx-surface-2);
+  --color-surface-3: var(--nx-surface-3);
+  --color-border: var(--nx-border);
+  --color-border-strong: var(--nx-border-strong);
+  --color-fg: var(--nx-text);
+  --color-muted: var(--nx-text-muted);
+  --color-faint: var(--nx-text-faint);
+  --color-accent: var(--nx-accent);
+  --color-accent-strong: var(--nx-accent-strong);
+  --color-accent-contrast: var(--nx-accent-contrast);
+  --color-accent-soft: var(--nx-accent-soft);
+  --color-silver: var(--nx-silver);
+  --color-danger: var(--nx-danger);
+  --color-danger-soft: var(--nx-danger-soft);
+  --color-warning: var(--nx-warning);
+  --color-warning-soft: var(--nx-warning-soft);
+  --color-success: var(--nx-success);
+  --color-success-soft: var(--nx-success-soft);
+  --font-sans: var(--nx-font-sans);
+  --font-mono: var(--nx-font-mono);
+  --radius-sm: var(--nx-radius-sm);
+  --radius: var(--nx-radius);
+  --radius-lg: var(--nx-radius-lg);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--nx-bg);
+  color: var(--nx-text);
+  font-family: var(--nx-font-sans);
+  font-size: 13px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  overflow: hidden;
+}
+
+input,
+textarea,
+select,
+[data-selectable] {
+  user-select: text;
+}
+
+:focus-visible {
+  outline: 2px solid var(--nx-focus);
+  outline-offset: 1px;
+}
+
+dialog::backdrop {
+  background: rgb(3 7 18 / 0.6);
+  backdrop-filter: blur(2px);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--nx-border-strong);
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}

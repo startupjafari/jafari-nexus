@@ -18,7 +18,8 @@
 | Docker | 29.4.1 (используется для тестового OpenSSH-сервера) |
 | OpenSSH-клиент | 9.6p1 (`ssh`, `ssh-agent`, `ssh-keygen`, `ssh-add`) |
 | bash | 5.2.21 |
-| Отсутствует | **webkit2gtk-4.1**, gtk+-3.0, libsoup-3.0, ayatana-appindicator (нужны Tauri); cmake и sshd (не нужны) |
+| WebKitGTK | установлен перед Phase 1: webkit2gtk-4.1 **2.52.6**, gtk+-3.0 3.24.41, libsoup-3.0 3.4.4 |
+| Отсутствует | `webkit2gtk-driver` (WebKitWebDriver, нужен для app-E2E через `tauri-driver`), zsh, xdotool |
 | Windows-хост | бинарники Windows доступны через WSL interop, Rust на стороне Windows не установлен |
 
 `npx @tauri-apps/cli@2.13.0 info` (Node 24): всё ✔, кроме `webkit2gtk-4.1: not installed`.
@@ -87,7 +88,31 @@ Git на машине разработки: remote `git@github-startup:startupja
 - Tauri добавит ещё несколько сотен crate → холодная сборка займёт несколько минут.
   При нехватке RAM (свободно ~4 GiB) ограничивать параллелизм `CARGO_BUILD_JOBS=2`.
 
-## 6. Команды Phase 0
+## 6. Команды разработки (Phase 1+)
+
+```bash
+source ~/.nvm/nvm.sh && nvm use        # Node 24 из .nvmrc
+pnpm install                            # JS-зависимости workspace
+pnpm dev                                # Nexus Desktop в режиме разработки (Vite :5174 + Tauri)
+pnpm build                              # production-сборка Desktop (без инсталляторов до Phase 10: bundle.active=false)
+
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace                  # + перегенерация TS-типов в packages/shared-types
+cargo deny check advisories bans licenses sources
+
+pnpm -r lint && pnpm -r typecheck && pnpm -r test && pnpm format:check
+node scripts/check-js-licenses.mjs      # лицензии JS-зависимостей (ADR-0011)
+```
+
+На машине разработки сборки запускаются с `CARGO_BUILD_JOBS=3` (≈4 GiB свободной RAM).
+Холодная release-сборка Desktop: **2 мин 20 с**, бинарь 11 MiB.
+
+CI: `.github/workflows/ci.yml` — матрица ubuntu-24.04 / windows-latest / macos-latest
+(fmt, clippy, тесты, сверка сгенерированных типов, debug-сборка Tauri), отдельные jobs
+для фронтенда и `cargo deny` (+ еженедельно по расписанию). Actions закреплены по SHA.
+
+## 7. Команды Phase 0
 
 ```bash
 # Прототип: поднимает 2 контейнера OpenSSH, ssh-agent, гоняет 24 проверки, всё удаляет за собой
@@ -106,7 +131,7 @@ cd prototypes/phase0-core && cargo fmt --check && cargo clippy --release -- -D w
 source ~/.nvm/nvm.sh && nvm use 24 && npx @tauri-apps/cli@2.13.0 info
 ```
 
-## 7. Лицензии
+## 8. Лицензии
 
 Политика — ADR-0011. Разрешены только permissive-лицензии; copyleft запрещён до решения
-о лицензии продукта. cargo-deny уже настроен в прототипе (`prototypes/phase0-core/deny.toml`).
+о лицензии продукта. Конфигурация cargo-deny — `deny.toml` в корне (исключения MPL-2.0 — ADR-0013).

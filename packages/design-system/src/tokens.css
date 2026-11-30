@@ -1,0 +1,71 @@
+/*
+ * Jafari Nexus design tokens.
+ * Direction (spec §12): deep navy base, electric-blue accent, silver secondary;
+ * dense, quiet UI. Themes switch by [data-theme] on <html>.
+ */
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --nx-bg: #070d1c;
+  --nx-surface: #0c1528;
+  --nx-surface-2: #111d36;
+  --nx-surface-3: #172645;
+  --nx-border: #1d2c4c;
+  --nx-border-strong: #2a3d63;
+  --nx-text: #e3e9f3;
+  --nx-text-muted: #8c9cb8;
+  --nx-text-faint: #5d6c88;
+  --nx-accent: #38bdf8;
+  --nx-accent-strong: #0ea5e9;
+  --nx-accent-contrast: #04111f;
+  --nx-accent-soft: rgb(56 189 248 / 0.14);
+  --nx-silver: #cbd5e1;
+  --nx-danger: #f87171;
+  --nx-danger-soft: rgb(248 113 113 / 0.14);
+  --nx-warning: #fbbf24;
+  --nx-warning-soft: rgb(251 191 36 / 0.14);
+  --nx-success: #34d399;
+  --nx-success-soft: rgb(52 211 153 / 0.14);
+  --nx-focus: #7dd3fc;
+  --nx-shadow: 0 12px 40px rgb(0 0 0 / 0.45);
+  --nx-terminal-bg: #060b17;
+  --nx-terminal-fg: #dbe4f0;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --nx-bg: #eef2f8;
+  --nx-surface: #ffffff;
+  --nx-surface-2: #f4f7fb;
+  --nx-surface-3: #e8eef6;
+  --nx-border: #d5deeb;
+  --nx-border-strong: #b9c6da;
+  --nx-text: #0b1a33;
+  --nx-text-muted: #51617d;
+  --nx-text-faint: #8090aa;
+  --nx-accent: #0284c7;
+  --nx-accent-strong: #0369a1;
+  --nx-accent-contrast: #ffffff;
+  --nx-accent-soft: rgb(2 132 199 / 0.1);
+  --nx-silver: #64748b;
+  --nx-danger: #dc2626;
+  --nx-danger-soft: rgb(220 38 38 / 0.1);
+  --nx-warning: #b45309;
+  --nx-warning-soft: rgb(180 83 9 / 0.1);
+  --nx-success: #059669;
+  --nx-success-soft: rgb(5 150 105 / 0.1);
+  --nx-focus: #0284c7;
+  --nx-shadow: 0 12px 40px rgb(15 23 42 / 0.14);
+  --nx-terminal-bg: #fbfcfe;
+  --nx-terminal-fg: #0b1a33;
+}
+
+:root {
+  --nx-font-sans: 'Inter', 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue',
+    Arial, sans-serif;
+  --nx-font-mono: 'JetBrains Mono', 'Cascadia Mono', 'SF Mono', 'Ubuntu Mono', Menlo, Consolas,
+    'DejaVu Sans Mono', monospace;
+  --nx-radius-sm: 4px;
+  --nx-radius: 6px;
+  --nx-radius-lg: 10px;
+}

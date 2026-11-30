@@ -1,0 +1,9 @@
+{
+  "name": "@jafari-nexus/design-system",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Jafari Nexus design tokens (colours, type, radii) as CSS custom properties, consumed through Tailwind v4 @theme.",
+  "exports": {
+    "./tokens.css": "./src/tokens.css"
+  }
+}

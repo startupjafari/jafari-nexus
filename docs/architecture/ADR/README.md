@@ -21,6 +21,7 @@
 | [0010](0010-cli-desktop-interaction.md) | Взаимодействие CLI ↔ Desktop | Proposed (Phase 9) |
 | [0011](0011-dependency-and-license-policy.md) | Политика зависимостей, лицензий и supply chain | Accepted |
 | [0012](0012-frontend-toolchain.md) | Frontend-toolchain | Accepted |
+| [0013](0013-mpl-transitive-exception.md) | Исключение MPL-2.0 для транзитивных зависимостей Tauri и `dirs` | Accepted |
 
 ## Шаблон
 

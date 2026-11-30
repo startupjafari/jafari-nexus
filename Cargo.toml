@@ -1,0 +1,54 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/jafari-core",
+    "crates/jafari-storage",
+    "apps/desktop/src-tauri",
+]
+# The Phase 0 spike is standalone and stays out of the product workspace.
+exclude = ["prototypes"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "UNLICENSED"
+publish = false
+
+[workspace.dependencies]
+jafari-core = { path = "crates/jafari-core" }
+jafari-storage = { path = "crates/jafari-storage" }
+
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "net"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt"] }
+tracing-appender = "0.2.5"
+rusqlite = { version = "0.43", features = ["bundled"] }
+rusqlite_migration = "2.9"
+ts-rs = { version = "12.0", features = ["serde-compat", "no-serde-warnings"] }
+directories = "6"
+uuid = { version = "1.29", features = ["v4"] }
+tempfile = "3"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "deny"
+unimplemented = "deny"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true
+panic = "unwind"
+
+[profile.dev]
+# Dependencies are rebuilt rarely; keep them reasonably fast in debug builds.
+[profile.dev.package."*"]
+opt-level = 1

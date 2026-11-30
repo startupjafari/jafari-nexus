@@ -20,3 +20,6 @@ test-results/
 
 # Logs
 *.log
+
+# Tauri-generated schemas (rebuilt by tauri-build)
+apps/desktop/src-tauri/gen/

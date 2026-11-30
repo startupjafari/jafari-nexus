@@ -4,9 +4,20 @@
 SSH-туннелей и workspaces. Desktop (Tauri 2 + React) и CLI на одном Rust Core.
 Local-first: без аккаунтов, облака и ИИ.
 
-> **Статус: Phase 0 — аудит и техническое проектирование.** Продуктового кода пока нет:
-> в репозитории спецификация, архитектурная документация и одноразовый прототип для
-> проверки библиотек. Разработка идёт по этапам из спецификации.
+> **Статус: Phase 1 — Core Foundation.** Rust workspace (`jafari-core`, `jafari-storage`),
+> Tauri 2 + React-оболочка, SQLite с миграциями, типизированный IPC, события, логирование и CI.
+> Разработка идёт по этапам из спецификации.
+
+## Быстрый старт
+
+```bash
+source ~/.nvm/nvm.sh && nvm use   # Node 24
+pnpm install
+pnpm dev                          # Nexus Desktop в режиме разработки
+cargo test --workspace && pnpm -r test
+```
+
+Требования к окружению — [TOOLCHAIN](docs/development/TOOLCHAIN.md).
 
 ## Документация
 
@@ -16,6 +27,7 @@ Local-first: без аккаунтов, облака и ИИ.
 - [Threat model](docs/security/THREAT_MODEL.md)
 - [Test strategy](docs/testing/TEST_STRATEGY.md)
 - [Прототип Phase 0](prototypes/phase0-core/README.md)
+- [Бенчмарки](docs/testing/benchmarks/)
 
 ## Лицензия
 

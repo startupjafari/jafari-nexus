@@ -1,0 +1,22 @@
+//! Nexus Core — the application core shared by Nexus Desktop and Nexus CLI.
+//!
+//! The UI never touches sockets, processes or secrets; it calls into this
+//! crate through a thin adapter (Tauri commands in Desktop). Nothing here
+//! depends on Tauri (ADR-0009).
+
+#![forbid(unsafe_code)]
+
+pub mod bench;
+mod core;
+mod error;
+pub mod events;
+pub mod flow;
+pub mod logging;
+pub mod paths;
+
+pub use crate::core::{AppInfo, Core};
+pub use error::{CoreError, CoreResult, ErrorPayload};
+pub use events::{CoreEvent, EventBus};
+pub use jafari_storage as storage;
+pub use logging::Sensitive;
+pub use paths::Paths;

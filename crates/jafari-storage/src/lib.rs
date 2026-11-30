@@ -1,0 +1,240 @@
+//! Storage engine of Nexus Core (ADR-0005).
+//!
+//! * SQLite via `rusqlite` (bundled), WAL, foreign keys, busy timeout so the
+//!   Desktop app and the CLI can share one database file.
+//! * Versioned migrations (`user_version`); a consistent backup copy is taken
+//!   with `VACUUM INTO` before an existing database is migrated.
+//! * The API is synchronous on purpose: callers in async code run it through
+//!   `spawn_blocking` (see `jafari-core`), never on a Tokio worker directly.
+//! * **No secrets are stored here** — profiles only reference secret ids
+//!   (ADR-0006).
+
+#![forbid(unsafe_code)]
+
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+use rusqlite::Connection;
+
+mod error;
+pub mod groups;
+mod migrations;
+pub mod settings;
+mod util;
+
+pub use error::{StorageError, StorageResult};
+pub use groups::{ConnectionGroup, GroupInput};
+pub use settings::{Settings, Theme};
+
+/// Thread-safe handle to the application database.
+///
+/// Cloning is cheap; all clones share one connection guarded by a mutex.
+/// SQLite work here is short (single-user, small tables), so one connection
+/// is simpler and safer than a pool.
+#[derive(Clone, Debug)]
+pub struct Storage {
+    inner: Arc<Inner>,
+}
+
+#[derive(Debug)]
+struct Inner {
+    conn: Mutex<Connection>,
+    path: Option<PathBuf>,
+}
+
+/// What happened while opening the database.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpenReport {
+    pub schema_version_before: u32,
+    pub schema_version: u32,
+    pub backup: Option<PathBuf>,
+}
+
+impl Storage {
+    /// Opens (or creates) the database file and migrates it to the latest schema.
+    pub fn open(path: &Path) -> StorageResult<(Self, OpenReport)> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(StorageError::Io)?;
+        }
+        let existed = path.exists();
+        let mut conn = Connection::open(path)?;
+        configure(&conn, true)?;
+        let before = migrations::current_version(&conn)?;
+        let backup = if existed && before > 0 && before < migrations::latest_version() {
+            Some(backup_before_migration(&conn, path, before)?)
+        } else {
+            None
+        };
+        migrations::apply(&mut conn)?;
+        let after = migrations::current_version(&conn)?;
+        if before != after {
+            tracing::info!(from = before, to = after, "database schema migrated");
+        }
+        let storage = Self {
+            inner: Arc::new(Inner {
+                conn: Mutex::new(conn),
+                path: Some(path.to_path_buf()),
+            }),
+        };
+        Ok((
+            storage,
+            OpenReport {
+                schema_version_before: before,
+                schema_version: after,
+                backup,
+            },
+        ))
+    }
+
+    /// In-memory database with the full schema — for tests and diagnostics.
+    pub fn open_in_memory() -> StorageResult<Self> {
+        let mut conn = Connection::open_in_memory()?;
+        configure(&conn, false)?;
+        migrations::apply(&mut conn)?;
+        Ok(Self {
+            inner: Arc::new(Inner {
+                conn: Mutex::new(conn),
+                path: None,
+            }),
+        })
+    }
+
+    pub fn path(&self) -> Option<&Path> {
+        self.inner.path.as_deref()
+    }
+
+    pub fn schema_version(&self) -> StorageResult<u32> {
+        migrations::current_version(&self.conn())
+    }
+
+    pub fn sqlite_version() -> &'static str {
+        rusqlite::version()
+    }
+
+    /// Locks the connection. A poisoned mutex only means another thread
+    /// panicked mid-call; SQLite itself keeps the data consistent, so recover.
+    pub(crate) fn conn(&self) -> MutexGuard<'_, Connection> {
+        self.inner
+            .conn
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+fn configure(conn: &Connection, file: bool) -> StorageResult<()> {
+    conn.busy_timeout(Duration::from_secs(5))?;
+    if file {
+        // WAL lets the CLI read while the Desktop app writes.
+        let mode: String = conn.query_row("PRAGMA journal_mode = WAL", [], |r| r.get(0))?;
+        if !mode.eq_ignore_ascii_case("wal") {
+            tracing::warn!(mode, "SQLite refused WAL journal mode");
+        }
+        conn.pragma_update(None, "synchronous", "NORMAL")?;
+    }
+    conn.pragma_update(None, "foreign_keys", "ON")?;
+    Ok(())
+}
+
+fn backup_before_migration(conn: &Connection, path: &Path, version: u32) -> StorageResult<PathBuf> {
+    let file_name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "nexus.sqlite".into());
+    let backup = path.with_file_name(format!("{file_name}.v{version}.bak"));
+    if backup.exists() {
+        std::fs::remove_file(&backup).map_err(StorageError::Io)?;
+    }
+    // VACUUM INTO produces a consistent copy even in WAL mode.
+    conn.execute("VACUUM INTO ?1", [backup.to_string_lossy().as_ref()])?;
+    tracing::info!(path = %backup.display(), "database backed up before migration");
+    Ok(backup)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opens_file_with_wal_and_foreign_keys() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sub/nexus.sqlite");
+        let (storage, report) = Storage::open(&path).unwrap();
+        assert_eq!(report.schema_version_before, 0);
+        assert_eq!(report.schema_version, migrations::latest_version());
+        assert!(report.backup.is_none(), "a fresh database needs no backup");
+        let conn = storage.conn();
+        let mode: String = conn
+            .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(mode.to_lowercase(), "wal");
+        let fk: i64 = conn
+            .query_row("PRAGMA foreign_keys", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(fk, 1);
+    }
+
+    #[test]
+    fn reopening_is_idempotent() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("nexus.sqlite");
+        drop(Storage::open(&path).unwrap());
+        let (_, report) = Storage::open(&path).unwrap();
+        assert_eq!(report.schema_version_before, report.schema_version);
+        assert!(report.backup.is_none());
+    }
+
+    #[test]
+    fn backs_up_an_older_schema_before_migrating() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("nexus.sqlite");
+        {
+            // Simulate a database left by an older build: schema v1 only.
+            let mut conn = Connection::open(&path).unwrap();
+            configure(&conn, true).unwrap();
+            migrations::apply_up_to(&mut conn, 1).unwrap();
+            conn.execute(
+                "INSERT INTO settings (key, value, updated_at) VALUES ('marker', '\"old\"', 0)",
+                [],
+            )
+            .unwrap();
+        }
+        if migrations::latest_version() == 1 {
+            // Nothing newer to migrate to yet; the backup path is exercised once v2 exists.
+            return;
+        }
+        let (_, report) = Storage::open(&path).unwrap();
+        assert_eq!(report.schema_version_before, 1);
+        let backup = report.backup.expect("backup expected");
+        let old = Connection::open(&backup).unwrap();
+        let marker: String = old
+            .query_row("SELECT value FROM settings WHERE key = 'marker'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(marker, "\"old\"");
+        let v: u32 = old
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(v, 1, "the backup keeps the pre-migration schema");
+    }
+
+    #[test]
+    fn concurrent_handles_share_one_database() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("nexus.sqlite");
+        let (a, _) = Storage::open(&path).unwrap();
+        // A second process (the CLI) opens the same file.
+        let (b, _) = Storage::open(&path).unwrap();
+        let created = a
+            .create_group(GroupInput {
+                name: "Shared".into(),
+                color: "#22d3ee".into(),
+                icon: "server".into(),
+                description: String::new(),
+            })
+            .unwrap();
+        let seen = b.list_groups().unwrap();
+        assert!(seen.iter().any(|g| g.id == created.id));
+    }
+}

@@ -1,0 +1,132 @@
+//! Core errors with stable codes (ADR-0007). The code is the contract: the UI
+//! and CLI exit codes switch on it; the message is for humans and may change.
+
+use serde::Serialize;
+use ts_rs::TS;
+
+use jafari_storage::StorageError;
+
+pub type CoreResult<T> = Result<T, CoreError>;
+
+#[derive(Debug, thiserror::Error)]
+pub enum CoreError {
+    #[error("{0}")]
+    NotFound(String),
+    #[error("{0}")]
+    Conflict(String),
+    #[error("invalid {field}: {reason}")]
+    Invalid { field: String, reason: String },
+    #[error("{0}")]
+    Storage(String),
+    #[error("{0}")]
+    Internal(String),
+}
+
+/// Wire form of every error crossing IPC: `{ code, message, details? }`.
+#[derive(Clone, Debug, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct ErrorPayload {
+    pub code: String,
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "Record<string, unknown>")]
+    pub details: Option<serde_json::Value>,
+}
+
+impl CoreError {
+    pub fn invalid(field: impl Into<String>, reason: impl Into<String>) -> Self {
+        Self::Invalid {
+            field: field.into(),
+            reason: reason.into(),
+        }
+    }
+
+    /// Stable, dotted identifier of the error kind.
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::NotFound(_) => "not_found",
+            Self::Conflict(_) => "conflict",
+            Self::Invalid { .. } => "validation.invalid",
+            Self::Storage(_) => "storage.failure",
+            Self::Internal(_) => "internal",
+        }
+    }
+
+    pub fn payload(&self) -> ErrorPayload {
+        let details = match self {
+            Self::Invalid { field, .. } => Some(serde_json::json!({ "field": field })),
+            _ => None,
+        };
+        ErrorPayload {
+            code: self.code().to_owned(),
+            message: self.to_string(),
+            details,
+        }
+    }
+}
+
+impl From<StorageError> for CoreError {
+    fn from(e: StorageError) -> Self {
+        match e {
+            StorageError::NotFound { .. } => Self::NotFound(e.to_string()),
+            StorageError::Conflict(m) => Self::Conflict(m),
+            StorageError::Invalid { field, reason } => Self::Invalid {
+                field: field.to_owned(),
+                reason,
+            },
+            // Low-level details go to the log, not to the UI.
+            other => {
+                tracing::error!(error = %other, "storage failure");
+                Self::Storage("database operation failed; see the application log".into())
+            }
+        }
+    }
+}
+
+impl From<tokio::task::JoinError> for CoreError {
+    fn from(e: tokio::task::JoinError) -> Self {
+        tracing::error!(error = %e, "background task failed");
+        Self::Internal("background task failed".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn storage_errors_map_to_stable_codes() {
+        let e: CoreError = StorageError::NotFound {
+            entity: "group",
+            id: "x".into(),
+        }
+        .into();
+        assert_eq!(e.code(), "not_found");
+        let e: CoreError = StorageError::Conflict("dup".into()).into();
+        assert_eq!(e.payload().code, "conflict");
+        let e: CoreError = StorageError::Invalid {
+            field: "color",
+            reason: "bad".into(),
+        }
+        .into();
+        let p = e.payload();
+        assert_eq!(p.code, "validation.invalid");
+        assert_eq!(p.details.unwrap()["field"], "color");
+    }
+
+    #[test]
+    fn low_level_storage_errors_do_not_leak_details() {
+        let e: CoreError = StorageError::Corrupt("/home/user/secret/path".into()).into();
+        assert_eq!(e.code(), "storage.failure");
+        assert!(!e.to_string().contains("/home/user"));
+    }
+
+    #[test]
+    fn payload_serialises_without_empty_details() {
+        let json = serde_json::to_value(CoreError::NotFound("x".into()).payload()).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({"code": "not_found", "message": "x"})
+        );
+    }
+}

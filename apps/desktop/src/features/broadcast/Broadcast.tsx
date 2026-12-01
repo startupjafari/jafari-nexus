@@ -110,10 +110,12 @@ export function BroadcastBar() {
     <div
       role="status"
       aria-label="Broadcast включён"
-      className="flex items-center gap-2 border-b border-warning/50 bg-warning/10 px-3 py-1 text-xs"
+      className="flex min-h-10 items-center gap-2.5 border-b border-warning/50 bg-warning/10 px-4 py-1.5 text-xs"
     >
-      <Radio size={13} className="animate-pulse text-warning" />
-      <b>BROADCAST</b>
+      <Radio size={14} className="animate-pulse text-warning" />
+      <span className="rounded-md bg-warning px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-warning-foreground">
+        BROADCAST
+      </span>
       <span className="truncate text-muted-foreground">
         ввод уходит в {ids.length} сесс.:{' '}
         {ids.map((id) => sessionTitle(id) ?? id.slice(0, 6)).join(', ')}

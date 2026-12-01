@@ -111,7 +111,7 @@ export function SessionBanner({ session: info }: { session: SessionInfo }) {
     <>
       <div
         role="status"
-        className={`flex items-center gap-2 border-b px-3 py-1.5 text-[13px] ${tone}`}
+        className={`flex min-h-10 items-center gap-2.5 border-b px-4 py-1.5 text-[13px] ${tone}`}
       >
         {icon}
         <span className="flex-1">{text}</span>

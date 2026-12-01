@@ -22,10 +22,16 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
     return (
       <div
         role="alert"
-        className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center"
+        className="flex h-full flex-col items-center justify-center gap-4 bg-background p-8 text-center text-foreground"
       >
-        <h1 className="text-base font-semibold">Интерфейс столкнулся с ошибкой</h1>
-        <p className="max-w-xl font-mono text-xs text-muted-foreground" data-selectable>
+        <span className="flex size-12 items-center justify-center rounded-2xl bg-destructive/10 text-2xl text-destructive">
+          !
+        </span>
+        <h1 className="text-lg font-semibold">Интерфейс столкнулся с ошибкой</h1>
+        <p
+          className="max-w-xl rounded-xl bg-muted px-4 py-3 font-mono text-xs text-muted-foreground"
+          data-selectable
+        >
           {this.state.error.message}
         </p>
         <p className="text-xs text-muted-foreground/70">
@@ -33,7 +39,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
         </p>
         <button
           type="button"
-          className="h-8 rounded-lg bg-primary px-3 text-primary-foreground"
+          className="h-10 rounded-xl bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
           onClick={() => location.reload()}
         >
           Перезагрузить интерфейс

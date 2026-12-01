@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { appShortcut } from './shortcuts';
+import {
+  appShortcut,
+  chordFor,
+  chordOf,
+  conflictFor,
+  setCustomBindings,
+  validateChord,
+} from './shortcuts';
 
 const key = (code: string, mods: Partial<KeyboardEvent> = {}) =>
   appShortcut({
@@ -36,9 +43,55 @@ describe('appShortcut', () => {
     expect(key('KeyV')).toEqual({ type: 'paste' });
     expect(key('Digit1')).toEqual({ type: 'nav', view: 'terminals' });
     expect(key('Digit3')).toEqual({ type: 'nav', view: 'files' });
-    expect(key('Digit5')).toEqual({ type: 'nav', view: 'settings' });
+    expect(key('Digit4')).toEqual({ type: 'nav', view: 'snippets' });
+    expect(key('Digit6')).toEqual({ type: 'nav', view: 'settings' });
+    expect(key('KeyP')).toEqual({ type: 'palette' });
+    expect(key('KeyF')).toEqual({ type: 'search' });
+    expect(key('KeyB')).toEqual({ type: 'broadcast' });
     expect(key('Tab', { shiftKey: false })).toEqual({ type: 'nextTab' });
     expect(key('Tab')).toEqual({ type: 'prevTab' });
+  });
+
+  it('applies custom bindings and reports conflicts', () => {
+    setCustomBindings({ newTerminal: 'Ctrl+Alt+N', palette: 'none' });
+    expect(key('KeyT')).toBeNull();
+    expect(key('KeyN', { shiftKey: false, altKey: true })).toEqual({ type: 'newTerminal' });
+    expect(key('KeyP')).toBeNull();
+    expect(chordFor('palette')).toBeNull();
+    expect(conflictFor('palette', 'Ctrl+Shift+W')?.id).toBe('closePane');
+    expect(conflictFor('closePane', 'Ctrl+Shift+W')).toBeNull();
+    setCustomBindings({});
+    expect(key('KeyT')).toEqual({ type: 'newTerminal' });
+  });
+
+  it('normalises chords and keeps custom ones out of the shell', () => {
+    expect(
+      chordOf({
+        ctrlKey: true,
+        shiftKey: true,
+        altKey: false,
+        metaKey: false,
+        key: 'T',
+        code: 'KeyT',
+      }),
+    ).toBe('Ctrl+Shift+T');
+    expect(
+      chordOf({
+        ctrlKey: true,
+        shiftKey: false,
+        altKey: false,
+        metaKey: false,
+        key: 'Control',
+        code: 'ControlLeft',
+      }),
+    ).toBeNull();
+    expect(validateChord('Ctrl+Shift+K')).toBeNull();
+    expect(validateChord('Ctrl+Alt+K')).toBeNull();
+    expect(validateChord('Alt+F5')).toBeNull();
+    expect(validateChord('Ctrl+K')).not.toBeNull(); // kill-line
+    expect(validateChord('Alt+B')).not.toBeNull(); // readline
+    expect(validateChord('F5')).not.toBeNull();
+    expect(validateChord('Ctrl+Shift+Enter')).not.toBeNull();
   });
 
   it('leaves shell keys alone', () => {

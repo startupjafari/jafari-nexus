@@ -7,6 +7,7 @@ import { PaneTree } from '../workspace/PaneTree';
 import { TabBar } from '../workspace/TabBar';
 import { useLayout } from '../../stores/layout';
 import { PasteConfirm } from './PasteConfirm';
+import { BroadcastBar } from '../broadcast/Broadcast';
 
 export function TerminalView() {
   const layout = useLayout((s) => s.layout);
@@ -16,6 +17,7 @@ export function TerminalView() {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <TabBar />
+      <BroadcastBar />
       <div className="relative min-h-0 flex-1">
         {!tab ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 text-muted">

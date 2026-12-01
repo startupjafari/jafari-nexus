@@ -30,6 +30,36 @@ pub struct Settings {
     pub terminal: TerminalSettings,
     /// Reopen the last tabs and panes on start (SSH panes wait for the user).
     pub restore_on_startup: bool,
+    pub session_logging: SessionLogSettings,
+    /// Custom shortcuts: action id → chord (`Ctrl+Shift+T`). Missing = default.
+    #[ts(type = "Record<string, string>")]
+    pub keybindings: std::collections::BTreeMap<String, String>,
+}
+
+/// Session logs (spec §2 item 16): off unless the user turns them on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct SessionLogSettings {
+    /// Start logging every new session automatically.
+    pub auto_log: bool,
+    /// Remove colours and control sequences, keep readable text.
+    pub strip_ansi: bool,
+    /// Rotate when a log file reaches this size.
+    pub max_file_mib: u32,
+    /// Rotated files kept per session.
+    pub keep_files: u32,
+}
+
+impl Default for SessionLogSettings {
+    fn default() -> Self {
+        Self {
+            auto_log: false,
+            strip_ansi: true,
+            max_file_mib: 10,
+            keep_files: 5,
+        }
+    }
 }
 
 impl Default for Settings {
@@ -38,6 +68,8 @@ impl Default for Settings {
             theme: Theme::Dark,
             terminal: TerminalSettings::default(),
             restore_on_startup: true,
+            session_logging: SessionLogSettings::default(),
+            keybindings: Default::default(),
         }
     }
 }
@@ -99,6 +131,28 @@ impl Settings {
                 "terminal.fontFamily",
                 "at most 200 characters, no control characters, ';' or braces",
             ));
+        }
+        let l = &self.session_logging;
+        if !(1..=1024).contains(&l.max_file_mib) || !(1..=100).contains(&l.keep_files) {
+            return Err(StorageError::invalid(
+                "sessionLogging",
+                "file size 1..=1024 MiB, 1..=100 files",
+            ));
+        }
+        if self.keybindings.len() > 128
+            || self.keybindings.iter().any(|(k, v)| {
+                k.is_empty()
+                    || k.len() > 40
+                    || !k
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || ".:-_".contains(c))
+                    || v.len() > 40
+                    || !v
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || "+-_".contains(c))
+            })
+        {
+            return Err(StorageError::invalid("keybindings", "invalid shortcut"));
         }
         if t.default_shell.len() > 64 || t.default_shell.chars().any(char::is_control) {
             return Err(StorageError::invalid(
@@ -207,6 +261,30 @@ mod tests {
         let loaded = s.load_settings().unwrap();
         assert_eq!(loaded.theme, Theme::Light);
         assert_eq!(loaded.terminal, TerminalSettings::default());
+    }
+
+    #[test]
+    fn logging_and_keybindings_are_validated() {
+        let s = Storage::open_in_memory().unwrap();
+        let d = Settings::default();
+        assert!(
+            !d.session_logging.auto_log,
+            "session logging is off by default"
+        );
+        let mut bad = Settings::default();
+        bad.session_logging.max_file_mib = 0;
+        assert!(s.save_settings(&bad).is_err());
+        let mut bad = Settings::default();
+        bad.keybindings
+            .insert("newTerminal".into(), "Ctrl+Shift+<script>".into());
+        assert!(s.save_settings(&bad).is_err());
+        let mut ok = Settings::default();
+        ok.keybindings
+            .insert("newTerminal".into(), "Ctrl+Alt+T".into());
+        assert_eq!(
+            s.save_settings(&ok).unwrap().keybindings["newTerminal"],
+            "Ctrl+Alt+T"
+        );
     }
 
     #[test]

@@ -603,3 +603,93 @@ pub async fn tunnel_check_port(host: String, port: u16) -> CmdResult<bool> {
         .map_err(|_| CoreError::invalid("host", "not a valid address").payload())?;
     Ok(jafari_core::tunnels::port_available(&host, port).await)
 }
+
+// ---- productivity (Phase 7) --------------------------------------------------
+
+use jafari_core::danger::DangerReport;
+use jafari_core::session::BroadcastResult;
+use jafari_core::session::log::LogFileInfo;
+use jafari_core::storage::{HistoryEntry, Snippet, SnippetInput};
+
+#[tauri::command]
+pub async fn snippets_list(core: CoreState<'_>) -> CmdResult<Vec<Snippet>> {
+    core.list_snippets().await.map_err(err)
+}
+#[tauri::command]
+pub async fn snippet_create(core: CoreState<'_>, input: SnippetInput) -> CmdResult<Snippet> {
+    core.create_snippet(input).await.map_err(err)
+}
+#[tauri::command]
+pub async fn snippet_update(
+    core: CoreState<'_>,
+    id: String,
+    input: SnippetInput,
+) -> CmdResult<Snippet> {
+    core.update_snippet(id, input).await.map_err(err)
+}
+#[tauri::command]
+pub async fn snippet_delete(core: CoreState<'_>, id: String) -> CmdResult<()> {
+    core.delete_snippet(id).await.map_err(err)
+}
+#[tauri::command]
+pub async fn snippets_export(core: CoreState<'_>, path: String) -> CmdResult<usize> {
+    core.export_snippets(path.into()).await.map_err(err)
+}
+#[tauri::command]
+pub async fn snippets_import(core: CoreState<'_>, path: String) -> CmdResult<usize> {
+    core.import_snippets(path.into()).await.map_err(err)
+}
+/// Is this command destructive? (snippets and broadcast ask first)
+#[tauri::command]
+pub fn command_assess(command: String) -> DangerReport {
+    jafari_core::danger::assess(&command)
+}
+/// Broadcast mode: same input to the selected sessions.
+#[tauri::command]
+pub async fn session_broadcast(
+    core: CoreState<'_>,
+    ids: Vec<String>,
+    data: String,
+) -> CmdResult<Vec<BroadcastResult>> {
+    core.sessions()
+        .broadcast(&ids, data.into_bytes())
+        .await
+        .map_err(err)
+}
+#[tauri::command]
+pub async fn session_set_logging(
+    core: CoreState<'_>,
+    id: String,
+    enable: bool,
+) -> CmdResult<Option<String>> {
+    core.sessions().set_logging(&id, enable).await.map_err(err)
+}
+#[tauri::command]
+pub fn session_logs(core: CoreState<'_>) -> Vec<LogFileInfo> {
+    core.session_logs()
+}
+#[tauri::command]
+pub async fn session_log_export(
+    core: CoreState<'_>,
+    name: String,
+    dest_dir: String,
+) -> CmdResult<String> {
+    core.export_session_log(&name, dest_dir.into())
+        .await
+        .map_err(err)
+}
+#[tauri::command]
+pub async fn session_log_delete(core: CoreState<'_>, name: String) -> CmdResult<()> {
+    core.delete_session_log(&name).await.map_err(err)
+}
+#[tauri::command]
+pub async fn history_list(
+    core: CoreState<'_>,
+    limit: Option<usize>,
+) -> CmdResult<Vec<HistoryEntry>> {
+    core.list_history(limit.unwrap_or(100)).await.map_err(err)
+}
+#[tauri::command]
+pub async fn history_clear(core: CoreState<'_>) -> CmdResult<()> {
+    core.clear_history().await.map_err(err)
+}

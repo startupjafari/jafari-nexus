@@ -21,7 +21,16 @@ use crate::events::{CoreEvent, EventBus};
 use crate::flow::{FrameSink, StreamRegistry};
 use crate::{CoreError, CoreResult, ErrorPayload};
 
+#[derive(Clone, Debug, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct BroadcastResult {
+    pub id: String,
+    pub error: Option<ErrorPayload>,
+}
+
 mod local;
+pub mod log;
 mod pump;
 pub(crate) mod ssh;
 
@@ -88,6 +97,8 @@ pub struct SessionInfo {
     /// Increases with every change. Consumers drop snapshots older than what
     /// they already have (an event and a list response can cross in flight).
     pub revision: u32,
+    /// File name of the session log while logging is on.
+    pub logging: Option<String>,
 }
 
 /// What a started actor hands back to the manager.
@@ -110,6 +121,11 @@ pub(crate) enum Command {
         creds: SshCredentials,
         reply: oneshot::Sender<CoreResult<()>>,
     },
+    /// Turns the session log on or off; replies with the file name.
+    Logging {
+        enable: bool,
+        reply: oneshot::Sender<CoreResult<Option<String>>>,
+    },
     /// Opens an SFTP session on the live SSH connection.
     Sftp(oneshot::Sender<CoreResult<jafari_sftp::RemoteFs>>),
     Close(oneshot::Sender<CloseReport>),
@@ -130,6 +146,8 @@ pub(crate) struct Ctx {
     pub storage: jafari_storage::Storage,
     pub secrets: Arc<jafari_security::SecretStore>,
     pub host_keys: crate::hostkeys::HostKeys,
+    /// Where session logs are written.
+    pub log_dir: std::path::PathBuf,
 }
 
 type SessionMap = Mutex<HashMap<String, EntryRef>>;
@@ -195,6 +213,18 @@ impl SessionManager {
         let id = uuid::Uuid::new_v4().to_string();
         let started = ssh::start(id.clone(), spawn, sink, self.ctx.clone()).await?;
         Ok(self.register(id, started))
+    }
+
+    /// Starts or stops logging this session's output.
+    pub async fn set_logging(&self, id: &str, enable: bool) -> CoreResult<Option<String>> {
+        let (reply, rx) = oneshot::channel();
+        self.send(id, Command::Logging { enable, reply }).await?;
+        rx.await
+            .map_err(|_| CoreError::Conflict("session is closing".into()))?
+    }
+
+    pub(crate) fn log_dir(&self) -> &std::path::Path {
+        &self.ctx.log_dir
     }
 
     /// SFTP over a connected SSH session (no second login).
@@ -267,6 +297,35 @@ impl SessionManager {
             .send(data)
             .await
             .map_err(|_| CoreError::Conflict("session is closing".into()))
+    }
+
+    /// Broadcast mode: the same input to every listed session. Each session
+    /// gets it or reports why not; one failure never stops the others.
+    pub async fn broadcast(
+        &self,
+        ids: &[String],
+        data: Vec<u8>,
+    ) -> CoreResult<Vec<BroadcastResult>> {
+        if ids.is_empty() || ids.len() > 64 {
+            return Err(CoreError::invalid("ids", "1..=64 sessions"));
+        }
+        let mut seen = std::collections::HashSet::new();
+        if !ids.iter().all(|i| seen.insert(i)) {
+            return Err(CoreError::invalid("ids", "duplicate session"));
+        }
+        let mut out = Vec::with_capacity(ids.len());
+        for id in ids {
+            let error = self
+                .write(id, data.clone())
+                .await
+                .err()
+                .map(|e| e.payload());
+            out.push(BroadcastResult {
+                id: id.clone(),
+                error,
+            });
+        }
+        Ok(out)
     }
 
     pub async fn resize(&self, id: &str, cols: u16, rows: u16) -> CoreResult<()> {

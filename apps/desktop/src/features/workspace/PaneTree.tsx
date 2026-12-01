@@ -6,6 +6,9 @@ import { useLayout } from '../../stores/layout';
 import { useSessions } from '../../stores/sessions';
 import { SessionBanner } from '../terminal/SessionBanner';
 import { TerminalPane } from '../terminal/TerminalPane';
+import { SearchBar } from '../terminal/SearchBar';
+import { useBroadcast } from '../../stores/broadcast';
+import { useUi } from '../../stores/ui';
 import { leaves, type Node, type TabState } from './layout';
 import { specLabel } from './titles';
 
@@ -100,12 +103,20 @@ function PaneView({ tab, paneId, multi }: { tab: TabState; paneId: string; multi
   const starting = useLayout((s) => !!s.starting[paneId]);
   const { focusPane, startPane } = useLayout();
   const session = useSessions((s) => (pane?.sessionId ? s.sessions[pane.sessionId] : undefined));
+  const broadcast = useBroadcast((s) => !!pane?.sessionId && s.ids.includes(pane.sessionId));
+  const searching = useUi((s) => !!pane?.sessionId && s.search === pane.sessionId);
   if (!pane) return null;
   const focused = isActiveTab && tab.activePane === paneId;
+  const border = broadcast
+    ? 'border-2 border-warning'
+    : multi
+      ? `border ${focused ? 'border-accent/70' : 'border-transparent'}`
+      : '';
 
   return (
     <div
-      className={`absolute inset-0 flex flex-col ${multi ? `border ${focused ? 'border-accent/70' : 'border-transparent'}` : ''}`}
+      className={`absolute inset-0 flex flex-col ${border}`}
+      data-broadcast={broadcast || undefined}
       onMouseDownCapture={() => !focused && focusPane(paneId)}
       data-pane={paneId}
     >
@@ -113,7 +124,8 @@ function PaneView({ tab, paneId, multi }: { tab: TabState; paneId: string; multi
         <>
           <SessionBanner session={session} />
           <div className="relative min-h-0 flex-1">
-            <TerminalPane key={session.id} sessionId={session.id} focused={focused} />
+            <TerminalPane key={session.id} sessionId={session.id} focused={focused && !searching} />
+            {searching && <SearchBar sessionId={session.id} />}
           </div>
         </>
       ) : (

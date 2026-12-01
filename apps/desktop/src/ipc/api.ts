@@ -24,6 +24,12 @@ import type {
   TunnelInput,
   TunnelProfile,
   TunnelStatus,
+  Snippet,
+  SnippetInput,
+  DangerReport,
+  BroadcastResult,
+  LogFileInfo,
+  HistoryEntry,
 } from '@jafari-nexus/shared-types';
 
 /** Secrets typed for one connection attempt: sent to the core, never returned. */
@@ -179,6 +185,25 @@ export const api = {
   tunnelStop: (id: string) => call<TunnelStatus>('tunnel_stop', { id }),
   tunnelCheckPort: (host: string, port: number) =>
     call<boolean>('tunnel_check_port', { host, port }),
+
+  snippetsList: () => call<Snippet[]>('snippets_list'),
+  snippetCreate: (input: SnippetInput) => call<Snippet>('snippet_create', { input }),
+  snippetUpdate: (id: string, input: SnippetInput) =>
+    call<Snippet>('snippet_update', { id, input }),
+  snippetDelete: (id: string) => call<void>('snippet_delete', { id }),
+  snippetsExport: (path: string) => call<number>('snippets_export', { path }),
+  snippetsImport: (path: string) => call<number>('snippets_import', { path }),
+  commandAssess: (command: string) => call<DangerReport>('command_assess', { command }),
+  sessionBroadcast: (ids: string[], data: string) =>
+    call<BroadcastResult[]>('session_broadcast', { ids, data }),
+  sessionSetLogging: (id: string, enable: boolean) =>
+    call<string | null>('session_set_logging', { id, enable }),
+  sessionLogs: () => call<LogFileInfo[]>('session_logs'),
+  sessionLogExport: (name: string, destDir: string) =>
+    call<string>('session_log_export', { name, destDir }),
+  sessionLogDelete: (name: string) => call<void>('session_log_delete', { name }),
+  historyList: (limit?: number) => call<HistoryEntry[]>('history_list', { limit: limit ?? null }),
+  historyClear: () => call<void>('history_clear'),
 
   /** Streams binary frames to `onFrame`; each frame is acknowledged after processing. */
   ipcBenchmark: (

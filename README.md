@@ -4,9 +4,10 @@
 SSH-туннелей и workspaces. Desktop (Tauri 2 + React) и CLI на одном Rust Core.
 Local-first: без аккаунтов, облака и ИИ.
 
-> **Статус: Phase 7 в работе.** Готовы: локальные терминалы, SSH (host keys, пароль/ключ/agent,
-> jump host, переподключение, vault), вкладки/split/workspaces, SFTP-менеджер и SSH-туннели
-> (local/remote/SOCKS5) на общем Rust Core.
+> **Статус: Phase 7 завершён.** Готовы: локальные терминалы, SSH (host keys, пароль/ключ/agent,
+> jump host, переподключение, vault), вкладки/split/workspaces, SFTP-менеджер, SSH-туннели
+> (local/remote/SOCKS5), палитра команд, snippets, broadcast, поиск в терминале, логи сессий,
+> история подключений и настраиваемые горячие клавиши — на общем Rust Core.
 
 ## Быстрый старт
 

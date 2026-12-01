@@ -1,5 +1,6 @@
 import { Terminal, type ITerminalOptions } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
+import { SearchAddon } from '@xterm/addon-search';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { WebglAddon } from '@xterm/addon-webgl';
 import '@xterm/xterm/css/xterm.css';
@@ -19,6 +20,7 @@ export interface TermHandle {
   readonly term: Terminal;
   readonly host: HTMLDivElement;
   readonly input: InputQueue;
+  readonly search: SearchAddon;
   renderer: 'webgl' | 'dom';
   /** Bytes received from the core so far (diagnostics / tests). */
   received: number;
@@ -38,6 +40,13 @@ export interface TermHooks {
 }
 
 const handles = new Map<string, TermHandle>();
+
+type Router = (sessionId: string, data: string, binary: boolean) => Promise<void>;
+/** Input destination; broadcast mode replaces it (set once by the app). */
+let router: Router = (id, data, binary) => api.sessionWrite(id, data, binary);
+export function setInputRouter(r: Router) {
+  router = r;
+}
 
 export function getTerm(sessionId: string): TermHandle | undefined {
   return handles.get(sessionId);
@@ -81,6 +90,8 @@ export function createTerm(
   const unicode = new Unicode11Addon();
   term.loadAddon(unicode);
   term.unicode.activeVersion = '11';
+  const search = new SearchAddon({ highlightLimit: 2000 });
+  term.loadAddon(search);
 
   // OSC 52 lets the remote side write the clipboard: off (ADR-0008). xterm
   // ignores it without the clipboard addon; claim it explicitly anyway.
@@ -91,7 +102,7 @@ export function createTerm(
   host.dataset.session = sessionId;
 
   const input = new InputQueue(
-    (data, binary) => api.sessionWrite(sessionId, data, binary),
+    (data, binary) => router(sessionId, data, binary),
     hooks.onInputError,
   );
   term.onData((d) => input.push(d));
@@ -124,6 +135,7 @@ export function createTerm(
     term,
     host,
     input,
+    search,
     renderer: 'dom',
     received: 0,
     opened: false,
@@ -153,7 +165,13 @@ export function mountTerm(handle: TermHandle, container: HTMLElement) {
     handle.term.open(handle.host);
     handle.opened = true;
     handle.renderer = tryWebgl(handle.term) ? 'webgl' : 'dom';
+    return;
   }
+  // Re-attached (split, tab switch, moved pane): the renderer keeps showing
+  // a blank canvas until the next output unless the screen is redrawn.
+  requestAnimationFrame(() => {
+    if (handle.host.isConnected) handle.term.refresh(0, handle.term.rows - 1);
+  });
 }
 
 function tryWebgl(term: Terminal): boolean {

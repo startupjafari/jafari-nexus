@@ -75,6 +75,8 @@ impl Core {
     pub fn open_with(paths: Paths, options: CoreOptions) -> CoreResult<Arc<Self>> {
         paths.ensure()?;
         let (storage, report) = Storage::open(&paths.database())?;
+        // Rows left "connected" by a crash are closed.
+        let _ = storage.history_close_dangling();
         tracing::info!(
             db = %paths.database().display(),
             schema = report.schema_version,
@@ -99,6 +101,7 @@ impl Core {
             storage: storage.clone(),
             secrets: secrets.clone(),
             host_keys: host_keys.clone(),
+            log_dir: paths.data_dir.join("session-logs"),
         };
         let tunnels = crate::tunnels::TunnelManager::new(ctx.clone());
         let sessions = SessionManager::new(ctx);
@@ -354,6 +357,132 @@ impl Core {
         self.db(move |s| s.delete_tunnel(&id)).await?;
         self.events.publish(CoreEvent::TunnelsChanged);
         Ok(())
+    }
+
+    // ---- snippets, history, session logs -------------------------------------
+
+    pub async fn list_snippets(&self) -> CoreResult<Vec<jafari_storage::Snippet>> {
+        self.db(|s| s.list_snippets()).await
+    }
+
+    pub async fn create_snippet(
+        &self,
+        input: jafari_storage::SnippetInput,
+    ) -> CoreResult<jafari_storage::Snippet> {
+        let s = self.db(move |s| s.create_snippet(input)).await?;
+        self.events.publish(CoreEvent::SnippetsChanged);
+        Ok(s)
+    }
+
+    pub async fn update_snippet(
+        &self,
+        id: String,
+        input: jafari_storage::SnippetInput,
+    ) -> CoreResult<jafari_storage::Snippet> {
+        let s = self.db(move |s| s.update_snippet(&id, input)).await?;
+        self.events.publish(CoreEvent::SnippetsChanged);
+        Ok(s)
+    }
+
+    pub async fn delete_snippet(&self, id: String) -> CoreResult<()> {
+        self.db(move |s| s.delete_snippet(&id)).await?;
+        self.events.publish(CoreEvent::SnippetsChanged);
+        Ok(())
+    }
+
+    /// Writes all snippets to `path` (JSON). Refuses to overwrite.
+    pub async fn export_snippets(&self, path: std::path::PathBuf) -> CoreResult<usize> {
+        if !path.is_absolute() {
+            return Err(CoreError::invalid("path", "must be an absolute path"));
+        }
+        if path.exists() {
+            return Err(CoreError::Conflict(format!(
+                "{} already exists",
+                path.display()
+            )));
+        }
+        let (json, n) = self
+            .db(|s| Ok((s.export_snippets()?, s.list_snippets()?.len())))
+            .await?;
+        tokio::fs::write(&path, json).await.map_err(|e| {
+            CoreError::domain(
+                "snippets.io",
+                format!("cannot write {}: {e}", path.display()),
+            )
+        })?;
+        Ok(n)
+    }
+
+    pub async fn import_snippets(&self, path: std::path::PathBuf) -> CoreResult<usize> {
+        if !path.is_absolute() {
+            return Err(CoreError::invalid("path", "must be an absolute path"));
+        }
+        let meta = tokio::fs::metadata(&path).await.map_err(|e| {
+            CoreError::domain(
+                "snippets.io",
+                format!("cannot read {}: {e}", path.display()),
+            )
+        })?;
+        if meta.len() > 8 * 1024 * 1024 {
+            return Err(CoreError::invalid("path", "file too large"));
+        }
+        let json = tokio::fs::read_to_string(&path).await.map_err(|e| {
+            CoreError::domain(
+                "snippets.io",
+                format!("cannot read {}: {e}", path.display()),
+            )
+        })?;
+        let n = self.db(move |s| s.import_snippets(&json)).await?;
+        self.events.publish(CoreEvent::SnippetsChanged);
+        Ok(n)
+    }
+
+    pub async fn list_history(
+        &self,
+        limit: usize,
+    ) -> CoreResult<Vec<jafari_storage::HistoryEntry>> {
+        self.db(move |s| s.list_history(limit)).await
+    }
+
+    pub async fn clear_history(&self) -> CoreResult<()> {
+        self.db(|s| s.clear_history()).await
+    }
+
+    pub fn session_logs(&self) -> Vec<crate::session::log::LogFileInfo> {
+        crate::session::log::list(self.sessions.log_dir())
+    }
+
+    /// Copies a session log into `dest_dir` (user's export).
+    pub async fn export_session_log(
+        &self,
+        name: &str,
+        dest_dir: std::path::PathBuf,
+    ) -> CoreResult<String> {
+        let src = crate::session::log::resolve(self.sessions.log_dir(), name)?;
+        if !dest_dir.is_absolute() || !dest_dir.is_dir() {
+            return Err(CoreError::invalid(
+                "destDir",
+                "must be an existing absolute directory",
+            ));
+        }
+        let dest = dest_dir.join(name);
+        if dest.exists() {
+            return Err(CoreError::Conflict(format!(
+                "{} already exists",
+                dest.display()
+            )));
+        }
+        tokio::fs::copy(&src, &dest)
+            .await
+            .map_err(|e| CoreError::domain("logs.io", format!("cannot copy: {e}")))?;
+        Ok(dest.display().to_string())
+    }
+
+    pub async fn delete_session_log(&self, name: &str) -> CoreResult<()> {
+        let p = crate::session::log::resolve(self.sessions.log_dir(), name)?;
+        tokio::fs::remove_file(p)
+            .await
+            .map_err(|e| CoreError::domain("logs.io", e.to_string()))
     }
 
     // ---- known hosts -------------------------------------------------------

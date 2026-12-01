@@ -4,6 +4,15 @@ import { Toasts } from '../components/Toasts';
 import { ConnectionsView } from '../features/connections/ConnectionsView';
 import { DiagnosticsView } from '../features/diagnostics/DiagnosticsView';
 import { FilesView } from '../features/files/FilesView';
+import { BroadcastDialog } from '../features/broadcast/Broadcast';
+import { CommandPalette } from '../features/palette/CommandPalette';
+import { SnippetPicker } from '../features/snippets/SnippetPicker';
+import { SnippetRunDialog } from '../features/snippets/SnippetRunDialog';
+import { SnippetsView } from '../features/snippets/SnippetsView';
+import { LogConfirm } from '../features/terminal/LogConfirm';
+import { setInputRouter } from '../features/terminal/registry';
+import { routeInput, useBroadcast } from '../stores/broadcast';
+import { useSnippets } from '../stores/snippets';
 import { useFiles } from '../stores/files';
 import { useTunnels } from '../stores/tunnels';
 import { SettingsView } from '../features/settings/SettingsView';
@@ -21,7 +30,7 @@ import { useSettings } from '../stores/settings';
 import { toast } from '../stores/toasts';
 import { useUi } from '../stores/ui';
 import { runAction } from './actions';
-import { appShortcut } from './shortcuts';
+import { appShortcut, setCustomBindings } from './shortcuts';
 import { applyTheme, currentTheme } from './theme';
 
 export function App() {
@@ -34,6 +43,8 @@ export function App() {
     for (const h of allTerms()) h.term.options.theme = TERMINAL_THEMES[currentTheme()];
     return undo;
   }, [theme]);
+
+  useEffect(() => setCustomBindings(settings?.keybindings), [settings?.keybindings]);
 
   // Live-apply terminal settings to open terminals.
   useEffect(() => {
@@ -51,6 +62,7 @@ export function App() {
   useEffect(() => {
     const fail = (e: unknown) => toast.error(describeError(e));
     const stopAutosave = startAutosave();
+    setInputRouter(routeInput);
     useSettings
       .getState()
       .load()
@@ -72,8 +84,15 @@ export function App() {
           useSettings.getState().load().catch(fail);
           break;
         case 'sessionChanged':
+          useSessions.getState().applyEvent(event);
+          if (event.session.state !== 'connected') useBroadcast.getState().drop(event.session.id);
+          break;
         case 'sessionClosed':
           useSessions.getState().applyEvent(event);
+          useBroadcast.getState().drop(event.id);
+          break;
+        case 'snippetsChanged':
+          useSnippets.getState().load().catch(fail);
           break;
         case 'profilesChanged':
           useProfiles.getState().load().catch(fail);
@@ -120,8 +139,14 @@ export function App() {
       </div>
       {view === 'connections' && <ConnectionsView />}
       {view === 'files' && <FilesView />}
+      {view === 'snippets' && <SnippetsView />}
       {view === 'diagnostics' && <DiagnosticsView />}
       {view === 'settings' && <SettingsView />}
+      <CommandPalette />
+      <SnippetPicker />
+      <SnippetRunDialog />
+      <BroadcastDialog />
+      <LogConfirm />
       <Toasts />
     </AppShell>
   );

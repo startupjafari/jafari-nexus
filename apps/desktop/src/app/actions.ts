@@ -1,11 +1,13 @@
+import { toggleLogging } from '../features/terminal/logging';
 import { getTerm } from '../features/terminal/registry';
+import { useBroadcast } from '../stores/broadcast';
 import { activeSessionId, useLayout } from '../stores/layout';
 import { pasteInto } from '../stores/sessions';
 import { toast } from '../stores/toasts';
 import { useUi } from '../stores/ui';
 import type { AppAction } from './shortcuts';
 
-/** Executes an application action (from a shortcut; later the Command Palette). */
+/** Executes an application action (from a shortcut or the Command Palette). */
 export async function runAction(action: AppAction): Promise<void> {
   const layout = useLayout.getState();
   const inTerminals = useUi.getState().view === 'terminals';
@@ -61,6 +63,32 @@ export async function runAction(action: AppAction): Promise<void> {
       }
       return;
     }
+    case 'palette':
+      useUi.getState().setPalette(true);
+      return;
+    case 'search': {
+      const sid = activeSessionId();
+      if (!sid) return toast.info('Нет открытого терминала');
+      useUi.getState().setView('terminals');
+      useUi.getState().setSearch(sid);
+      return;
+    }
+    case 'snippetPicker':
+      useUi.getState().setSnippetPicker(true);
+      return;
+    case 'broadcast':
+      useUi.getState().setView('terminals');
+      useBroadcast.getState().setPicking(true);
+      return;
+    case 'toggleLogging': {
+      const sid = activeSessionId();
+      if (!sid) return toast.info('Нет открытого терминала');
+      toggleLogging(sid);
+      return;
+    }
+    case 'history':
+      useUi.getState().openConnections('history');
+      return;
     case 'paste': {
       const sid = activeSessionId();
       if (!sid) return;

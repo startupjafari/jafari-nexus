@@ -108,6 +108,34 @@ const SCHEMA: &[&str] = &[
     ) STRICT;
     CREATE INDEX tunnels_profile ON tunnels(profile_id);
     "#,
+    // v5 — Phase 7: snippets and connection history (never passwords).
+    r#"
+    CREATE TABLE snippets (
+        id          TEXT PRIMARY KEY NOT NULL,
+        name        TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        command     TEXT NOT NULL,
+        category    TEXT NOT NULL DEFAULT '',
+        tags        TEXT NOT NULL DEFAULT '[]',
+        favorite    INTEGER NOT NULL DEFAULT 0,
+        created_at  INTEGER NOT NULL,
+        updated_at  INTEGER NOT NULL
+    ) STRICT;
+
+    CREATE TABLE connection_history (
+        id           TEXT PRIMARY KEY NOT NULL,
+        profile_id   TEXT REFERENCES ssh_profiles(id) ON DELETE SET NULL,
+        profile_name TEXT NOT NULL,
+        host         TEXT NOT NULL,
+        port         INTEGER NOT NULL,
+        username     TEXT NOT NULL,
+        started_at   INTEGER NOT NULL,
+        ended_at     INTEGER,
+        status       TEXT NOT NULL CHECK (status IN ('connected', 'disconnected', 'failed')),
+        error_code   TEXT
+    ) STRICT;
+    CREATE INDEX history_started ON connection_history(started_at DESC);
+    "#,
 ];
 
 fn migrations() -> Migrations<'static> {

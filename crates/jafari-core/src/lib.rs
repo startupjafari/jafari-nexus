@@ -8,6 +8,7 @@
 
 pub mod bench;
 mod core;
+pub mod danger;
 mod error;
 pub mod events;
 pub mod files;

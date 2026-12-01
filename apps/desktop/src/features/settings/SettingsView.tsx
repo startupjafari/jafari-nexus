@@ -4,6 +4,8 @@ import { PageHeader } from '../../components/PageHeader';
 import { describeError } from '../../ipc/errors';
 import { useSettings } from '../../stores/settings';
 import { toast } from '../../stores/toasts';
+import { HotkeysSection } from './HotkeysSection';
+import { LogsSection } from './LogsSection';
 import { SecretsSection } from './SecretsSection';
 import { TerminalSettingsSection, Toggle } from './TerminalSettingsSection';
 
@@ -65,6 +67,16 @@ export function SettingsView() {
             <TerminalSettingsSection
               value={settings.terminal}
               onChange={(patch) => apply({ terminal: { ...settings.terminal, ...patch } })}
+            />
+            <LogsSection
+              value={settings.sessionLogging}
+              onChange={(patch) =>
+                apply({ sessionLogging: { ...settings.sessionLogging, ...patch } })
+              }
+            />
+            <HotkeysSection
+              value={settings.keybindings}
+              onChange={(keybindings) => apply({ keybindings })}
             />
             <SecretsSection />
           </div>

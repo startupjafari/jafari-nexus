@@ -2,7 +2,9 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Main window: core events plus exactly the Nexus commands it needs.",
-  "windows": ["main"],
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:event:default",
     "allow-app-info",
@@ -74,6 +76,20 @@
     "allow-tunnel-delete",
     "allow-tunnel-start",
     "allow-tunnel-stop",
-    "allow-tunnel-check-port"
+    "allow-tunnel-check-port",
+    "allow-snippets-list",
+    "allow-snippet-create",
+    "allow-snippet-update",
+    "allow-snippet-delete",
+    "allow-snippets-export",
+    "allow-snippets-import",
+    "allow-command-assess",
+    "allow-session-broadcast",
+    "allow-session-set-logging",
+    "allow-session-logs",
+    "allow-session-log-export",
+    "allow-session-log-delete",
+    "allow-history-list",
+    "allow-history-clear"
   ]
 }

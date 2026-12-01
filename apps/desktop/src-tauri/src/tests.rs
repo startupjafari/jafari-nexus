@@ -592,3 +592,90 @@ fn tunnel_profiles_and_port_check_over_ipc() {
     assert_eq!(err["code"], "validation.invalid");
     invoke(&w, "tunnel_delete", json!({"id": t["id"]})).unwrap();
 }
+
+#[test]
+fn snippets_history_danger_and_logs_over_ipc() {
+    let (dir, _app, w) = app();
+    let s = invoke(
+        &w,
+        "snippet_create",
+        json!({"input": {
+        "name": "df", "command": "df -h {{path:/}}", "category": "ops", "tags": ["Disk"]}}),
+    )
+    .unwrap();
+    assert_eq!(s["tags"], json!(["disk"]));
+    assert_eq!(s["favorite"], false);
+    let bad = invoke(
+        &w,
+        "snippet_create",
+        json!({"input": {"name": "", "command": "x"}}),
+    )
+    .unwrap_err();
+    assert_eq!(bad["code"], "validation.invalid");
+    // Export refuses relative paths and existing files; round-trips otherwise.
+    let out = dir.path().join("snippets.json");
+    assert_eq!(
+        invoke(
+            &w,
+            "snippets_export",
+            json!({"path": out.to_str().unwrap()})
+        )
+        .unwrap(),
+        1
+    );
+    assert!(
+        invoke(
+            &w,
+            "snippets_export",
+            json!({"path": out.to_str().unwrap()})
+        )
+        .is_err()
+    );
+    assert!(invoke(&w, "snippets_export", json!({"path": "rel.json"})).is_err());
+    assert_eq!(
+        invoke(
+            &w,
+            "snippets_import",
+            json!({"path": out.to_str().unwrap()})
+        )
+        .unwrap(),
+        1
+    );
+    assert_eq!(
+        invoke(&w, "snippets_list", json!({}))
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    invoke(&w, "snippet_delete", json!({"id": s["id"]})).unwrap();
+
+    let d = invoke(&w, "command_assess", json!({"command": "sudo rm -rf /"})).unwrap();
+    assert_eq!(d["dangerous"], true);
+    assert!(!d["reasons"].as_array().unwrap().is_empty());
+    assert_eq!(
+        invoke(&w, "command_assess", json!({"command": "ls -la"})).unwrap()["dangerous"],
+        false
+    );
+
+    assert_eq!(invoke(&w, "history_list", json!({})).unwrap(), json!([]));
+    invoke(&w, "history_clear", json!({})).unwrap();
+    assert_eq!(invoke(&w, "session_logs", json!({})).unwrap(), json!([]));
+    let e = invoke(
+        &w,
+        "session_log_delete",
+        json!({"name": "../../etc/passwd"}),
+    )
+    .unwrap_err();
+    assert_eq!(e["code"], "validation.invalid");
+    let e = invoke(&w, "session_broadcast", json!({"ids": [], "data": "ls\n"})).unwrap_err();
+    assert_eq!(e["code"], "validation.invalid");
+    let e = invoke(
+        &w,
+        "session_set_logging",
+        json!({"id": "nope", "enable": true}),
+    )
+    .unwrap_err();
+    assert_eq!(e["code"], "not_found");
+}

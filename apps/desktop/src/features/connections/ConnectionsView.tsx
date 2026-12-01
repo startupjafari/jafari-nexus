@@ -1,7 +1,7 @@
-import { useState } from 'react';
-
 import { PageHeader } from '../../components/PageHeader';
+import { useUi } from '../../stores/ui';
 import { GroupsPanel } from './GroupsPanel';
+import { HistoryPanel } from './HistoryPanel';
 import { KnownHostsPanel } from './KnownHostsPanel';
 import { ServersPanel } from './ServersPanel';
 import { TunnelsPanel } from './TunnelsPanel';
@@ -11,12 +11,15 @@ const TABS = [
   { id: 'groups', label: 'Группы' },
   { id: 'tunnels', label: 'Туннели' },
   { id: 'known', label: 'Known hosts' },
+  { id: 'history', label: 'История' },
 ] as const;
 
 type TabId = (typeof TABS)[number]['id'];
 
 export function ConnectionsView() {
-  const [tab, setTab] = useState<TabId>('servers');
+  const stored = useUi((s) => s.connectionsTab);
+  const tab: TabId = TABS.some((t) => t.id === stored) ? (stored as TabId) : 'servers';
+  const setTab = (t: TabId) => useUi.setState({ connectionsTab: t });
   return (
     <>
       <PageHeader
@@ -47,6 +50,7 @@ export function ConnectionsView() {
         {tab === 'groups' && <GroupsPanel />}
         {tab === 'tunnels' && <TunnelsPanel />}
         {tab === 'known' && <KnownHostsPanel />}
+        {tab === 'history' && <HistoryPanel />}
       </div>
     </>
   );

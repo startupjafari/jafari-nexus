@@ -1,0 +1,155 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Download, Trash2 } from 'lucide-react';
+import type { LogFileInfo, SessionLogSettings } from '@jafari-nexus/shared-types';
+
+import { Button, IconButton } from '../../components/Button';
+import { Dialog } from '../../components/Dialog';
+import { Field, TextInput } from '../../components/Field';
+import { api } from '../../ipc/api';
+import { describeError } from '../../ipc/errors';
+import { toast } from '../../stores/toasts';
+import { formatSize } from '../files/format';
+import { Row, Section } from './SettingsView';
+import { NumberInput, Toggle } from './TerminalSettingsSection';
+
+const fail = (e: unknown) => toast.error(describeError(e));
+
+export function LogsSection({
+  value,
+  onChange,
+}: {
+  value: SessionLogSettings;
+  onChange: (patch: Partial<SessionLogSettings>) => void;
+}) {
+  const [files, setFiles] = useState<LogFileInfo[]>([]);
+  const [exporting, setExporting] = useState<string | null>(null);
+  const refresh = useCallback(() => api.sessionLogs().then(setFiles, fail), []);
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+  return (
+    <Section title="Логи сессий">
+      <p className="px-4 py-2.5 text-xs text-muted">
+        Пишется только вывод сессии (не ввод с клавиатуры). Включается для вкладки в её меню,
+        палитрой команд или для всех новых сессий ниже. Если команда сама печатает секрет, он
+        попадёт в лог.
+      </p>
+      <Toggle
+        label="Записывать все новые сессии"
+        hint="По умолчанию выключено"
+        checked={value.autoLog}
+        onChange={(autoLog) => onChange({ autoLog })}
+      />
+      <Toggle
+        label="Убирать цвета и управляющие последовательности"
+        hint="Читаемый текст вместо сырых ANSI-кодов"
+        checked={value.stripAnsi}
+        onChange={(stripAnsi) => onChange({ stripAnsi })}
+      />
+      <Row label="Максимальный размер файла, МиБ" hint="Затем файл ротируется">
+        <NumberInput
+          label="Максимальный размер файла"
+          value={value.maxFileMib}
+          min={1}
+          max={1024}
+          onCommit={(maxFileMib) => onChange({ maxFileMib })}
+        />
+      </Row>
+      <Row label="Хранить файлов на сессию" hint="Самые старые удаляются">
+        <NumberInput
+          label="Хранить файлов"
+          value={value.keepFiles}
+          min={1}
+          max={100}
+          onCommit={(keepFiles) => onChange({ keepFiles })}
+        />
+      </Row>
+      <div className="px-4 py-3">
+        <div className="mb-2 flex items-center justify-between">
+          <p className="text-[13px]">Файлы логов</p>
+          <Button size="sm" onClick={() => void refresh()}>
+            Обновить
+          </Button>
+        </div>
+        {files.length === 0 ? (
+          <p className="text-xs text-faint">Логов нет.</p>
+        ) : (
+          <ul aria-label="Файлы логов" className="flex max-h-60 flex-col gap-0.5 overflow-auto">
+            {files.map((f) => (
+              <li
+                key={f.name}
+                aria-label={f.name}
+                className="flex items-center gap-2 rounded px-1 py-0.5 text-xs hover:bg-surface-2"
+              >
+                <span className="min-w-0 flex-1 truncate font-mono">{f.name}</span>
+                <span className="text-faint tabular-nums">{formatSize(f.size)}</span>
+                <IconButton
+                  label={`Экспортировать ${f.name}`}
+                  icon={<Download size={13} />}
+                  onClick={() => setExporting(f.name)}
+                />
+                <IconButton
+                  label={`Удалить ${f.name}`}
+                  icon={<Trash2 size={13} />}
+                  className="hover:text-danger"
+                  onClick={() => void api.sessionLogDelete(f.name).then(refresh, fail)}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <Dialog open={exporting !== null} title="Экспорт лога" onClose={() => setExporting(null)}>
+        {exporting && <ExportForm name={exporting} onDone={() => setExporting(null)} />}
+      </Dialog>
+    </Section>
+  );
+}
+
+function ExportForm({ name, onDone }: { name: string; onDone: () => void }) {
+  const [dir, setDir] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    api.localHome().then(
+      (h) => setDir((d) => d || h),
+      () => {},
+    );
+  }, []);
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        try {
+          const to = await api.sessionLogExport(name, dir.trim());
+          toast.info(`Сохранено: ${to}`);
+          onDone();
+        } catch (err) {
+          setError(describeError(err));
+        }
+      }}
+    >
+      <p className="font-mono text-xs break-all text-muted">{name}</p>
+      <Field
+        label="Папка назначения (полный путь)"
+        error={error}
+        hint="Существующий файл не перезаписывается"
+      >
+        {(id) => (
+          <TextInput
+            id={id}
+            className="w-full font-mono"
+            value={dir}
+            onChange={(e) => setDir(e.target.value)}
+          />
+        )}
+      </Field>
+      <div className="flex justify-end gap-2">
+        <Button onClick={onDone}>Отмена</Button>
+        <Button type="submit" variant="primary" disabled={!dir.trim()}>
+          Сохранить копию
+        </Button>
+      </div>
+    </form>
+  );
+}

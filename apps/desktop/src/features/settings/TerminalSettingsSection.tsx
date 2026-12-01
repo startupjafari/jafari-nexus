@@ -90,7 +90,7 @@ export function TerminalSettingsSection({
   );
 }
 
-function NumberInput({
+export function NumberInput({
   label,
   value,
   min,

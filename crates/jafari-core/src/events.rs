@@ -39,6 +39,8 @@ pub enum CoreEvent {
     },
     /// Tunnel profiles were created, edited or deleted.
     TunnelsChanged,
+    /// Snippets were created, edited, deleted or imported.
+    SnippetsChanged,
 }
 
 /// Broadcast bus. A slow subscriber loses old events (and is told how many)

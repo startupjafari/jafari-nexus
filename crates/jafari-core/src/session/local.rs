@@ -81,6 +81,7 @@ pub(crate) fn start(
         error: None,
         created_at: now_ms(),
         revision: 0,
+        logging: None,
     };
     let (info_tx, info_rx) = watch::channel(info.clone());
     ctx.events.publish(CoreEvent::SessionChanged {
@@ -149,6 +150,12 @@ impl Actor {
     }
 
     async fn run(mut self, done: oneshot::Sender<()>) {
+        if self.pump.auto_log() {
+            let title = self.info.borrow().title.clone();
+            if let Ok(name) = self.pump.set_logging(&title, true) {
+                self.update(|i| i.logging = name);
+            }
+        }
         let mut buf = vec![0u8; READ_CHUNK];
         let mut drain_until: Option<Instant> = None;
         let mut reading = true;
@@ -173,6 +180,15 @@ impl Actor {
                         let _ = reply.send(self.pty.resize(cols, rows).map_err(pty_error));
                     }
                     Some(Command::Attach(sink)) => self.pump.attach(sink),
+                    Some(Command::Logging { enable, reply }) => {
+                        let title = self.info.borrow().title.clone();
+                        let r = self.pump.set_logging(&title, enable);
+                        if let Ok(name) = &r {
+                            let name = name.clone();
+                            self.update(|i| i.logging = name);
+                        }
+                        let _ = reply.send(r);
+                    }
                     Some(Command::Sftp(reply)) => {
                         let _ = reply.send(Err(CoreError::domain(
                             "sftp.unavailable",

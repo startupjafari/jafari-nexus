@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Circle,
   Columns2,
   FolderTree,
   Globe,
@@ -23,6 +24,7 @@ import { useProfiles } from '../../stores/profiles';
 import { useSessions } from '../../stores/sessions';
 import { useUi } from '../../stores/ui';
 import { useFiles } from '../../stores/files';
+import { toggleLogging } from '../terminal/logging';
 import { GROUP_COLORS } from '../connections/GroupDialog';
 import { leaves, type TabState } from './layout';
 import { tabTitle } from './titles';
@@ -157,6 +159,18 @@ export function TabBar() {
         icon: <SquareArrowOutUpRight size={13} />,
         onSelect: () => store.movePaneToTab(tab.activePane, o.id),
       })),
+      ...(session
+        ? [
+            'separator' as const,
+            {
+              label: session.logging ? 'Остановить запись лога' : 'Записывать лог сессии…',
+              icon: (
+                <Circle size={13} className={session.logging ? 'fill-danger text-danger' : ''} />
+              ),
+              onSelect: () => toggleLogging(session.id),
+            },
+          ]
+        : []),
       ...(session?.kind.type === 'ssh'
         ? [
             'separator' as const,
@@ -254,6 +268,19 @@ export function TabBar() {
               ) : (
                 <span className="truncate" title={title}>
                   {title}
+                </span>
+              )}
+              {leaves(tab.root).some((p) => {
+                const sid = layout.panes[p]?.sessionId;
+                return sid ? !!sessions[sid]?.logging : false;
+              }) && (
+                <span
+                  role="img"
+                  aria-label="Идёт запись лога"
+                  title="Идёт запись лога"
+                  className="rounded bg-danger/15 px-1 text-[9px] font-semibold text-danger"
+                >
+                  REC
                 </span>
               )}
               {count > 1 && (

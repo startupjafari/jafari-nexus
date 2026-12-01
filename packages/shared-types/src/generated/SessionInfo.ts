@@ -13,4 +13,8 @@ exit: ExitInfo | null, error: ErrorPayload | null, createdAt: number,
  * Increases with every change. Consumers drop snapshots older than what
  * they already have (an event and a list response can cross in flight).
  */
-revision: number, };
+revision: number, 
+/**
+ * File name of the session log while logging is on.
+ */
+logging: string | null, };

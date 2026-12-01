@@ -99,6 +99,20 @@ nexus_commands![
     tunnel_start,
     tunnel_stop,
     tunnel_check_port,
+    snippets_list,
+    snippet_create,
+    snippet_update,
+    snippet_delete,
+    snippets_export,
+    snippets_import,
+    command_assess,
+    session_broadcast,
+    session_set_logging,
+    session_logs,
+    session_log_export,
+    session_log_delete,
+    history_list,
+    history_clear,
 ];
 
 /// Adds the core, the IPC handler and the event bridge to a builder.

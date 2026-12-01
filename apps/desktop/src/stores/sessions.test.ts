@@ -6,6 +6,7 @@ import { useSessions } from './sessions';
 const info = (state: SessionInfo['state'], revision: number, id = 's1'): SessionInfo => ({
   id,
   kind: { type: 'local', shellId: 'sh', shellName: 'sh' },
+  logging: null,
   title: 'sh',
   state,
   exit: null,

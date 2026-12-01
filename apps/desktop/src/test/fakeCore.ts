@@ -29,12 +29,16 @@ export function installFakeCore(seed: Partial<ConnectionGroup>[] = []) {
       confirmMultilinePaste: true,
       defaultShell: '',
     },
+    sessionLogging: { autoLog: false, stripAnsi: true, maxFileMib: 10, keepFiles: 5 },
+    keybindings: {},
   };
   let seq = 100;
   const calls: { cmd: string; args: unknown }[] = [];
   const profiles: unknown[] = [];
   let autosave: unknown = null;
   let tunnels: unknown[] = [];
+  let snippets: Record<string, unknown>[] = [];
+  let history: unknown[] = [];
   let sid = 1;
 
   const conflict = (name: string, id?: string) =>
@@ -140,6 +144,7 @@ export function installFakeCore(seed: Partial<ConnectionGroup>[] = []) {
             error: null,
             createdAt: 1,
             revision: 0,
+            logging: null,
           };
         }
         case 'sessions_list':
@@ -215,6 +220,51 @@ export function installFakeCore(seed: Partial<ConnectionGroup>[] = []) {
           }));
         case 'transfers_list':
           return [];
+        case 'snippets_list':
+          return snippets;
+        case 'snippet_create': {
+          const input = a.input as Record<string, unknown>;
+          if (!String(input.name ?? '').trim())
+            throw {
+              code: 'validation.invalid',
+              message: 'name: required',
+              details: { field: 'name' },
+            };
+          const sn = {
+            id: `sn${seq++}`,
+            description: '',
+            category: '',
+            tags: [],
+            favorite: false,
+            createdAt: 1,
+            updatedAt: 1,
+            ...input,
+          };
+          snippets = [...snippets, sn];
+          return sn;
+        }
+        case 'snippet_update': {
+          snippets = snippets.map((x) => (x.id === a.id ? { ...x, ...(a.input as object) } : x));
+          return snippets.find((x) => x.id === a.id);
+        }
+        case 'snippet_delete':
+          snippets = snippets.filter((x) => x.id !== a.id);
+          return null;
+        case 'command_assess': {
+          const dangerous = /rm -rf|reboot/.test(String(a.command));
+          return { dangerous, reasons: dangerous ? ['рекурсивное удаление (rm -r)'] : [] };
+        }
+        case 'session_broadcast':
+          return (a.ids as string[]).map((id) => ({ id, error: null }));
+        case 'session_set_logging':
+          return a.enable ? 'log.log' : null;
+        case 'session_logs':
+          return [];
+        case 'history_list':
+          return history;
+        case 'history_clear':
+          history = [];
+          return null;
         case 'tunnels_list':
           return tunnels;
         case 'tunnel_statuses':
@@ -252,6 +302,12 @@ export function installFakeCore(seed: Partial<ConnectionGroup>[] = []) {
     calls,
     groups: () => groups,
     settings: () => settings,
+    setSnippets: (x: Record<string, unknown>[]) => {
+      snippets = x;
+    },
+    setHistory: (h: unknown[]) => {
+      history = h;
+    },
     setTunnels: (t: unknown[]) => {
       tunnels = t;
     },

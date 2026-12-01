@@ -19,19 +19,23 @@ use rusqlite::Connection;
 
 mod error;
 pub mod groups;
+pub mod history;
 pub mod known_hosts;
 mod migrations;
 pub mod profiles;
 pub mod settings;
+pub mod snippets;
 pub mod tunnels;
 mod util;
 pub mod workspaces;
 
 pub use error::{StorageError, StorageResult};
 pub use groups::{ConnectionGroup, GroupInput};
+pub use history::{HistoryEntry, HistoryStatus};
 pub use known_hosts::{HostKeyVerdict, KnownHost, PresentedKey};
 pub use profiles::{AuthMethod, SshProfile, SshProfileInput};
-pub use settings::{Settings, TerminalSettings, Theme};
+pub use settings::{SessionLogSettings, Settings, TerminalSettings, Theme};
+pub use snippets::{Snippet, SnippetInput};
 pub use tunnels::{TunnelInput, TunnelProfile, TunnelType};
 pub use workspaces::{LayoutNode, PaneSpec, SplitDirection, TabLayout, Workspace, WorkspaceLayout};
 

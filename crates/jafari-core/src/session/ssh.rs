@@ -115,6 +115,7 @@ pub(crate) async fn start(
         error: None,
         created_at: now_ms(),
         revision: 0,
+        logging: None,
     };
     let (info_tx, info_rx) = watch::channel(info.clone());
     ctx.events.publish(CoreEvent::SessionChanged {
@@ -215,6 +216,12 @@ impl Actor {
     async fn run(mut self, done: oneshot::Sender<()>) {
         let started = Instant::now();
         let mut attempt = 0usize;
+        if self.pump.auto_log() {
+            let title = self.info.borrow().title.clone();
+            if let Ok(name) = self.pump.set_logging(&title, true) {
+                self.update(|i| i.logging = name);
+            }
+        }
         let reply = 'session: loop {
             self.set_state(if attempt == 0 {
                 SessionState::Connecting
@@ -234,7 +241,16 @@ impl Actor {
                             .notice("переподключено — это новая сессия shell на сервере");
                     }
                     self.on_connected().await;
-                    match self.run_connected(conn, shell).await {
+                    let row = history_start(
+                        self.ctx.storage.clone(),
+                        self.profile.clone(),
+                        jafari_storage::HistoryStatus::Connected,
+                        None,
+                    )
+                    .await;
+                    let ended = self.run_connected(conn, shell).await;
+                    history_end(self.ctx.storage.clone(), row).await;
+                    match ended {
                         Ended::Close(reply) => break 'session reply,
                         Ended::Exited(exit) => {
                             self.update(|i| {
@@ -269,6 +285,17 @@ impl Actor {
                         self.pump.notice("переподключиться не удалось");
                     }
                     let err = self.error_payload(e);
+                    // A prompt (password, passphrase, unknown host key) is not
+                    // a failed connection: the user answers and it goes on.
+                    if !WAITS_FOR_USER.contains(&err.code()) {
+                        history_start(
+                            self.ctx.storage.clone(),
+                            self.profile.clone(),
+                            jafari_storage::HistoryStatus::Failed,
+                            Some(err.code().to_owned()),
+                        )
+                        .await;
+                    }
                     self.fail(err);
                 }
             }
@@ -350,6 +377,16 @@ impl Actor {
                     "sftp.not_connected",
                     "the SSH session is not connected",
                 )));
+                None
+            }
+            Some(Command::Logging { enable, reply }) => {
+                let title = self.info.borrow().title.clone();
+                let r = self.pump.set_logging(&title, enable);
+                if let Ok(name) = &r {
+                    let name = name.clone();
+                    self.update(|i| i.logging = name);
+                }
+                let _ = reply.send(r);
                 None
             }
         }
@@ -537,6 +574,36 @@ impl Actor {
             self.jump.as_ref(),
             &self.ctx.host_keys,
         )
+    }
+}
+
+/// Errors that only mean "ask the user", kept out of the connection history.
+const WAITS_FOR_USER: [&str; 3] = [
+    "ssh.password_required",
+    "ssh.passphrase_required",
+    "ssh.hostkey_unknown",
+];
+
+/// Connection history row (never secrets): starts a row, returns its id.
+async fn history_start(
+    storage: jafari_storage::Storage,
+    profile: SshProfile,
+    status: jafari_storage::HistoryStatus,
+    code: Option<String>,
+) -> Option<String> {
+    tokio::task::spawn_blocking(move || {
+        storage
+            .history_start(&profile, status, code.as_deref())
+            .ok()
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+async fn history_end(storage: jafari_storage::Storage, id: Option<String>) {
+    if let Some(id) = id {
+        let _ = tokio::task::spawn_blocking(move || storage.history_end(&id)).await;
     }
 }
 

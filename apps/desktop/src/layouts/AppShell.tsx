@@ -1,5 +1,12 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Activity, FolderTree, Network, Settings2, SquareTerminal } from 'lucide-react';
+import {
+  Activity,
+  FolderTree,
+  Network,
+  Settings2,
+  SquareTerminal,
+  TextCursorInput,
+} from 'lucide-react';
 
 import { SECTIONS } from '../app/shortcuts';
 import { useUi, type View } from '../stores/ui';
@@ -8,6 +15,7 @@ const META: Record<View, { label: string; icon: ReactNode }> = {
   terminals: { label: 'Терминалы', icon: <SquareTerminal size={18} /> },
   connections: { label: 'Подключения', icon: <Network size={18} /> },
   files: { label: 'Файлы (SFTP)', icon: <FolderTree size={18} /> },
+  snippets: { label: 'Сниппеты', icon: <TextCursorInput size={18} /> },
   diagnostics: { label: 'Диагностика', icon: <Activity size={18} /> },
   settings: { label: 'Настройки', icon: <Settings2 size={18} /> },
 };

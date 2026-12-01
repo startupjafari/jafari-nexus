@@ -14,6 +14,7 @@ pub(crate) struct Pump {
     flush_at: Option<Instant>,
     paused: bool,
     ctx: Ctx,
+    log: Option<super::log::SessionLog>,
 }
 
 impl Pump {
@@ -28,6 +29,7 @@ impl Pump {
             flush_at: None,
             paused: false,
             ctx,
+            log: None,
         }
     }
 
@@ -37,6 +39,9 @@ impl Pump {
     }
 
     pub(crate) fn push(&mut self, data: &[u8]) {
+        if let Some(log) = self.log.as_mut() {
+            log.write(data);
+        }
         self.batch.extend_from_slice(data);
         if self.batch.len() >= BATCH_BYTES {
             self.flush();
@@ -109,6 +114,46 @@ impl Pump {
 
     pub(crate) fn on_resume(&mut self) {
         self.paused = false;
+    }
+
+    /// Starts (`Some`) or stops (`None`) logging; returns the file name.
+    pub(crate) fn set_logging(
+        &mut self,
+        title: &str,
+        enable: bool,
+    ) -> crate::CoreResult<Option<String>> {
+        if !enable {
+            self.log = None;
+            return Ok(None);
+        }
+        if let Some(l) = &self.log {
+            return Ok(l
+                .path()
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned()));
+        }
+        let cfg = self
+            .ctx
+            .storage
+            .load_settings()
+            .map(|s| s.session_logging)
+            .unwrap_or_default();
+        let log = super::log::SessionLog::open(&self.ctx.log_dir, title, &self.id, &cfg)?;
+        let name = log
+            .path()
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned());
+        self.log = Some(log);
+        Ok(name)
+    }
+
+    /// Whether new sessions should log right away (user setting).
+    pub(crate) fn auto_log(&self) -> bool {
+        self.ctx
+            .storage
+            .load_settings()
+            .map(|s| s.session_logging.auto_log)
+            .unwrap_or(false)
     }
 
     pub(crate) fn close(&mut self) {

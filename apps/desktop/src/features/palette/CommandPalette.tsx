@@ -1,0 +1,146 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowLeftRight,
+  Command,
+  History,
+  LayoutPanelLeft,
+  Server,
+  TextCursorInput,
+} from 'lucide-react';
+import type { HistoryEntry, Workspace } from '@jafari-nexus/shared-types';
+
+import { runAction } from '../../app/actions';
+import { ACTIONS, chordFor } from '../../app/shortcuts';
+import { api } from '../../ipc/api';
+import { describeError } from '../../ipc/errors';
+import { useLayout } from '../../stores/layout';
+import { useProfiles } from '../../stores/profiles';
+import { useSnippets } from '../../stores/snippets';
+import { toast } from '../../stores/toasts';
+import { useTunnels } from '../../stores/tunnels';
+import { useUi } from '../../stores/ui';
+import { startSnippet } from '../snippets/run';
+import { QuickPick, type PickItem } from './QuickPick';
+
+const fail = (e: unknown) => toast.error(describeError(e));
+
+export function connectProfile(profileId: string) {
+  useUi.getState().setView('terminals');
+  void useLayout.getState().newTab({ type: 'ssh', profileId });
+}
+
+/** Ctrl+Shift+P: every action, server, snippet, tunnel and workspace in one list. */
+export function CommandPalette() {
+  const open = useUi((s) => s.palette);
+  const setOpen = useUi((s) => s.setPalette);
+  const profiles = useProfiles((s) => s.profiles);
+  const snippets = useSnippets((s) => s.snippets);
+  const { tunnels, statuses } = useTunnels();
+  const [recent, setRecent] = useState<HistoryEntry[]>([]);
+  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    useSnippets.getState().load().catch(fail);
+    useTunnels.getState().load().catch(fail);
+    api.historyList(30).then(setRecent, fail);
+    api.workspacesList().then(setWorkspaces, fail);
+  }, [open]);
+
+  const items = useMemo<PickItem[]>(() => {
+    const out: PickItem[] = [];
+    const seen = new Set<string>();
+    for (const h of recent) {
+      if (!h.profileId || seen.has(h.profileId) || !profiles.some((p) => p.id === h.profileId))
+        continue;
+      seen.add(h.profileId);
+      const pid = h.profileId;
+      out.push({
+        id: `recent:${pid}`,
+        label: `Недавнее: ${h.profileName}`,
+        detail: `${h.username}@${h.host}:${h.port}`,
+        group: 'Недавние',
+        keywords: 'recent reconnect',
+        icon: <History size={14} />,
+        run: () => connectProfile(pid),
+      });
+      if (seen.size >= 5) break;
+    }
+    for (const a of ACTIONS) {
+      if (a.id === 'palette') continue;
+      out.push({
+        id: `action:${a.id}`,
+        label: a.label,
+        group: a.group,
+        hint: chordFor(a.id),
+        keywords: a.keywords,
+        icon: <Command size={14} />,
+        run: () => void runAction(a.action),
+      });
+    }
+    for (const p of profiles) {
+      out.push({
+        id: `ssh:${p.id}`,
+        label: `Подключиться: ${p.name}`,
+        detail: `${p.username}@${p.host}${p.port === 22 ? '' : `:${p.port}`}`,
+        group: 'Серверы',
+        keywords: 'connect ssh server',
+        icon: <Server size={14} />,
+        run: () => connectProfile(p.id),
+      });
+    }
+    for (const s of snippets) {
+      out.push({
+        id: `snippet:${s.id}`,
+        label: `Сниппет: ${s.name}`,
+        detail: s.command.split('\n')[0],
+        group: 'Сниппеты',
+        keywords: `snippet ${s.tags.join(' ')}`,
+        icon: <TextCursorInput size={14} />,
+        run: (alt) => startSnippet(s, alt),
+      });
+    }
+    for (const t of tunnels) {
+      const state = statuses[t.id]?.state ?? 'stopped';
+      const on = state !== 'stopped' && state !== 'error';
+      out.push({
+        id: `tunnel:${t.id}`,
+        label: `${on ? 'Остановить' : 'Запустить'} туннель: ${t.name}`,
+        group: 'Туннели',
+        keywords: `tunnel ${on ? 'stop' : 'start'}`,
+        icon: <ArrowLeftRight size={14} />,
+        run: () => void (on ? api.tunnelStop(t.id) : api.tunnelStart(t.id, null)).catch(fail),
+      });
+    }
+    for (const w of workspaces) {
+      out.push({
+        id: `ws:${w.id}`,
+        label: `Открыть workspace: ${w.name}`,
+        group: 'Workspaces',
+        keywords: 'open workspace',
+        icon: <LayoutPanelLeft size={14} />,
+        run: async () => {
+          try {
+            const ws = await api.workspaceOpen(w.id);
+            useUi.getState().setView('terminals');
+            await useLayout.getState().openWorkspace(ws);
+          } catch (e) {
+            fail(e);
+          }
+        },
+      });
+    }
+    return out;
+  }, [recent, profiles, snippets, tunnels, statuses, workspaces]);
+
+  return (
+    <QuickPick
+      open={open}
+      label="Палитра команд"
+      placeholder="Команда, сервер, сниппет, туннель…"
+      items={items}
+      onClose={() => setOpen(false)}
+      footer="↑↓ — выбор · Enter — выполнить · Ctrl+Enter — сниппет сразу выполнить · Esc — закрыть"
+    />
+  );
+}

@@ -58,6 +58,10 @@ select,
   outline: 2px solid var(--nx-focus);
   outline-offset: 1px;
 }
+/* Programmatic focus targets (tabIndex=-1 containers) need no ring. */
+[tabindex='-1']:focus-visible {
+  outline: none;
+}
 
 dialog::backdrop {
   background: rgb(3 7 18 / 0.6);

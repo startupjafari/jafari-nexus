@@ -108,8 +108,17 @@ fn alive(pid: u32) -> bool {
 }
 
 /// Threads of this process; `None` where /proc is unavailable (macOS).
+/// Threads this crate starts (named `pty-…`). Counting every thread would
+/// also count tokio's blocking pool, whose idle workers linger for seconds
+/// — the source of a flaky "leak" on loaded CI runners.
 fn thread_count() -> Option<usize> {
-    std::fs::read_dir("/proc/self/task").ok().map(|d| d.count())
+    std::fs::read_dir("/proc/self/task").ok().map(|d| {
+        d.filter_map(Result::ok)
+            .filter(|t| {
+                std::fs::read_to_string(t.path().join("comm")).is_ok_and(|c| c.starts_with("pty-"))
+            })
+            .count()
+    })
 }
 
 async fn wait_dead(pid: u32, limit: Duration) -> bool {
@@ -364,12 +373,18 @@ async fn posix_sh_and_discovered_shells_start() {
         t.expect("SH:42", Duration::from_secs(5)).await;
         pty.close().await;
     }
-    // Every discovered shell must at least start and accept `exit`.
+    // Every discovered shell must at least start and accept `exit`. Wait for
+    // its first output (prompt) — PowerShell on a cold CI runner needs many
+    // seconds to start and may drop input typed before it is ready.
     for shell in discover_shells() {
         let id = shell.id.clone();
-        let (mut pty, t) = spawn(shell);
+        let (mut pty, mut t) = spawn(shell);
+        let mut buf = vec![0u8; READ_CHUNK];
+        let first = tokio::time::timeout(Duration::from_secs(60), t.reader.read(&mut buf)).await;
+        assert!(first.is_ok(), "{id} printed nothing within 60 s");
+        tokio::time::sleep(Duration::from_millis(500)).await;
         t.send("exit\n").await;
-        let exit = tokio::time::timeout(Duration::from_secs(10), pty.wait_exit()).await;
+        let exit = tokio::time::timeout(Duration::from_secs(30), pty.wait_exit()).await;
         assert!(exit.is_ok(), "{id} did not exit");
         pty.close().await;
     }

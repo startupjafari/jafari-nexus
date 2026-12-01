@@ -33,6 +33,7 @@ fn core() -> (tempfile::TempDir, Arc<Core>) {
     (dir, core)
 }
 
+#[cfg(unix)]
 async fn read_until(
     core: &Core,
     id: &str,

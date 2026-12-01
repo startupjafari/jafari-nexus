@@ -20,8 +20,10 @@ export function installFakeCore(seed: Partial<ConnectionGroup>[] = []) {
   let settings: Settings = {
     theme: 'dark',
     uiDensity: 'compact',
+    useSystemAccent: false,
     restoreOnStartup: true,
     confirmCloseWithSessions: true,
+    runInBackground: false,
     systemNotifications: true,
     terminal: {
       fontSize: 13,
@@ -295,6 +297,8 @@ export function installFakeCore(seed: Partial<ConnectionGroup>[] = []) {
           };
         case 'shells_list':
           return [{ id: 'bash', name: 'Bash', program: '/bin/bash', args: [] }];
+        case 'system_accent':
+          return null;
         default:
           throw `unknown command ${cmd}`;
       }

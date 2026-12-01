@@ -9,6 +9,7 @@ import { menuShape, settleNativeMenu, startNativeMenu, toAccelerator } from './m
 import { buildMenuModel, IDLE_CONTEXT } from './menuModel';
 import { setOsForTesting } from './platform';
 import { actionById, setCustomBindings } from './shortcuts';
+import { resetWindowsForTesting, useMainWindows } from './windows';
 
 /** What the fake `@tauri-apps/api/menu` made, in order. */
 interface Made {
@@ -87,6 +88,7 @@ function shell() {
 beforeEach(() => {
   made.length = 0;
   resetActionEcho();
+  resetWindowsForTesting();
   useLayout.setState({ layout: EMPTY });
   useUi.setState({ view: 'terminals', renameRequest: 0 });
 });
@@ -274,6 +276,40 @@ describe('macOS menu bar', () => {
       stop();
     }
     expect(made).toHaveLength(0);
+  });
+
+  it("with several windows, the menu bar is the focused main window's", async () => {
+    setOsForTesting('macos');
+    shell();
+    const stop = startNativeMenu();
+    try {
+      await settleNativeMenu();
+      const mine = lastMenu();
+      expect(mine.setAsAppMenu).toHaveBeenCalledOnce();
+      // Another main window came to the front and put its menu in.
+      useMainWindows.setState({ menuOwner: false });
+      await settleNativeMenu();
+      // A rebinding builds this window's menu again, but leaves the bar alone.
+      setCustomBindings({ newTerminal: 'Shift+Meta+N' });
+      await settleNativeMenu();
+      const rebuilt = lastMenu();
+      expect(rebuilt).not.toBe(mine);
+      expect(rebuilt.setAsAppMenu).not.toHaveBeenCalled();
+      // An item of ours chosen in that moment does not act here.
+      (find(['Вид', 'Терминалы']).opts.action as () => void)();
+      useUi.setState({ view: 'servers' });
+      (find(['Вид', 'Терминалы']).opts.action as () => void)();
+      await settleNativeMenu();
+      expect(useUi.getState().view).toBe('servers');
+      // Back in front: our current menu goes in, and acts.
+      useMainWindows.setState({ menuOwner: true });
+      await settleNativeMenu();
+      expect(rebuilt.setAsAppMenu).toHaveBeenCalledOnce();
+      (find(['Вид', 'Терминалы']).opts.action as () => void)();
+      await vi.waitFor(() => expect(useUi.getState().view).toBe('terminals'));
+    } finally {
+      stop();
+    }
   });
 
   it('builds again only when labels or accelerators change', () => {

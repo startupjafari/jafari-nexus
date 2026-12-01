@@ -16,8 +16,10 @@ import { SETTINGS_PANE_KEY, SettingsWindow } from './SettingsWindow';
 const SETTINGS: Settings = {
   theme: 'dark',
   uiDensity: 'compact',
+  useSystemAccent: false,
   restoreOnStartup: true,
   confirmCloseWithSessions: true,
+  runInBackground: false,
   systemNotifications: true,
   terminal: {
     fontSize: 13,

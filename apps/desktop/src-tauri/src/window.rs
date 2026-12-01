@@ -2,11 +2,12 @@
 //! check), what happens when the user closes the main one with sessions
 //! still live, and the auxiliary windows (Settings, Diagnostics).
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use jafari_core::{Core, Paths, SessionState};
+use jafari_core::{Paths, SessionState};
 use serde::Deserialize;
 use tauri::plugin::TauriPlugin;
 use tauri::webview::Color;
@@ -16,8 +17,8 @@ use tauri::{
 };
 use tauri_plugin_window_state::StateFlags;
 
-/// Asks the UI to confirm closing the main window while sessions are live;
-/// payload `{ "sessions": n }`. Must match `app/closeGuard.ts`.
+/// Asks a main window's UI to confirm closing it while sessions are live;
+/// payload `{ "sessions": n, "label": window }`. Must match `app/closeGuard.ts`.
 pub const CLOSE_REQUESTED_EVENT: &str = "nexus://close-requested";
 /// The UI got [`CLOSE_REQUESTED_EVENT`] and will answer (it is not hung).
 pub const CLOSE_ACK_EVENT: &str = "nexus://close-ack";
@@ -37,8 +38,14 @@ const WINDOW_STATE: StateFlags = StateFlags::SIZE
 /// name onto the OS config directory; an absolute path replaces that
 /// directory (`Path::join`). `None` when that is impossible in Portable Mode
 /// (a non-UTF-8 path): no saved state beats a file in the OS profile.
+///
+/// Only `main` is tracked: other main windows open next to the window they
+/// came from (`main_windows.rs`), and a saved spot would put a second window
+/// on top of the first.
 pub fn window_state_plugin<R: Runtime>(paths: &Paths) -> Option<TauriPlugin<R>> {
-    let builder = tauri_plugin_window_state::Builder::default().with_state_flags(WINDOW_STATE);
+    let builder = tauri_plugin_window_state::Builder::default()
+        .with_state_flags(WINDOW_STATE)
+        .with_filter(|label| !crate::main_windows::is_extra_main(label));
     let file = std::path::absolute(paths.data_dir.join(WINDOW_STATE_FILE)).ok();
     match file.as_deref().and_then(Path::to_str) {
         Some(f) => Some(builder.with_filename(f).build()),
@@ -185,6 +192,15 @@ const AUX_PANE_GLOBAL: &str = "__NEXUS_AUX_PANE__";
 const BACKGROUND_DARK: Color = Color(0x0f, 0x11, 0x15, 0xff);
 const BACKGROUND_LIGHT: Color = Color(0xff, 0xff, 0xff, 0xff);
 
+/// The background a new window paints before its page has the theme.
+pub(crate) fn background(dark: bool) -> Color {
+    if dark {
+        BACKGROUND_DARK
+    } else {
+        BACKGROUND_LIGHT
+    }
+}
+
 /// Windows besides the main one; the label is the window's own name. Each
 /// has its own capability (`capabilities/<label>.json`) with only the
 /// commands its screens call (ADR-0001).
@@ -273,8 +289,9 @@ pub fn open_aux<R: Runtime>(
     // Linux: transient for it, as GNOME's preferences windows are. macOS
     // would make it a child window that moves with the main one — not there.
     // The mock runtime of the tests has no native window to attach to.
+    // With several main windows: the primary one (`main` while it is open).
     #[cfg(not(any(target_os = "macos", test)))]
-    if let Some(main) = app.get_webview_window("main") {
+    if let Some(main) = crate::main_windows::primary_window(app) {
         builder = builder.parent(&main)?;
     }
     if let Some(dir) = app.try_state::<WebviewDataDir>().and_then(|d| d.0.clone()) {
@@ -287,9 +304,9 @@ pub fn open_aux<R: Runtime>(
     show_restored(&builder.build()?)
 }
 
-/// The main window is gone: the app is quitting (closing it quits), so the
-/// auxiliary windows go too — otherwise a lone Settings window would keep
-/// the process alive.
+/// The last main window is gone: the app is quitting (or going to the
+/// background), so the auxiliary windows go too — otherwise a lone Settings
+/// window would keep the process alive.
 pub fn close_aux_windows<R: Runtime>(app: &AppHandle<R>) {
     for kind in AuxWindow::ALL {
         if let Some(w) = app.get_webview_window(kind.label()) {
@@ -300,12 +317,13 @@ pub fn close_aux_windows<R: Runtime>(app: &AppHandle<R>) {
 
 // ---- close confirmation -------------------------------------------------
 
-/// Closing the main window while sessions are live goes through the UI's
+/// Closing a main window while sessions are live goes through the UI's
 /// confirmation (`app/closeGuard.ts`). Decided here rather than in the
 /// WebView so a hung UI never traps the user: a request it does not
 /// acknowledge within [`CloseGuard::ACK_TIMEOUT`] lets the next close through.
+/// One pending question per window (label).
 #[derive(Debug, Default)]
-pub struct CloseGuard(Mutex<Option<Instant>>);
+pub struct CloseGuard(Mutex<HashMap<String, Instant>>);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CloseDecision {
@@ -320,28 +338,41 @@ pub(crate) enum CloseDecision {
 impl CloseGuard {
     pub const ACK_TIMEOUT: Duration = Duration::from_secs(2);
 
-    pub(crate) fn decide(&self, live_sessions: usize, now: Instant) -> CloseDecision {
+    pub(crate) fn decide(&self, label: &str, live_sessions: usize, now: Instant) -> CloseDecision {
         if live_sessions == 0 {
             return CloseDecision::Close;
         }
         let mut pending = self.0.lock().unwrap_or_else(|p| p.into_inner());
-        match *pending {
+        match pending.get(label).copied() {
             Some(asked) if now.saturating_duration_since(asked) >= Self::ACK_TIMEOUT => {
-                tracing::warn!("the UI did not answer the close request; closing");
-                *pending = None;
+                tracing::warn!(window = %label, "the UI did not answer the close request; closing");
+                pending.remove(label);
                 CloseDecision::Close
             }
             Some(_) => CloseDecision::Wait,
             None => {
-                *pending = Some(now);
+                pending.insert(label.to_owned(), now);
                 CloseDecision::Ask
             }
         }
     }
 
-    /// The UI received the request (from [`CLOSE_ACK_EVENT`]).
-    pub fn ack(&self) {
-        *self.0.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    /// The window's UI received the request (from [`CLOSE_ACK_EVENT`],
+    /// payload `{ "label": … }`); without a label, every window's.
+    pub fn ack(&self, label: Option<&str>) {
+        let mut pending = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        match label {
+            Some(label) => {
+                pending.remove(label);
+            }
+            None => pending.clear(),
+        }
+    }
+
+    /// The label an acknowledgement names (`{ "label": "main-2" }`).
+    pub fn ack_label(payload: &str) -> Option<String> {
+        let value: serde_json::Value = serde_json::from_str(payload).ok()?;
+        value.get("label")?.as_str().map(str::to_owned)
     }
 }
 
@@ -353,28 +384,31 @@ pub(crate) fn is_live(state: SessionState) -> bool {
     )
 }
 
-/// `CloseRequested` on the main window. Confirmed closes come back as
-/// `destroy()`, which does not pass through here.
+/// `CloseRequested` on a main window. Confirmed closes come back as
+/// `destroy()`, which does not pass through here. The question counts what
+/// this close ends: the window's own sessions, or every live one when it is
+/// the last main window (`main_windows::sessions_lost_on_close`).
 pub fn guard_close<R: Runtime>(window: &tauri::Window<R>, api: &CloseRequestApi) {
-    let live = window
-        .state::<Arc<Core>>()
-        .sessions()
-        .list()
-        .iter()
-        .filter(|s| is_live(s.state))
-        .count();
+    let live = crate::main_windows::sessions_lost_on_close(window);
+    // Background mode (tray.rs): the last main window hides while tunnels
+    // run and no session is live; otherwise the usual path below.
+    if crate::tray::hide_on_close(window, live) {
+        api.prevent_close();
+        return;
+    }
     let guard = window.state::<CloseGuard>();
-    match guard.decide(live, Instant::now()) {
+    let label = window.label();
+    match guard.decide(label, live, Instant::now()) {
         CloseDecision::Close => {}
         CloseDecision::Wait => api.prevent_close(),
         CloseDecision::Ask => {
-            let payload = serde_json::json!({ "sessions": live });
-            match window.emit_to(window.label(), CLOSE_REQUESTED_EVENT, payload) {
+            let payload = serde_json::json!({ "sessions": live, "label": label });
+            match window.emit_to(label, CLOSE_REQUESTED_EVENT, payload) {
                 Ok(()) => api.prevent_close(),
                 Err(e) => {
                     // Nobody to ask: closing beats a window that cannot close.
                     tracing::warn!(error = %e, "cannot ask the UI before closing");
-                    guard.ack();
+                    guard.ack(Some(label));
                 }
             }
         }
@@ -452,27 +486,57 @@ mod tests {
     fn close_asks_once_and_waits_for_the_ui() {
         let g = CloseGuard::default();
         let t0 = Instant::now();
-        assert_eq!(g.decide(0, t0), CloseDecision::Close, "nothing to lose");
-        assert_eq!(g.decide(2, t0), CloseDecision::Ask);
+        assert_eq!(
+            g.decide("main", 0, t0),
+            CloseDecision::Close,
+            "nothing to lose"
+        );
+        assert_eq!(g.decide("main", 2, t0), CloseDecision::Ask);
         // A second click before the UI answered: keep waiting, do not re-ask.
         assert_eq!(
-            g.decide(2, t0 + Duration::from_millis(300)),
+            g.decide("main", 2, t0 + Duration::from_millis(300)),
             CloseDecision::Wait
         );
         // The UI is alive: every close request asks again (dialog stays up).
-        g.ack();
-        assert_eq!(g.decide(2, t0 + Duration::from_secs(5)), CloseDecision::Ask);
+        g.ack(Some("main"));
+        assert_eq!(
+            g.decide("main", 2, t0 + Duration::from_secs(5)),
+            CloseDecision::Ask
+        );
     }
 
     #[test]
     fn a_hung_ui_cannot_keep_the_window_open() {
         let g = CloseGuard::default();
         let t0 = Instant::now();
-        assert_eq!(g.decide(1, t0), CloseDecision::Ask);
+        assert_eq!(g.decide("main", 1, t0), CloseDecision::Ask);
         assert_eq!(
-            g.decide(1, t0 + CloseGuard::ACK_TIMEOUT),
+            g.decide("main", 1, t0 + CloseGuard::ACK_TIMEOUT),
             CloseDecision::Close
         );
+    }
+
+    #[test]
+    fn each_window_has_its_own_question() {
+        let g = CloseGuard::default();
+        let t0 = Instant::now();
+        assert_eq!(g.decide("main", 1, t0), CloseDecision::Ask);
+        // Another window asked while the first one's question is up.
+        assert_eq!(g.decide("main-2", 3, t0), CloseDecision::Ask);
+        assert_eq!(g.decide("main-2", 3, t0), CloseDecision::Wait);
+        // main-2 answered; main still waits for its UI.
+        g.ack(Some("main-2"));
+        assert_eq!(g.decide("main-2", 3, t0), CloseDecision::Ask);
+        assert_eq!(g.decide("main", 1, t0), CloseDecision::Wait);
+        // An acknowledgement without a label clears every window.
+        g.ack(None);
+        assert_eq!(g.decide("main", 1, t0), CloseDecision::Ask);
+        assert_eq!(
+            CloseGuard::ack_label(r#"{"label":"main-2"}"#).as_deref(),
+            Some("main-2")
+        );
+        assert_eq!(CloseGuard::ack_label("null"), None);
+        assert_eq!(CloseGuard::ack_label(""), None);
     }
 
     #[test]

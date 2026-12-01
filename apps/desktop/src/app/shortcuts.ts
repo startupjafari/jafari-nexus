@@ -55,9 +55,11 @@ export type AppAction =
   | { type: 'connect' }
   /** The palette narrowed to saved workspaces. */
   | { type: 'openWorkspace' }
-  /** Close the main window: through the close-with-sessions question. */
+  /** Another main window with one local terminal (`app/windows.ts`). */
+  | { type: 'newWindow' }
+  /** Close this main window: through the close-with-sessions question. */
   | { type: 'closeWindow' }
-  /** Quit: the same as closing the (only) window, question included. */
+  /** Quit: one question for the live sessions of every window, then exit. */
   | { type: 'quit' }
   | { type: 'minimize' }
   | { type: 'toggleFullscreen' }
@@ -557,6 +559,18 @@ const SPECS: Spec[] = [
     mac: 'Ctrl+Meta+L',
     keywords: 'snippets pane panel show hide toggle',
     action: { type: 'toggleSnippetsPane' },
+  },
+  // Phase 5 (several windows). ⌘N is File → New Window in macOS apps;
+  // Ctrl+Shift+N is the terminal-app «new window» elsewhere (GNOME Terminal,
+  // Windows Terminal), and Ctrl+N stays with the shell.
+  {
+    id: 'newWindow',
+    label: 'Новое окно',
+    group: 'Окно',
+    pc: 'Ctrl+Shift+N',
+    mac: 'Meta+N',
+    keywords: 'new window',
+    action: { type: 'newWindow' },
   },
 ];
 

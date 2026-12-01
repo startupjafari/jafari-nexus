@@ -175,6 +175,7 @@ export function buildMenuModel(
   ]);
 
   const file = sub('file', 'Файл', [
+    act('newWindow', 'Новое окно'),
     act('newTerminal', 'Новый терминал'),
     act('connect', 'Подключиться…'),
     sub('file.new', 'Создать', [

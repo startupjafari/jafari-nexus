@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import {
   ArrowDownUp,
   Globe,
@@ -19,6 +19,20 @@ import {
   type CtxItem,
 } from '../../app/contextMenu';
 import { SHORTCUT_LABELS, useBindings } from '../../app/shortcuts';
+import {
+  canMoveToNewWindow,
+  carriesTab,
+  draggedTab,
+  droppedOutside,
+  moveTabToNewWindow,
+  moveTabToWindow,
+  requestTab,
+  TAB_DRAG_TYPE,
+  tabDragData,
+  useMainWindows,
+  watchDragOut,
+  windowMenuLabel,
+} from '../../app/windows';
 import { cn } from '../../shared/lib/utils';
 import { MenuButton, type MenuEntry } from '../../components/Menu';
 import { api } from '../../ipc/api';
@@ -166,6 +180,27 @@ function terminalItems(store: Store, tab: TerminalTab): CtxItem[] {
         action: () => store.movePaneToTab(tab.activePane, o.id),
       })),
     },
+    // Several windows (app/windows.ts): the sessions go along, still running.
+    canMoveToNewWindow(tab.id) && {
+      label: 'Переместить в новое окно',
+      action: () => moveTabToNewWindow(tab.id),
+    },
+    ...moveToWindowItem(tab.id),
+  ];
+}
+
+/** «Переместить в окно ▸ …» when other main windows are open. */
+function moveToWindowItem(tabId: string): CtxItem[] {
+  const { others } = useMainWindows.getState();
+  if (others.length === 0) return [];
+  return [
+    {
+      label: 'Переместить в окно',
+      items: others.map((w) => ({
+        label: windowMenuLabel(w, others),
+        action: () => moveTabToWindow(tabId, w.label),
+      })),
+    },
   ];
 }
 
@@ -262,6 +297,24 @@ export function TabBar() {
   ];
 
   const menuFor = (tabId: string) => () => tabMenu(tabId, setRenaming);
+  // While one of our tabs is dragged: did the pointer leave the window?
+  const dragOut = useRef<ReturnType<typeof watchDragOut> | null>(null);
+  useEffect(() => () => dragOut.current?.stop(), []);
+  /** A tab of another Nexus window is dragged over this tab bar: accept it. */
+  const acceptForeign = (e: DragEvent) => {
+    if (dragging || !carriesTab(e.dataTransfer)) return false;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    return true;
+  };
+  /** A tab of another window dropped here, at `index` (the end by default). */
+  const dropForeign = (e: DragEvent, index?: number) => {
+    const from = draggedTab(e.dataTransfer);
+    if (!from) return false;
+    e.preventDefault();
+    void requestTab(from, index);
+    return true;
+  };
 
   return (
     <div className="flex h-(--bar-height) shrink-0 items-center gap-1 border-b border-border bg-sidebar px-1.5">
@@ -269,6 +322,13 @@ export function TabBar() {
         role="tablist"
         aria-label="Вкладки"
         className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [&::-webkit-scrollbar]:hidden"
+        // A tab from another window dropped past the last tab goes to the end.
+        onDragOver={(e) => {
+          if (e.target === e.currentTarget) acceptForeign(e);
+        }}
+        onDrop={(e) => {
+          if (e.target === e.currentTarget && !dragging) dropForeign(e);
+        }}
       >
         {layout.tabs.map((tab, index) => {
           const active = tab.id === layout.activeTab;
@@ -288,18 +348,40 @@ export function TabBar() {
               onDragStart={(e) => {
                 setDragging(tab.id);
                 e.dataTransfer.effectAllowed = 'move';
-                e.dataTransfer.setData('text/plain', tab.id);
+                // Our own type: other Nexus windows take the tab, other apps
+                // ignore it (no text of it lands in an editor).
+                e.dataTransfer.setData(TAB_DRAG_TYPE, tabDragData(tab.id));
+                dragOut.current?.stop();
+                dragOut.current = watchDragOut();
               }}
               onDragOver={(e) => {
                 if (dragging) e.preventDefault();
+                else acceptForeign(e);
               }}
               onDrop={(e) => {
+                if (!dragging) {
+                  dropForeign(e, index);
+                  return;
+                }
                 e.preventDefault();
-                const id = dragging ?? e.dataTransfer.getData('text/plain');
-                if (id) store.moveTab(id, index);
+                store.moveTab(dragging, index);
                 setDragging(null);
               }}
-              onDragEnd={() => setDragging(null)}
+              onDragEnd={(e) => {
+                const left = dragOut.current?.left() ?? false;
+                dragOut.current?.stop();
+                dragOut.current = null;
+                setDragging(null);
+                // Nothing took it and it ended outside: a window of its own,
+                // under the pointer. Dropped on another Nexus tab bar, that
+                // window asks for it instead (dropEffect is then «move»).
+                if (
+                  e.dataTransfer.dropEffect === 'none' &&
+                  droppedOutside(e, left) &&
+                  canMoveToNewWindow(tab.id)
+                )
+                  void moveTabToNewWindow(tab.id, { atCursor: true });
+              }}
               onClick={() => store.activateTab(tab.id)}
               onDoubleClick={() => setRenaming(tab.id)}
               onAuxClick={(e) => e.button === 1 && !tab.pinned && void store.closeTab(tab.id)}

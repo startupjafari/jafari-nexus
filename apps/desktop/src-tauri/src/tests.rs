@@ -907,6 +907,8 @@ fn auxiliary_windows_have_their_own_minimal_capabilities() {
             "allow-settings-get",
             "allow-settings-save",
             "allow-shells-list",
+            // Every window follows the OS accent when the setting is on.
+            "allow-system-accent",
             "allow-ui-log",
             "allow-vault-create",
             "allow-vault-lock",
@@ -938,6 +940,7 @@ fn auxiliary_windows_have_their_own_minimal_capabilities() {
             "allow-profiles-list",
             "allow-settings-get",
             "allow-stream-ack",
+            "allow-system-accent",
             "allow-ui-log",
             "core:event:default",
             "core:window:allow-close",
@@ -1045,4 +1048,222 @@ fn pane_names_are_plain_words() {
     assert!(!valid_pane("Вид"));
     assert!(!valid_pane("a b"));
     assert!(!valid_pane(&"a".repeat(33)));
+}
+
+/// The OS accent: every window may ask (it follows the setting in each), and
+/// the answer is `null` or two `#rrggbb` colours — whatever this machine has.
+#[test]
+fn every_window_can_ask_for_the_system_accent() {
+    let (_dir, app, main) = app();
+    invoke(&main, "app_open_window", json!({"kind": "settings"})).unwrap();
+    invoke(&main, "app_open_window", json!({"kind": "diagnostics"})).unwrap();
+    let hex = |v: &Value| {
+        v.as_str().is_some_and(|s| {
+            s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
+        })
+    };
+    for w in [main, aux(&app, "settings"), aux(&app, "diagnostics")] {
+        let accent = invoke(&w, "system_accent", json!({})).unwrap();
+        assert!(
+            accent.is_null() || (hex(&accent["light"]) && hex(&accent["dark"])),
+            "{}: {accent}",
+            w.label()
+        );
+    }
+}
+
+// ---- several main windows (main_windows.rs) --------------------------------
+
+/// Every main window (`main`, `main-2`…) has the main capability — and only
+/// those: the pattern is `main-*`, Settings and Diagnostics keep their own.
+#[test]
+fn main_windows_share_the_main_capability() {
+    let cap = capability("default");
+    assert_eq!(cap["windows"], json!(["main", "main-*"]));
+    for name in ["settings", "diagnostics"] {
+        let windows = capability(name)["windows"].clone();
+        assert_eq!(windows, json!([name]), "{name}");
+    }
+}
+
+#[test]
+fn new_window_opens_with_the_main_rights_and_takes_its_tab_once() {
+    use tauri::Manager;
+    let (_dir, app, main) = app();
+    // «Новое окно»: nothing to take.
+    let label = invoke(&main, "app_new_window", json!({"dark": false})).unwrap();
+    assert_eq!(label, "main-2");
+    let second = aux(&app, "main-2");
+    assert_eq!(
+        invoke(&second, "app_take_window_payload", json!({})).unwrap(),
+        Value::Null
+    );
+    // The same commands as the first window.
+    assert!(
+        invoke(&second, "profiles_list", json!({}))
+            .unwrap()
+            .is_array()
+    );
+    assert!(
+        invoke(&second, "sessions_list", json!({}))
+            .unwrap()
+            .is_array()
+    );
+
+    // A tab moved out of `main`: its sessions belong to the new window at
+    // once, its payload waits for that window's page.
+    invoke(&main, "app_window_sessions", json!({"ids": ["s-1", "s-2"]})).unwrap();
+    let tab = json!({"payload": "{\"v\":1}", "sessions": ["s-2"]});
+    let label = invoke(
+        &main,
+        "app_new_window",
+        json!({"tab": tab, "atCursor": true}),
+    )
+    .unwrap();
+    assert_eq!(label, "main-3", "labels are not reused");
+    let third = aux(&app, "main-3");
+    let windows = app.state::<crate::main_windows::MainWindows>();
+    assert_eq!(windows.owned("main"), ["s-1"]);
+    assert_eq!(windows.owned("main-3"), ["s-2"]);
+    assert_eq!(
+        invoke(&main, "app_take_window_payload", json!({})).unwrap(),
+        Value::Null,
+        "only the window it is for"
+    );
+    assert_eq!(
+        invoke(&third, "app_take_window_payload", json!({})).unwrap(),
+        "{\"v\":1}"
+    );
+    assert_eq!(
+        invoke(&third, "app_take_window_payload", json!({})).unwrap(),
+        Value::Null
+    );
+
+    let list = invoke(&third, "app_main_windows", json!({})).unwrap();
+    let labels: Vec<&str> = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w["label"].as_str().unwrap())
+        .collect();
+    assert_eq!(labels, ["main", "main-2", "main-3"]);
+    assert_eq!(list[0]["primary"], true);
+    assert_eq!(list[2]["current"], true);
+}
+
+#[test]
+fn a_tab_goes_only_to_another_open_main_window() {
+    use tauri::Manager;
+    let (_dir, app, main) = app();
+    invoke(&main, "app_new_window", json!({})).unwrap();
+    invoke(&main, "app_open_window", json!({"kind": "settings"})).unwrap();
+    invoke(&main, "app_window_sessions", json!({"ids": ["s-1"]})).unwrap();
+    let tab = json!({"payload": "{}", "sessions": ["s-1"]});
+    for to in ["main", "settings", "main-9", "x"] {
+        let err = invoke(&main, "app_send_tab", json!({"to": to, "tab": tab})).unwrap_err();
+        assert!(
+            ["validation.invalid", "not_found"].contains(&err["code"].as_str().unwrap_or("")),
+            "{to}: {err}"
+        );
+    }
+    let windows = app.state::<crate::main_windows::MainWindows>();
+    assert_eq!(
+        windows.owned("main"),
+        ["s-1"],
+        "a refused move moves nothing"
+    );
+    invoke(&main, "app_send_tab", json!({"to": "main-2", "tab": tab})).unwrap();
+    assert_eq!(windows.owned("main-2"), ["s-1"]);
+    assert!(windows.owned("main").is_empty());
+}
+
+#[test]
+fn window_commands_check_their_arguments() {
+    let (_dir, app, main) = app();
+    let too_many: Vec<String> = (0..65).map(|i| format!("s{i}")).collect();
+    for (cmd, args) in [
+        ("app_window_sessions", json!({"ids": ["../x"]})),
+        ("app_tab_detach", json!({"sessions": [{"id": "a b"}]})),
+        (
+            "app_new_window",
+            json!({"tab": {"payload": "", "sessions": []}}),
+        ),
+        (
+            "app_new_window",
+            json!({"tab": {"payload": "{}", "sessions": too_many}}),
+        ),
+        ("app_quit", json!({"confirmed": false})),
+    ] {
+        let err = invoke(&main, cmd, args).unwrap_err();
+        assert_eq!(err["code"], "validation.invalid", "{cmd}: {err}");
+    }
+    // A session that does not exist cannot be held or taken over.
+    let err = invoke(
+        &main,
+        "app_tab_detach",
+        json!({"sessions": [{"id": "nope", "cols": 80, "rows": 24}]}),
+    )
+    .unwrap_err();
+    assert_eq!(err["code"], "not_found", "{err}");
+    use tauri::Manager;
+    assert_eq!(app.webview_windows().len(), 1, "nothing was opened");
+    // Settings and Diagnostics cannot move tabs, open main windows or quit.
+    invoke(&main, "app_open_window", json!({"kind": "settings"})).unwrap();
+    let settings = aux(&app, "settings");
+    for cmd in [
+        "app_new_window",
+        "app_take_window_payload",
+        "app_window_sessions",
+        "app_tab_detach",
+        "app_session_adopt",
+        "app_send_tab",
+        "app_main_windows",
+        "app_quit",
+    ] {
+        let err = invoke(&settings, cmd, json!({})).unwrap_err();
+        assert!(
+            err.as_str().unwrap_or_default().contains("not allowed"),
+            "{cmd}: {err}"
+        );
+    }
+}
+
+/// Closing a main window that is not the last one: its sessions are given
+/// up (and ended), Settings stays, the next window becomes the primary one.
+/// (The mock runtime does not run the window loop: the `Destroyed` handler
+/// is called as the loop would.)
+#[test]
+fn closing_one_of_several_windows_keeps_the_others() {
+    use crate::main_windows::{MAIN_WINDOWS_EVENT, MainWindows, on_destroyed};
+    use tauri::{Listener, Manager};
+    let (_dir, app, main) = app();
+    invoke(&main, "app_new_window", json!({})).unwrap();
+    invoke(&main, "app_open_window", json!({"kind": "settings"})).unwrap();
+    let second = aux(&app, "main-2");
+    invoke(&main, "app_window_sessions", json!({"ids": ["s-1"]})).unwrap();
+    invoke(&second, "app_window_sessions", json!({"ids": ["s-9"]})).unwrap();
+    let announced = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let sink = announced.clone();
+    app.listen(MAIN_WINDOWS_EVENT, move |e| {
+        sink.lock().unwrap().push(e.payload().to_owned());
+    });
+    on_destroyed(&main.as_ref().window());
+    let windows = app.state::<MainWindows>();
+    assert!(
+        windows.owned("main").is_empty(),
+        "main's sessions are ended"
+    );
+    assert_eq!(
+        windows.owned("main-2"),
+        ["s-9"],
+        "the other window keeps its own"
+    );
+    assert!(
+        app.get_webview_window("settings").is_some(),
+        "Settings stays"
+    );
+    assert_eq!(
+        announced.lock().unwrap().as_slice(),
+        [r#"{"primary":"main-2","windows":["main-2"]}"#]
+    );
 }

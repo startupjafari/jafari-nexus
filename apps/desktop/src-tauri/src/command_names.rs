@@ -90,4 +90,13 @@ pub const COMMANDS: &[&str] = &[
     "diagnostic_report",
     "diagnostic_report_export",
     "app_open_window",
+    "app_new_window",
+    "app_take_window_payload",
+    "app_window_sessions",
+    "app_tab_detach",
+    "app_session_adopt",
+    "app_send_tab",
+    "app_main_windows",
+    "app_quit",
+    "system_accent",
 ];

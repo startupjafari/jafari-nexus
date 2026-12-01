@@ -43,11 +43,21 @@ pub struct Settings {
     pub theme: Theme,
     /// Interface density; settings saved before it existed get `Compact`.
     pub ui_density: UiDensity,
+    /// Paint primary controls, selection and focus in the accent picked in
+    /// the OS instead of the brand blue. Off by default (and for settings
+    /// saved before it existed); where the OS has no accent to follow (macOS
+    /// «Multicolor», desktops other than GNOME 47+) the brand blue stays.
+    pub use_system_accent: bool,
     pub terminal: TerminalSettings,
     /// Reopen the last tabs and panes on start (SSH panes wait for the user).
     pub restore_on_startup: bool,
     /// Ask before closing the window while terminal or SSH sessions are live.
     pub confirm_close_with_sessions: bool,
+    /// Keep running in the background while tunnels are active: closing the
+    /// last window hides it and a tray / menu bar icon stays (ADR-0018,
+    /// «Трей и фоновый режим»). Off by default and for settings saved before
+    /// it existed.
+    pub run_in_background: bool,
     /// System notifications for background events (lost SSH connection,
     /// stopped tunnel, long transfer finished) while the window is not focused.
     pub system_notifications: bool,
@@ -88,9 +98,11 @@ impl Default for Settings {
         Self {
             theme: Theme::System,
             ui_density: UiDensity::Compact,
+            use_system_accent: false,
             terminal: TerminalSettings::default(),
             restore_on_startup: true,
             confirm_close_with_sessions: true,
+            run_in_background: false,
             system_notifications: true,
             session_logging: SessionLogSettings::default(),
             keybindings: Default::default(),
@@ -411,6 +423,64 @@ mod tests {
             serde_json::to_value(Settings::default()).unwrap()["uiDensity"],
             "compact"
         );
+    }
+
+    #[test]
+    fn system_accent_is_off_by_default_and_round_trips() {
+        let s = Storage::open_in_memory().unwrap();
+        assert!(!s.load_settings().unwrap().use_system_accent);
+        // A document saved before the field existed keeps its choices and
+        // stays on the brand blue.
+        s.conn()
+            .execute(
+                "INSERT INTO settings (key, value, updated_at) VALUES (?1, ?2, 0)",
+                params![KEY, r#"{"theme":"light","uiDensity":"comfortable"}"#],
+            )
+            .unwrap();
+        let old = s.load_settings().unwrap();
+        assert_eq!(old.theme, Theme::Light);
+        assert_eq!(old.ui_density, UiDensity::Comfortable);
+        assert!(!old.use_system_accent);
+        let on = Settings {
+            use_system_accent: true,
+            ..old
+        };
+        assert!(s.save_settings(&on).unwrap().use_system_accent);
+        assert!(s.load_settings().unwrap().use_system_accent);
+        // The wire name the WebView sends and reads.
+        let json = serde_json::to_value(&on).unwrap();
+        assert_eq!(json["useSystemAccent"], serde_json::Value::Bool(true));
+    }
+
+    #[test]
+    fn background_mode_is_off_by_default_and_round_trips() {
+        let s = Storage::open_in_memory().unwrap();
+        assert!(!s.load_settings().unwrap().run_in_background);
+        // A document saved before the field existed keeps its choices and
+        // does not start running in the background.
+        s.conn()
+            .execute(
+                "INSERT INTO settings (key, value, updated_at) VALUES (?1, ?2, 0)",
+                params![
+                    KEY,
+                    r#"{"theme":"light","confirmCloseWithSessions":false,"systemNotifications":false}"#
+                ],
+            )
+            .unwrap();
+        let old = s.load_settings().unwrap();
+        assert_eq!(old.theme, Theme::Light);
+        assert!(!old.confirm_close_with_sessions);
+        assert!(!old.system_notifications);
+        assert!(!old.run_in_background, "new field: off");
+        let on = Settings {
+            run_in_background: true,
+            ..old
+        };
+        assert!(s.save_settings(&on).unwrap().run_in_background);
+        assert!(s.load_settings().unwrap().run_in_background);
+        // The wire name the WebView sends and reads.
+        let json = serde_json::to_value(&on).unwrap();
+        assert_eq!(json["runInBackground"], serde_json::Value::Bool(true));
     }
 
     #[test]

@@ -10,19 +10,21 @@ import {
   CLOSE_ACK_EVENT,
   CLOSE_REQUESTED_EVENT,
   closeQuestion,
+  requestQuit,
   startCloseGuard,
   useCloseQuestion,
 } from './closeGuard';
 import { setOsForTesting } from './platform';
 
 /** The shell side: records window and settings calls; events are mocked. */
-function fakeShell(confirmCloseWithSessions = true) {
+function fakeShell(confirmCloseWithSessions = true, label = 'main', states: string[] = []) {
   const calls: { cmd: string; args: unknown }[] = [];
-  mockWindows('main');
+  mockWindows(label);
   mockIPC(
     (cmd, args) => {
       calls.push({ cmd, args });
       if (cmd === 'settings_save') return (args as { settings: Settings }).settings;
+      if (cmd === 'sessions_list') return states.map((state, i) => ({ id: `s${i}`, state }));
       return null;
     },
     { shouldMockEvents: true },
@@ -40,7 +42,7 @@ async function requestClose(sessions: number) {
 
 describe('close confirmation', () => {
   let stop: () => void = () => {};
-  beforeEach(() => useCloseQuestion.setState({ open: false, sessions: 0 }));
+  beforeEach(() => useCloseQuestion.setState({ open: false, sessions: 0, mode: 'window' }));
   afterEach(() => {
     stop();
     setOsForTesting(null);
@@ -140,5 +142,56 @@ describe('close confirmation', () => {
     setOsForTesting('macos');
     render(<CloseConfirm />);
     expect(names()).toEqual(['Отмена', 'Закрыть окно']);
+  });
+
+  it('with several windows, each answers only its own request', async () => {
+    const shell = fakeShell(true, 'main-2');
+    const acks: unknown[] = [];
+    await listen(CLOSE_ACK_EVENT, (e) => acks.push(e.payload));
+    stop = startCloseGuard();
+    render(<CloseConfirm />);
+    // The mock delivers every event to every listener; the label decides.
+    await act(async () => {
+      await emit(CLOSE_REQUESTED_EVENT, { sessions: 4, label: 'main' });
+    });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(acks).toEqual([]);
+    await act(async () => {
+      await emit(CLOSE_REQUESTED_EVENT, { sessions: 1, label: 'main-2' });
+    });
+    expect(acks).toEqual([{ label: 'main-2' }]);
+    expect(screen.getByRole('dialog', { name: 'Закрыть 1 активную сессию?' })).toBeVisible();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Закрыть окно' }));
+    });
+    expect(shell.destroyed()).toBe(true);
+    expect(shell.calls.some((c) => c.cmd === 'app_quit')).toBe(false);
+  });
+
+  it('«Выход» asks once for every window, then quits the app', async () => {
+    const shell = fakeShell(true, 'main', ['connected', 'disconnected', 'reconnecting', 'error']);
+    render(<CloseConfirm />);
+    await act(async () => {
+      await requestQuit();
+    });
+    const dialog = screen.getByRole('dialog', { name: 'Закрыть 2 активные сессии?' });
+    expect(within(dialog).getByText(/во всех окнах/)).toBeVisible();
+    expect(shell.calls.some((c) => c.cmd === 'app_quit')).toBe(false);
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Завершить Jafari Nexus' }));
+    });
+    expect(shell.calls.find((c) => c.cmd === 'app_quit')?.args).toEqual({ confirmed: true });
+    // Quitting is not closing this one window.
+    expect(shell.destroyed()).toBe(false);
+  });
+
+  it('quits at once with nothing live or with the question turned off', async () => {
+    let shell = fakeShell(true, 'main', ['disconnected']);
+    await requestQuit();
+    expect(shell.calls.map((c) => c.cmd)).toEqual(['sessions_list', 'app_quit']);
+    shell = fakeShell(false, 'main', ['connected']);
+    await requestQuit();
+    expect(shell.calls.map((c) => c.cmd)).toEqual(['sessions_list', 'app_quit']);
+    expect(useCloseQuestion.getState().open).toBe(false);
   });
 });

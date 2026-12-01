@@ -13,6 +13,7 @@ import {
   notify,
   notifyBatched,
   resetNotificationsForTesting,
+  setNotificationGate,
   startNotifications,
 } from './notify';
 
@@ -51,6 +52,7 @@ describe('system notifications', () => {
     documentFocus(false);
   });
   afterEach(() => {
+    setNotificationGate(() => true);
     resetNotificationsForTesting();
     vi.restoreAllMocks();
     vi.useRealTimers();
@@ -64,6 +66,14 @@ describe('system notifications', () => {
 
   it('stays quiet while the user is at the window', async () => {
     documentFocus(true);
+    notify({ subject: 'session:s1', title: 'x' });
+    await pass();
+    expect(sent()).toEqual([]);
+    expect(plugin.isPermissionGranted).not.toHaveBeenCalled();
+  });
+
+  it('lets only the window the gate approves send (one sender with several windows)', async () => {
+    setNotificationGate(() => false);
     notify({ subject: 'session:s1', title: 'x' });
     await pass();
     expect(sent()).toEqual([]);

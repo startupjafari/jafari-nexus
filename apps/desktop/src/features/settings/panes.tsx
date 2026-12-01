@@ -9,6 +9,9 @@ import {
 } from 'lucide-react';
 import type { Settings, Theme, UiDensity } from '@jafari-nexus/shared-types';
 
+import { SYSTEM_ACCENT_LABEL, systemAccentHint } from '../../app/accent';
+import { RUN_IN_BACKGROUND_LABEL, runInBackgroundHint } from '../../app/background';
+import { OS } from '../../app/platform';
 import { describeError } from '../../ipc/errors';
 import { useSettings } from '../../stores/settings';
 import { toast } from '../../stores/toasts';
@@ -85,6 +88,12 @@ export function SettingsPane({ id, settings }: { id: SettingsPaneId; settings: S
               checked={settings.confirmCloseWithSessions}
               onChange={(confirmCloseWithSessions) => apply({ confirmCloseWithSessions })}
             />
+            <Toggle
+              label={RUN_IN_BACKGROUND_LABEL}
+              hint={runInBackgroundHint(OS)}
+              checked={settings.runInBackground}
+              onChange={(runInBackground) => apply({ runInBackground })}
+            />
           </Section>
           <Section title="Уведомления" subtitle="Когда окно Nexus в фоне">
             <Toggle
@@ -98,7 +107,7 @@ export function SettingsPane({ id, settings }: { id: SettingsPaneId; settings: S
       );
     case 'appearance':
       return (
-        <Section title="Оформление" subtitle="Тема и плотность интерфейса">
+        <Section title="Оформление" subtitle="Тема, цвет акцента и плотность интерфейса">
           <Row label="Тема">
             <Segments
               label="Тема"
@@ -107,6 +116,12 @@ export function SettingsPane({ id, settings }: { id: SettingsPaneId; settings: S
               onChange={(theme) => apply({ theme })}
             />
           </Row>
+          <Toggle
+            label={SYSTEM_ACCENT_LABEL}
+            hint={systemAccentHint(OS)}
+            checked={settings.useSystemAccent}
+            onChange={(useSystemAccent) => apply({ useSystemAccent })}
+          />
           <Row
             label="Плотность интерфейса"
             hint="Обычная — кнопки и строки крупнее, удобнее на сенсорном экране"

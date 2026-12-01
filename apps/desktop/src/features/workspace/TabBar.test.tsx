@@ -5,6 +5,7 @@ import type { SessionInfo } from '@jafari-nexus/shared-types';
 
 import { setConfirmHandlerForTesting } from '../../app/confirm';
 import { setCustomBindings } from '../../app/shortcuts';
+import { resetWindowsForTesting, TAB_DRAG_TYPE, useMainWindows } from '../../app/windows';
 import { useLayout } from '../../stores/layout';
 import { useProfiles } from '../../stores/profiles';
 import { useSessions } from '../../stores/sessions';
@@ -93,6 +94,15 @@ function setup() {
 
 const tabEl = (name: string) => screen.getByRole('tab', { name });
 
+/** jsdom has no DragEvent: a mouse event with the drag's data and position. */
+function dragEnd(el: Element, dataTransfer: unknown, clientX: number, clientY: number) {
+  const e = new MouseEvent('dragend', { bubbles: true, clientX, clientY });
+  Object.defineProperty(e, 'dataTransfer', { value: dataTransfer });
+  act(() => {
+    el.dispatchEvent(e);
+  });
+}
+
 const EMPTY = { path: '', entries: [], selected: [], cursor: null, loading: false, error: null };
 
 describe('tab bar', () => {
@@ -121,6 +131,7 @@ describe('tab bar', () => {
         'Активную панель — во вкладку ▸',
         '  «A»',
         '  «C»',
+        'Переместить в новое окно',
         '---',
         'Закрыть',
         'Закрыть другие',
@@ -300,5 +311,100 @@ describe('tab bar', () => {
     await waitFor(() => expect(menuLabels()[0]).toBe('Переименовать'));
     expect(lastMenu()?.at).toEqual({ x: 0, y: 0 });
     expect(useLayout.getState().layout.activeTab).toBe('b');
+  });
+
+  it('moves a terminal tab to another window from its menu', async () => {
+    resetWindowsForTesting();
+    const calls: { cmd: string; args: unknown }[] = [];
+    mockIPC((cmd, args) => {
+      calls.push({ cmd, args });
+      return cmd === 'shells_list' || cmd === 'workspaces_list' ? [] : null;
+    });
+    useMainWindows.setState({
+      others: [
+        { label: 'main-2', title: 'prod-db' },
+        { label: 'main-3', title: 'Jafari Nexus' },
+      ],
+    });
+    setup();
+    fireEvent.contextMenu(tabEl('B'));
+    await waitFor(() => expect(menuLabels()).toContain('Переместить в окно ▸'));
+    expect(menuLabels()).toEqual(
+      expect.arrayContaining(['  prod-db', '  Jafari Nexus', 'Переместить в новое окно']),
+    );
+    chooseMenuItem('Переместить в окно', 'prod-db');
+    await waitFor(() =>
+      expect(useLayout.getState().layout.tabs.map((t) => t.id)).toEqual(['a', 'c']),
+    );
+    const cmds = calls.map((c) => c.cmd);
+    expect(cmds).toContain('app_tab_detach');
+    const send = calls.find((c) => c.cmd === 'app_send_tab')!.args as {
+      to: string;
+      tab: { sessions: string[] };
+    };
+    expect(send.to).toBe('main-2');
+    expect(send.tab.sessions).toEqual(['sb']);
+    // The session moved, it was not closed: no session_close.
+    expect(cmds).not.toContain('session_close');
+    expect(useSessions.getState().sessions.sb).toBeUndefined();
+  });
+
+  it('a tab dragged out of the window opens in a window of its own', async () => {
+    resetWindowsForTesting();
+    const calls: { cmd: string; args: unknown }[] = [];
+    mockIPC((cmd, args) => {
+      calls.push({ cmd, args });
+      if (cmd === 'app_new_window') return 'main-2';
+      return cmd === 'shells_list' || cmd === 'workspaces_list' ? [] : null;
+    });
+    setup();
+    const data = new Map<string, string>();
+    const dataTransfer = {
+      effectAllowed: 'all',
+      dropEffect: 'none',
+      types: [] as string[],
+      setData: (type: string, value: string) => {
+        data.set(type, value);
+        dataTransfer.types.push(type);
+      },
+      getData: (type: string) => data.get(type) ?? '',
+    };
+    fireEvent.dragStart(tabEl('B'), { dataTransfer });
+    expect(JSON.parse(data.get(TAB_DRAG_TYPE)!)).toEqual({ window: 'main', tab: 'b' });
+    expect(data.has('text/plain')).toBe(false);
+    // Released past the right edge, nothing took it.
+    dragEnd(tabEl('B'), dataTransfer, window.innerWidth + 40, 10);
+    await waitFor(() =>
+      expect(useLayout.getState().layout.tabs.map((t) => t.id)).toEqual(['a', 'c']),
+    );
+    const open = calls.find((c) => c.cmd === 'app_new_window')!.args as {
+      atCursor: boolean;
+      tab: { payload: string; sessions: string[] };
+    };
+    expect(open.atCursor).toBe(true);
+    expect(open.tab.sessions).toEqual(['sb']);
+    expect(JSON.parse(open.tab.payload)).toMatchObject({ v: 1, from: 'main', tab: { title: 'B' } });
+  });
+
+  it('a drag that ends inside the window moves nothing', async () => {
+    resetWindowsForTesting();
+    const calls: string[] = [];
+    mockIPC((cmd) => {
+      calls.push(cmd);
+      return cmd === 'shells_list' || cmd === 'workspaces_list' ? [] : null;
+    });
+    setup();
+    const dataTransfer = {
+      effectAllowed: 'all',
+      dropEffect: 'none',
+      types: [] as string[],
+      setData: () => {},
+      getData: () => '',
+    };
+    fireEvent.dragStart(tabEl('B'), { dataTransfer });
+    dragEnd(tabEl('B'), dataTransfer, 50, 50);
+    await act(async () => {});
+    expect(calls).not.toContain('app_new_window');
+    expect(useLayout.getState().layout.tabs).toHaveLength(3);
   });
 });

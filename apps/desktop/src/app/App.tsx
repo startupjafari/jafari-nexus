@@ -42,10 +42,11 @@ import { CloseConfirm } from './CloseConfirm';
 import { cachedTheme } from './appearance';
 import { startCloseGuard } from './closeGuard';
 import { startNativeMenu } from './menu';
-import { startNotifications } from './notify';
+import { setNotificationGate, startNotifications } from './notify';
 import { appShortcutDef, setCustomBindings } from './shortcuts';
 import { applyTheme } from './theme';
 import { startWindowTitle } from './windowTitle';
+import { isFirstWindow, isPrimaryWindow, openWindowContent, startWindows } from './windows';
 
 export function App() {
   const view = useUi((s) => s.view);
@@ -80,20 +81,27 @@ export function App() {
 
   useEffect(() => {
     const fail = (e: unknown) => toast.error(describeError(e));
-    const stopAutosave = startAutosave();
+    // Several windows (windows.ts): only the primary one autosaves; the first
+    // window of a run restores the previous tabs, any other opens with the
+    // tab it was made for or one local terminal.
+    const first = isFirstWindow();
+    const stopAutosave = startAutosave(isPrimaryWindow);
     setInputRouter(routeInput);
+    const content = (restore: boolean) =>
+      first ? restoreLastSession(restore) : openWindowContent();
     useSettings
       .getState()
       .load()
       .then(
-        () => restoreLastSession(useSettings.getState().settings?.restoreOnStartup ?? true),
+        () => content(useSettings.getState().settings?.restoreOnStartup ?? true),
         (e) => {
           fail(e);
-          return restoreLastSession(false);
+          return content(false);
         },
       )
+      .finally(() => useLayout.setState({ restored: true }))
       // Started by `jafari workspace open` (ADR-0010).
-      .then(() => api.appTakeStartupWorkspace())
+      .then(() => (first ? api.appTakeStartupWorkspace() : null))
       .then((id) => (id ? openRequestedWorkspace(id) : undefined))
       .catch(fail);
     // WebViews mask the GPU name; the core knows whether GL is software.
@@ -145,7 +153,8 @@ export function App() {
           useProfiles.getState().loadSecrets().catch(fail);
           break;
         case 'workspaceOpenRequested':
-          openRequestedWorkspace(event.id).catch(fail);
+          // Every window hears it; the primary one (brought forward) opens it.
+          if (isPrimaryWindow()) openRequestedWorkspace(event.id).catch(fail);
           break;
       }
     });
@@ -161,12 +170,15 @@ export function App() {
       void runActionFrom('keyboard', def);
     };
     window.addEventListener('keydown', onKey);
+    const stopWindows = startWindows();
     const stopTitle = startWindowTitle();
     const stopCloseGuard = startCloseGuard();
     const stopMenu = startNativeMenu();
+    setNotificationGate(isPrimaryWindow);
     const stopNotifications = startNotifications();
     return () => {
       stopAutosave();
+      stopWindows();
       stopTitle();
       stopCloseGuard();
       stopMenu();

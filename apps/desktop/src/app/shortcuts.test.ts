@@ -218,6 +218,18 @@ describe('appShortcut', () => {
     expect(SHORTCUT_LABELS.gotoTab).toBe('⌘1…9');
   });
 
+  it('opens a new window with ⌘N, Ctrl+Shift+N elsewhere (Ctrl+N stays with the shell)', () => {
+    setOsForTesting('macos');
+    expect(cmd('KeyN')).toEqual({ type: 'newWindow' });
+    expect(chordLabel('newWindow')).toBe('⌘N');
+    for (const os of ['windows', 'linux'] as const) {
+      setOsForTesting(os);
+      expect(key('KeyN'), os).toEqual({ type: 'newWindow' });
+      expect(key('KeyN', { shiftKey: false }), os).toBeNull();
+      expect(chordLabel('newWindow'), os).toBe('Ctrl+Shift+N');
+    }
+  });
+
   it('every OS has a conflict-free default table', () => {
     for (const os of ['macos', 'windows', 'linux'] as const) {
       setOsForTesting(os);

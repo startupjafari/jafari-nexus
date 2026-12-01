@@ -140,6 +140,7 @@ describe('menu model', () => {
   it('File, View and Session hold the commands of the toolbar and palette', () => {
     const m = buildMenuModel('linux', {}, BUSY);
     expect(outline(submenu(m, 'file').items)).toEqual([
+      'Новое окно',
       'Новый терминал',
       'Подключиться…',
       'Создать ▸',

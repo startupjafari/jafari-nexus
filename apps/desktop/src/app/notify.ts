@@ -84,9 +84,22 @@ export function isWindowFocused(): boolean {
   return typeof document === 'undefined' || document.hasFocus();
 }
 
+/**
+ * Which window may notify. With several main windows only the primary one
+ * sends, or every window would post the same notice; App installs the check
+ * (app/windows.ts) to keep this module free of window imports.
+ */
+let senderGate: () => boolean = () => true;
+
+/** Lets only the windows `gate` approves send notifications. */
+export function setNotificationGate(gate: () => boolean): void {
+  senderGate = gate;
+}
+
 /** The setting is on and the window is in the background. */
 function wanted(): boolean {
   if (useSettings.getState().settings?.systemNotifications !== true) return false;
+  if (!senderGate()) return false;
   if (!stopFocus) startNotifications();
   return !isWindowFocused();
 }

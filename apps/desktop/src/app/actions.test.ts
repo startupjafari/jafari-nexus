@@ -11,6 +11,7 @@ import { useUi } from '../stores/ui';
 import { installFakeCore } from '../test/fakeCore';
 import { useAbout } from './About';
 import { FONT_SIZE_DEFAULT, runAction, zoomedFontSize } from './actions';
+import { resetWindowsForTesting, useMainWindows } from './windows';
 
 describe('actions', () => {
   beforeEach(() => {
@@ -106,6 +107,24 @@ describe('actions', () => {
       'plugin:window|is_fullscreen',
       'plugin:window|set_fullscreen',
     ]);
+  });
+
+  it('opens a new window; with several windows «Выход» asks once and quits the app', async () => {
+    const calls: { cmd: string; args: unknown }[] = [];
+    mockWindows('main');
+    mockIPC((cmd, args) => {
+      calls.push({ cmd, args });
+      if (cmd === 'sessions_list') return [];
+      return cmd === 'app_new_window' ? 'main-2' : null;
+    });
+    await runAction({ type: 'newWindow' });
+    expect(calls[0]).toMatchObject({ cmd: 'app_new_window', args: { tab: null, atCursor: false } });
+    // Two windows: quitting is not closing this one.
+    useMainWindows.setState({ windows: ['main', 'main-2'] });
+    calls.length = 0;
+    await runAction({ type: 'quit' });
+    expect(calls.map((c) => c.cmd)).toEqual(['sessions_list', 'app_quit']);
+    resetWindowsForTesting();
   });
 
   it('opens About and the shortcuts window', async () => {

@@ -19,6 +19,7 @@
     "allow-diagnostic-report-export",
     "allow-ipc-ping",
     "allow-ipc-benchmark",
-    "allow-stream-ack"
+    "allow-stream-ack",
+    "allow-system-accent"
   ]
 }

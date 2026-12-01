@@ -28,6 +28,7 @@ import {
 } from './menuModel';
 import { OS } from './platform';
 import { actionById, currentBindings, subscribeBindings } from './shortcuts';
+import { useMainWindows } from './windows';
 
 /**
  * The macOS menu bar, built from `menuModel` with Tauri's menu API and kept in
@@ -47,6 +48,15 @@ import { actionById, currentBindings, subscribeBindings } from './shortcuts';
  * «Завершить» (the close question for live sessions); a predefined Quit would
  * end the app without it. Until this menu replaces it (a moment at start),
  * Tauri's default macOS menu is there, keeping Edit working.
+ *
+ * Several windows. macOS has one menu bar for the app. Every main window
+ * builds its own menu (its state: tabs, session, checks), and the window
+ * that got the focus last sets its menu as the app's (`menuOwner`, from the
+ * shell's `nexus://main-focused`): so the menu bar always acts on the main
+ * window in front, and stays on it while Settings is in front. A menu item
+ * reaches only the window that made it (Tauri routes an item's events to the
+ * creating WebView); a window that is not the owner ignores its own items as
+ * well, for the moment between a focus change and the new menu.
  *
  * Copy and paste. Edit's text items are the system's (`copy:`, `paste:` …) so
  * text fields behave natively. In the terminal ⌘C/⌘V are app chords (copy the
@@ -212,7 +222,9 @@ async function build(model: readonly MenuEntry[], about: AboutMetadata): Promise
             const rec = live.get(key);
             // A check item flips its own mark when chosen; the state decides it.
             if (rec && rec.checked !== undefined) rec.checked = !rec.checked;
-            if (def) void runActionFrom('menu', def).catch(report);
+            // Another window has the menu bar now: not ours to act on.
+            if (def && useMainWindows.getState().menuOwner)
+              void runActionFrom('menu', def).catch(report);
             schedule?.();
           },
         };
@@ -278,21 +290,32 @@ export function startNativeMenu(): () => void {
   let built: Built | null = null;
   let about: AboutMetadata | null = null;
   let queued = false;
+  /** The menu this window last made the app's. */
+  let installed: Menu | null = null;
 
   const sync = async () => {
     queued = false;
     if (stopped) return;
+    const owner = useMainWindows.getState().menuOwner;
     const model = buildMenuModel('macos', currentBindings(), menuContext());
     if (!built || built.shape !== menuShape(model)) {
       about ??= await aboutMetadata();
       const next = await build(model, about);
-      await next.menu.setAsAppMenu();
+      if (owner) {
+        await next.menu.setAsAppMenu();
+        installed = next.menu;
+      }
       const old = built;
       built = next;
       // The old menu is out of the menu bar: release it (its ids are unique,
       // so its handlers going away does not touch the new ones).
       if (old) for (const r of old.owned) void r.close().catch(() => {});
       return;
+    }
+    // This window came to the front: its menu goes into the menu bar.
+    if (owner && installed !== built.menu) {
+      await built.menu.setAsAppMenu();
+      installed = built.menu;
     }
     const updates: Promise<void>[] = [];
     const walk = (entries: readonly MenuEntry[], path: string) => {
@@ -337,6 +360,12 @@ export function startNativeMenu(): () => void {
   };
   const stops = [
     subscribeBindings(request),
+    useMainWindows.subscribe((s, prev) => {
+      if (s.menuOwner === prev.menuOwner) return;
+      // Another window put its menu in; ours goes back in when we are in front.
+      if (!s.menuOwner) installed = null;
+      request();
+    }),
     useLayout.subscribe(onState),
     useUi.subscribe(onState),
     useSessions.subscribe(onState),

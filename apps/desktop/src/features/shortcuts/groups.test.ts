@@ -27,7 +27,13 @@ describe('shortcuts window: groups', () => {
       OTHER_GROUP,
     ]);
     // Unbound commands (Создать → Сервер…, Открыть workspace…) are left out.
-    expect(ids(groups, 'Файл')).toEqual(['newTerminal', 'connect', 'saveWorkspace', 'closePane']);
+    expect(ids(groups, 'Файл')).toEqual([
+      'newWindow',
+      'newTerminal',
+      'connect',
+      'saveWorkspace',
+      'closePane',
+    ]);
     expect(keysOf(groups, 'newTerminal')).toEqual(['Ctrl+Shift+T']);
     // Alternates are shown too.
     expect(keysOf(groups, 'fontZoomIn')).toEqual(['Ctrl+=', 'Ctrl+Shift+=']);
@@ -50,7 +56,7 @@ describe('shortcuts window: groups', () => {
     ]);
     expect(keysOf(groups, 'quit')).toEqual(['Ctrl+Shift+Q']);
     // Labels are the registry's, as in Settings → Горячие клавиши.
-    expect(groups[0]!.rows[0]!.label).toBe('Новый терминал');
+    expect(groups[0]!.rows[1]!.label).toBe('Новый терминал');
   });
 
   it('shows the chord the OS handles for an unbound Quit on Windows', () => {

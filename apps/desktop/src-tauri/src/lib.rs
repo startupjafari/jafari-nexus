@@ -9,6 +9,8 @@ use tauri::{AppHandle, Emitter, Listener, Manager, Runtime};
 
 mod command_names;
 pub mod commands;
+pub mod main_windows;
+pub mod tray;
 pub mod window;
 
 pub use command_names::COMMANDS;
@@ -120,6 +122,15 @@ nexus_commands![
     diagnostic_report,
     diagnostic_report_export,
     app_open_window,
+    app_new_window,
+    app_take_window_payload,
+    app_window_sessions,
+    app_tab_detach,
+    app_session_adopt,
+    app_send_tab,
+    app_main_windows,
+    app_quit,
+    system_accent,
 ];
 
 /// A workspace for the UI to open as soon as it listens: `--workspace <id>`
@@ -152,6 +163,13 @@ impl StartupWorkspace {
         let mut slot = self.0.lock().unwrap_or_else(|p| p.into_inner());
         slot.taken = true;
         slot.id.take()
+    }
+
+    /// A new main window is being built (background mode, `tray.rs`): hold
+    /// requests again until its page takes the slot.
+    pub(crate) fn rearm(&self) {
+        let mut slot = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        slot.taken = false;
     }
 }
 
@@ -194,23 +212,30 @@ pub fn build<R: Runtime>(builder: tauri::Builder<R>, core: Arc<Core>) -> tauri::
         .manage(StartupWorkspace::default())
         .manage(Control::default())
         .manage(CloseGuard::default())
-        // Closing the main window with live sessions asks first; Settings and
-        // Diagnostics close without asking and go when the main window goes.
+        .manage(tray::Background::default())
+        .manage(main_windows::MainWindows::default())
+        // Closing a main window (`main`, `main-2`…) with live sessions asks
+        // first; a window that is not the last one ends its own sessions.
+        // Settings and Diagnostics close without asking and go with the last
+        // main window (main_windows.rs).
         .on_window_event(|w, event| {
-            if w.label() != "main" {
+            if !main_windows::is_main_label(w.label()) {
                 return;
             }
             match event {
                 tauri::WindowEvent::CloseRequested { api, .. } => window::guard_close(w, api),
-                tauri::WindowEvent::Destroyed => window::close_aux_windows(w.app_handle()),
+                tauri::WindowEvent::Destroyed => main_windows::on_destroyed(w),
+                tauri::WindowEvent::Focused(true) => main_windows::on_focused(w),
                 _ => {}
             }
         })
         .setup(|app| {
             forward_core_events(app.handle().clone());
+            tray::setup(app.handle());
             let handle = app.handle().clone();
-            app.listen(window::CLOSE_ACK_EVENT, move |_| {
-                handle.state::<CloseGuard>().ack();
+            app.listen(window::CLOSE_ACK_EVENT, move |event| {
+                let label = CloseGuard::ack_label(event.payload());
+                handle.state::<CloseGuard>().ack(label.as_deref());
             });
             let core = app.state::<Arc<Core>>().inner().clone();
             let handle = app.handle().clone();
@@ -263,35 +288,31 @@ fn forward_core_events<R: Runtime>(app: AppHandle<R>) {
 
 /// The main window from `tauri.conf.json` (`create: false` there). In
 /// Portable Mode its WebView storage lives next to the data, not in the OS
-/// profile (threat model T23). Built hidden, so the window-state plugin can
-/// put it back where it was before it is shown ([`window::show_restored`]).
-fn main_window<R: Runtime>(
-    app: &tauri::App<R>,
-    webview_dir: Option<std::path::PathBuf>,
-) -> tauri::Result<()> {
-    let Some(config) = app
-        .config()
-        .app
-        .windows
-        .iter()
-        .find(|w| w.label == "main")
-        .cloned()
-    else {
-        return Err(tauri::Error::WindowNotFound);
-    };
-    let mut builder =
-        tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?.visible(false);
-    if let Some(dir) = webview_dir {
-        builder = builder.data_directory(dir);
-    }
-    window::show_restored(&builder.build()?)
+/// profile (threat model T23; [`window::WebviewDataDir`] is managed before).
+/// Built hidden, so the window-state plugin can put it back where it was
+/// before it is shown ([`window::show_restored`]). «Новое окно» builds the
+/// others through the same function (`main_windows::build_main_window`).
+fn main_window<R: Runtime>(app: &tauri::App<R>) -> tauri::Result<()> {
+    main_windows::build_main_window(
+        app.handle(),
+        main_windows::MAIN_LABEL,
+        None,
+        main_windows::Placement::Restored,
+        None,
+    )
+    .map(drop)
 }
 
+/// The primary main window (`main_windows.rs`) comes forward: a second
+/// launch, `jafari workspace open`.
 fn bring_to_front<R: Runtime>(app: &AppHandle<R>) {
-    if let Some(w) = app.get_webview_window("main") {
+    if let Some(w) = main_windows::primary_window(app) {
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
+    } else {
+        // Background mode closed the last window: open one again.
+        tray::show_main(app);
     }
 }
 
@@ -343,14 +364,16 @@ pub fn run() {
         .ok()
         .filter(|dir| portable && !dir.exists());
     // Settings and Diagnostics open later with the same WebView storage.
-    app.manage(window::WebviewDataDir(webview_dir.clone()));
-    if let Err(e) = main_window(&app, webview_dir) {
+    app.manage(window::WebviewDataDir(webview_dir));
+    if let Err(e) = main_window(&app) {
         fatal(&format!("cannot open the window: {e}"));
     }
     if let Some(id) = startup_workspace_arg(std::env::args().skip(1)) {
         app.state::<StartupWorkspace>().hold(&id);
     }
     app.run(move |_app, event| {
+        // Background mode: the last window gone, the Dock icon clicked.
+        tray::on_run_event(_app, &event);
         if let tauri::RunEvent::Exit = event {
             drop(
                 _app.state::<Control>()

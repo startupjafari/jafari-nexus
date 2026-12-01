@@ -172,6 +172,29 @@ describe('layout store with the core', () => {
     expect(core.calls.filter((c) => c.cmd === 'session_close')).toHaveLength(closes);
   });
 
+  it('a tab moved to another window goes without ending its sessions', async () => {
+    const core = installFakeCore();
+    await useLayout.getState().newTab({ type: 'ssh', profileId: 'p1' });
+    const sid = activeSessionId()!;
+    const termTab = useLayout.getState().layout.activeTab!;
+    const sftpTab = useLayout.getState().addSftpTab({ profileId: 'p1', sessionId: sid });
+    await useFiles.getState().open(sftpTab, sid);
+
+    expect(useLayout.getState().detachTab(termTab)).toEqual([sid]);
+    const { layout } = useLayout.getState();
+    expect(layout.tabs.map((t) => t.id)).toEqual([sftpTab]);
+    expect(Object.keys(layout.panes)).toEqual([]);
+    // The session runs on in the other window: not closed, just not shown here.
+    expect(core.calls.some((c) => c.cmd === 'session_close')).toBe(false);
+    expect(useSessions.getState().sessions[sid]).toBeUndefined();
+    // The SFTP tab here waits for another connection; its channel is closed.
+    expect(layout.tabs[0]).toMatchObject({ kind: 'sftp', sessionId: null });
+    await vi.waitFor(() => expect(core.calls.some((c) => c.cmd === 'sftp_close')).toBe(true));
+    // An SFTP tab itself does not move.
+    expect(useLayout.getState().detachTab(sftpTab)).toEqual([]);
+    expect(useLayout.getState().layout.tabs).toHaveLength(1);
+  });
+
   it('asks before closing an SFTP tab with transfers in flight', async () => {
     installFakeCore();
     const tabId = useLayout.getState().addSftpTab({ profileId: 'p1', sessionId: 's1' });

@@ -15,8 +15,11 @@ import { useUi } from '../stores/ui';
 import { useStatusBar } from '../layouts/statusBarStore';
 import { openAbout } from './About';
 import { openAuxWindow } from './auxWindows';
+import { markQuit } from './background';
+import { requestQuit } from './closeGuard';
 import { isMac } from './platform';
 import type { ActionDef, AppAction } from './shortcuts';
+import { openNewWindow, useMainWindows } from './windows';
 
 /** Terminal font size bounds, as the core validates them (`terminal.fontSize`). */
 export const FONT_SIZE_MIN = 8;
@@ -151,11 +154,23 @@ export async function runAction(action: AppAction): Promise<void> {
     case 'openWorkspace':
       openPalette('workspaces');
       return;
-    // One window: closing it quits. Both ask first when sessions are live
-    // (CloseRequested → close guard); a predefined Quit item would not.
+    // Closing asks first when sessions are live (CloseRequested → close
+    // guard): this window's own, or all of them when it is the last one.
+    // A predefined Quit item would not ask.
     case 'closeWindow':
-    case 'quit':
       return windowCall((w) => w.close());
+    case 'newWindow':
+      return openNewWindow();
+    // Several windows: one question for all their sessions, then the app
+    // ends (`requestQuit`, an exit — never background mode). One window:
+    // quitting is closing it, told to the shell first so the close is not
+    // turned into background mode (tray.rs).
+    case 'quit':
+      if (useMainWindows.getState().windows.length > 1) return requestQuit();
+      return windowCall(async (w) => {
+        await markQuit();
+        await w.close();
+      });
     case 'minimize':
       return windowCall((w) => w.minimize());
     case 'toggleFullscreen':

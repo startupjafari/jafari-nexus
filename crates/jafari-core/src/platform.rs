@@ -1,5 +1,9 @@
 //! Facts about the machine the UI runs on that the WebView cannot see
-//! (Phase 8 performance hardening).
+//! (Phase 8 performance hardening; the OS accent colour, [`system_accent`]).
+
+mod accent;
+
+pub use accent::{SYSTEM_ACCENT_ENV, SystemAccent, system_accent};
 
 /// Overrides the detection: `1` = treat GL as software, `0` = as a GPU.
 pub const SOFTWARE_GL_ENV: &str = "JAFARI_NEXUS_SOFTWARE_GL";

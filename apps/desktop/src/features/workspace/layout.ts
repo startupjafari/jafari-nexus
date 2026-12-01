@@ -502,3 +502,58 @@ export function merge(state: LayoutState, extra: LayoutState): LayoutState {
     panes: { ...state.panes, ...extra.panes },
   };
 }
+
+// ---- moving a tab to another window ------------------------------------------
+//
+// A terminal tab travels in its saved form (`TabLayout`) plus the session of
+// each pane in leaf order: the receiving window rebuilds it with its own pane
+// and tab ids and attaches to the same sessions (`app/windows.ts`).
+
+export interface TabExport {
+  tab: TabLayout;
+  /** The session of each pane, depth-first leaf order (`null`: none yet). */
+  sessions: (string | null)[];
+}
+
+/** A terminal tab in its travelling form; `null` for an SFTP tab or none. */
+export function exportTab(state: LayoutState, tabId: string): TabExport | null {
+  const tab = state.tabs.find((t) => t.id === tabId);
+  if (!isTerminal(tab)) return null;
+  const saved = toWorkspaceLayout({ tabs: [tab], activeTab: tab.id, panes: state.panes });
+  return {
+    tab: saved.tabs[0]!,
+    sessions: leaves(tab.root).map((p) => state.panes[p]?.sessionId ?? null),
+  };
+}
+
+/**
+ * Adds a moved tab at `index` (the end by default; pinned tabs stay in
+ * front) and shows it; `null` when it is not a terminal tab.
+ */
+export function importTab(
+  state: LayoutState,
+  moved: TabExport,
+  index?: number,
+): { state: LayoutState; tabId: string } | null {
+  const extra = fromWorkspaceLayout({
+    version: LAYOUT_VERSION,
+    tabs: [moved.tab],
+    activeTab: 0,
+  });
+  const tab = extra.tabs[0];
+  if (!isTerminal(tab)) return null;
+  leaves(tab.root).forEach((p, i) => {
+    extra.panes[p] = { ...extra.panes[p]!, sessionId: moved.sessions[i] ?? null };
+  });
+  const tabs = [...state.tabs];
+  const at = index === undefined ? tabs.length : Math.max(0, Math.min(tabs.length, index));
+  tabs.splice(at, 0, tab);
+  return {
+    state: {
+      tabs: orderPinned(tabs),
+      activeTab: tab.id,
+      panes: { ...state.panes, ...extra.panes },
+    },
+    tabId: tab.id,
+  };
+}

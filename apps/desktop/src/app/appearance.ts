@@ -1,5 +1,6 @@
 import type { Theme, UiDensity } from '@jafari-nexus/shared-types';
 
+import { startSystemAccent } from './accent';
 import { resolveTheme, THEME_CACHE_KEY } from './theme';
 
 /**
@@ -40,11 +41,17 @@ export function applyDensity(density: UiDensity, root: HTMLElement = document.do
   }
 }
 
-/** Before the first render: theme and density from the cache or the OS. */
+/**
+ * Before the first render: theme and density from the cache or the OS, and
+ * the system accent (app/accent.ts) — the cached one at once, then it follows
+ * the setting and the OS for the life of the window. Every window's entry
+ * (`main.tsx`) calls this, so every window follows the accent.
+ */
 export function applyInitialAppearance(root: HTMLElement = document.documentElement) {
   const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)')?.matches ?? true;
   const theme = resolveTheme(cachedTheme(), prefersDark);
   root.dataset.theme = theme;
   root.classList.toggle('dark', theme === 'dark');
   root.dataset.density = cachedDensity();
+  startSystemAccent(root);
 }

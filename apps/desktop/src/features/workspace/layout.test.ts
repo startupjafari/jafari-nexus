@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
   EMPTY,
   activePane,
+  addSftpTab,
   addTab,
+  exportTab,
+  importTab,
   cycleTab,
   focusPane,
   fromWorkspaceLayout,
@@ -187,5 +190,44 @@ describe('workspace persistence', () => {
     const merged = merge(mine, other);
     expect(merged.tabs).toHaveLength(4);
     expect(merged.activeTab).toBe(other.activeTab);
+  });
+});
+
+describe('a tab moving to another window', () => {
+  it('travels with its splits, sizes, title and sessions, and arrives with new ids', () => {
+    let src = addTab(EMPTY, local('a'));
+    src = addTab(src, local('b'));
+    src = splitPane(src, 'b', 'row', ssh('c'));
+    src = setSizes(src, src.activeTab!, [], [0.7, 0.3]);
+    src = renameTab(src, src.activeTab!, 'deploy');
+    src = focusPane(src, 'b');
+    const moved = exportTab(src, src.activeTab!)!;
+    expect(moved.sessions).toEqual(['s-b', null]);
+    expect(moved.tab.title).toBe('deploy');
+
+    // Into a window with a pinned tab, dropped at the front.
+    let dst = addTab(EMPTY, local('x'));
+    dst = togglePin(dst, dst.activeTab!);
+    const result = importTab(dst, moved, 0)!;
+    const tabs = result.state.tabs;
+    // Pinned tabs stay in front; the new tab is shown.
+    expect(tabs.map((t) => t.pinned)).toEqual([true, false]);
+    expect(result.state.activeTab).toBe(result.tabId);
+    const arrived = term(result.state, 1);
+    expect(arrived.title).toBe('deploy');
+    const ids = leaves(arrived.root);
+    expect(ids).not.toContain('b');
+    expect(ids.map((p) => result.state.panes[p]!.sessionId)).toEqual(['s-b', null]);
+    expect(ids.map((p) => result.state.panes[p]!.spec.type)).toEqual(['local', 'ssh']);
+    expect(arrived.activePane).toBe(ids[0]);
+    expect(arrived.root.type === 'split' && arrived.root.sizes).toEqual([0.7, 0.3]);
+    // The window's own panes are untouched.
+    expect(result.state.panes.x).toEqual(dst.panes.x);
+  });
+
+  it('an SFTP tab stays in its window', () => {
+    const s = addSftpTab(addTab(EMPTY, local('a')), { profileId: 'p1', sessionId: 's-a' });
+    expect(exportTab(s, s.activeTab!)).toBeNull();
+    expect(exportTab(s, 'nope')).toBeNull();
   });
 });

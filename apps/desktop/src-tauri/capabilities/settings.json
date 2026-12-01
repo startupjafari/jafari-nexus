@@ -29,6 +29,7 @@
     "allow-vault-lock",
     "allow-known-hosts-list",
     "allow-known-host-delete",
-    "allow-known-hosts-import"
+    "allow-known-hosts-import",
+    "allow-system-accent"
   ]
 }

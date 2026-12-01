@@ -749,3 +749,124 @@ pub async fn app_open_window<R: tauri::Runtime>(
     crate::window::open_aux(&app, kind, pane.as_deref(), dark.unwrap_or(true))
         .map_err(|e| CoreError::Internal(format!("cannot open the window: {e}")).payload())
 }
+
+// ---- main windows (several; tabs moving between them) ------------------------
+
+use crate::main_windows::{self, DetachRequest, MainWindowInfo, MainWindows, TabHandoff};
+
+/// «Новое окно», or `tab` moved out of the calling window into a new one
+/// (placed under the pointer with `atCursor`). Returns the new label.
+#[tauri::command]
+pub async fn app_new_window<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::WebviewWindow<R>,
+    tab: Option<TabHandoff>,
+    at_cursor: Option<bool>,
+    dark: Option<bool>,
+) -> CmdResult<String> {
+    main_windows::new_window(
+        &app,
+        &window,
+        tab,
+        at_cursor.unwrap_or(false),
+        dark.unwrap_or(true),
+    )
+    .map_err(err)
+}
+
+/// The tab this window was opened for, once (`null` for «Новое окно»).
+#[tauri::command]
+pub fn app_take_window_payload<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
+    windows: tauri::State<'_, MainWindows>,
+) -> Option<String> {
+    windows.take_payload(window.label())
+}
+
+/// The sessions this window shows now (closing it ends those).
+#[tauri::command]
+pub fn app_window_sessions<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
+    windows: tauri::State<'_, MainWindows>,
+    ids: Vec<String>,
+) -> CmdResult<()> {
+    main_windows::report_command(&windows, window.label(), &ids).map_err(err)
+}
+
+/// Holds the output of a tab's sessions before the tab moves (its screens
+/// are copied after this returns).
+#[tauri::command]
+pub async fn app_tab_detach(
+    core: CoreState<'_>,
+    windows: tauri::State<'_, MainWindows>,
+    sessions: Vec<DetachRequest>,
+) -> CmdResult<()> {
+    main_windows::detach(&core, &windows, &sessions)
+        .await
+        .map_err(err)
+}
+
+/// Attaches this window to a session that moved here (held output first).
+#[tauri::command]
+pub async fn app_session_adopt<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
+    core: CoreState<'_>,
+    id: String,
+    on_output: Channel<InvokeResponseBody>,
+) -> CmdResult<()> {
+    main_windows::adopt_command(&window, &core, &id, on_output)
+        .await
+        .map_err(err)
+}
+
+/// Moves `tab` from the calling window into the open main window `to`.
+#[tauri::command]
+pub async fn app_send_tab<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::WebviewWindow<R>,
+    to: String,
+    tab: TabHandoff,
+) -> CmdResult<()> {
+    main_windows::send_tab(&app, window.label(), &to, tab).map_err(err)
+}
+
+/// The main windows with their titles («Переместить в окно»).
+#[tauri::command]
+pub async fn app_main_windows<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::WebviewWindow<R>,
+) -> Vec<MainWindowInfo> {
+    main_windows::list(&app, window.label())
+}
+
+/// «Выход» after the one question for every window's sessions (or with none
+/// live): the app ends, the core closes every session on exit. `confirmed`
+/// must be `true` — a stray call does not quit.
+#[tauri::command]
+pub fn app_quit<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    windows: tauri::State<'_, MainWindows>,
+    confirmed: bool,
+) -> CmdResult<()> {
+    if !confirmed {
+        return Err(CoreError::invalid("confirmed", "true").payload());
+    }
+    tracing::info!("quit requested");
+    windows.set_quitting();
+    app.exit(0);
+    Ok(())
+}
+
+// ---- appearance ----------------------------------------------------------------
+
+/// The accent colour picked in the OS (Windows, macOS, GNOME 47+), or `null`
+/// where there is none to follow — the UI then keeps the brand blue. Asked by
+/// every window at start and on focus when «Акцентный цвет системы» is on;
+/// the OS tools run on a blocking thread, answers are reused for a moment.
+#[tauri::command]
+pub async fn system_accent() -> Option<jafari_core::platform::SystemAccent> {
+    tauri::async_runtime::spawn_blocking(jafari_core::platform::system_accent)
+        .await
+        .ok()
+        .flatten()
+}

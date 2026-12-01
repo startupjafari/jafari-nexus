@@ -25,6 +25,7 @@
 | [0014](0014-productivity-safety-model.md) | Модель безопасности broadcast, snippets, логов сессий, истории и горячих клавиш | Accepted |
 | [0015](0015-terminal-rendering-software-gl.md) | Отрисовка терминалов и композитинг WebView без GPU | Accepted |
 | [0016](0016-release-update-portable.md) | Версии, сборки, обновления и Portable Mode | Accepted |
+| [0017](0017-ui-studenthub-design-system.md) | Интерфейс на дизайн-системе StudentHub | Accepted |
 
 ## Шаблон
 

@@ -3,6 +3,8 @@ import { useEffect } from 'react';
 import { Toasts } from '../components/Toasts';
 import { ConnectionsView } from '../features/connections/ConnectionsView';
 import { DiagnosticsView } from '../features/diagnostics/DiagnosticsView';
+import { FilesView } from '../features/files/FilesView';
+import { useFiles } from '../stores/files';
 import { SettingsView } from '../features/settings/SettingsView';
 import { allTerms } from '../features/terminal/registry';
 import { TERMINAL_THEMES, DEFAULT_FONT_STACK } from '../features/terminal/theme';
@@ -78,6 +80,9 @@ export function App() {
         case 'knownHostsChanged':
           useProfiles.getState().loadKnownHosts().catch(fail);
           break;
+        case 'transferChanged':
+          useFiles.getState().applyTransfer(event.transfer);
+          break;
         case 'secretsChanged':
           useProfiles.getState().loadSecrets().catch(fail);
           break;
@@ -107,6 +112,7 @@ export function App() {
         <TerminalView />
       </div>
       {view === 'connections' && <ConnectionsView />}
+      {view === 'files' && <FilesView />}
       {view === 'diagnostics' && <DiagnosticsView />}
       {view === 'settings' && <SettingsView />}
       <Toasts />

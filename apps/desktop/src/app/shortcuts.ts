@@ -23,7 +23,7 @@ export type AppAction =
   | { type: 'paste' };
 
 /** Sections in rail order; Ctrl+Shift+<n> opens the n-th. */
-export const SECTIONS: View[] = ['terminals', 'connections', 'diagnostics', 'settings'];
+export const SECTIONS: View[] = ['terminals', 'connections', 'files', 'diagnostics', 'settings'];
 
 type Chord = Pick<KeyboardEvent, 'ctrlKey' | 'shiftKey' | 'altKey' | 'metaKey' | 'code' | 'key'>;
 

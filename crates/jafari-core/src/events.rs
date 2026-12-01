@@ -29,6 +29,10 @@ pub enum CoreEvent {
     SecretsChanged,
     /// Named workspaces were saved or deleted.
     WorkspacesChanged,
+    /// A file transfer was queued, progressed or finished (throttled).
+    TransferChanged {
+        transfer: Box<jafari_sftp::TransferInfo>,
+    },
 }
 
 /// Broadcast bus. A slow subscriber loses old events (and is told how many)

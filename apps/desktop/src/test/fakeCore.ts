@@ -167,6 +167,56 @@ export function installFakeCore(seed: Partial<ConnectionGroup>[] = []) {
           return null;
         case 'workspaces_list':
           return [];
+        case 'local_home':
+          return '/home/me';
+        case 'local_list':
+          return a.path === '/home/me'
+            ? [
+                {
+                  name: 'docs',
+                  path: '/home/me/docs',
+                  kind: 'dir',
+                  size: 0,
+                  modified: 1,
+                  permissions: 0o755,
+                  linkTarget: null,
+                },
+                {
+                  name: 'a.txt',
+                  path: '/home/me/a.txt',
+                  kind: 'file',
+                  size: 5,
+                  modified: 1,
+                  permissions: 0o644,
+                  linkTarget: null,
+                },
+              ]
+            : [];
+        case 'sftp_open':
+          return { id: 'b1', sessionId: a.sessionId, home: '/srv' };
+        case 'sftp_list':
+          return [];
+        case 'transfer_upload':
+          return (a.localPaths as string[]).map((p, i) => ({
+            id: `t${i}`,
+            browserId: 'b1',
+            direction: 'upload',
+            localPath: p,
+            remotePath: `/srv/${p.split('/').pop()}`,
+            size: 5,
+            transferred: 0,
+            state: 'queued',
+            policy: a.policy,
+            error: null,
+            errorCode: null,
+            bytesPerSec: 0,
+            attempts: 0,
+          }));
+        case 'transfers_list':
+          return [];
+        case 'transfer_resolve':
+        case 'transfer_cancel':
+          return true;
         case 'secrets_status':
           return {
             keychainAvailable: false,

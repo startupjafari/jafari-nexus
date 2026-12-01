@@ -7,3 +7,5 @@ scripts/ssh-fixture.sh up
 # shellcheck disable=SC1091
 source target/ssh-fixture/env
 cargo test -p jafari-ssh --test openssh -- --test-threads=2 "$@"
+cargo test -p jafari-sftp --test openssh_sftp -- --test-threads=2 "$@"
+cargo test -p jafari-core --test sftp_over_session "$@"

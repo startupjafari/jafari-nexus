@@ -70,6 +70,27 @@ nexus_commands![
     workspace_autosave_put,
     workspace_autosave_get,
     profile_set_favorite,
+    sftp_open,
+    sftp_reopen,
+    sftp_close,
+    sftp_list,
+    sftp_mkdir,
+    sftp_rename,
+    sftp_remove,
+    sftp_chmod,
+    local_home,
+    local_list,
+    local_mkdir,
+    local_rename,
+    local_remove,
+    local_chmod,
+    transfer_upload,
+    transfer_download,
+    transfers_list,
+    transfer_cancel,
+    transfer_retry,
+    transfer_resolve,
+    transfers_clear,
 ];
 
 /// Adds the core, the IPC handler and the event bridge to a builder.
@@ -131,6 +152,7 @@ pub fn run() {
     app.run(move |_app, event| {
         if let tauri::RunEvent::Exit = event {
             // Close every terminal properly (ADR-0004) before the process ends.
+            core.files().shutdown();
             let reports = tauri::async_runtime::block_on(core.sessions().shutdown());
             let unconfirmed = reports.iter().filter(|r| !r.confirmed).count();
             tracing::info!(

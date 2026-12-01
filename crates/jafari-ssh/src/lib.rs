@@ -680,6 +680,19 @@ impl Connection {
         })
     }
 
+    /// Opens the `sftp` subsystem on a new channel of this connection.
+    pub async fn sftp_stream(&self) -> SshResult<russh::ChannelStream<Msg>> {
+        let ch = self
+            .handle
+            .channel_open_session()
+            .await
+            .map_err(|e| SshError::Channel(e.to_string()))?;
+        ch.request_subsystem(true, "sftp")
+            .await
+            .map_err(|e| SshError::Channel(format!("sftp subsystem refused: {e}")))?;
+        Ok(ch.into_stream())
+    }
+
     pub fn is_closed(&self) -> bool {
         self.handle.is_closed() || self.jump.as_ref().is_some_and(|j| j.is_closed())
     }

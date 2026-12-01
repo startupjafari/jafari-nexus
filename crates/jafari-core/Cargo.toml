@@ -12,6 +12,7 @@ jafari-storage.workspace = true
 jafari-pty.workspace = true
 jafari-security.workspace = true
 jafari-ssh.workspace = true
+jafari-sftp.workspace = true
 tokio.workspace = true
 serde.workspace = true
 serde_json.workspace = true

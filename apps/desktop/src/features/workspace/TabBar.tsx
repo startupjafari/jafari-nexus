@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Columns2,
+  FolderTree,
   Globe,
   MoreHorizontal,
   Pencil,
@@ -21,6 +22,7 @@ import { useLayout } from '../../stores/layout';
 import { useProfiles } from '../../stores/profiles';
 import { useSessions } from '../../stores/sessions';
 import { useUi } from '../../stores/ui';
+import { useFiles } from '../../stores/files';
 import { GROUP_COLORS } from '../connections/GroupDialog';
 import { leaves, type TabState } from './layout';
 import { tabTitle } from './titles';
@@ -89,6 +91,8 @@ export function TabBar() {
 
   const tabMenu = (tab: TabState): MenuEntry[] => {
     const panes = leaves(tab.root);
+    const activeSid = layout.panes[tab.activePane]?.sessionId;
+    const session = activeSid ? sessions[activeSid] : undefined;
     const others = layout.tabs.filter((t) => t.id !== tab.id);
     return [
       {
@@ -153,6 +157,20 @@ export function TabBar() {
         icon: <SquareArrowOutUpRight size={13} />,
         onSelect: () => store.movePaneToTab(tab.activePane, o.id),
       })),
+      ...(session?.kind.type === 'ssh'
+        ? [
+            'separator' as const,
+            {
+              label: 'Открыть SFTP для этой сессии',
+              icon: <FolderTree size={13} />,
+              disabled: session.state !== 'connected',
+              onSelect: () => {
+                useUi.getState().setView('files');
+                void useFiles.getState().openFor(session.id);
+              },
+            },
+          ]
+        : []),
       'separator',
       {
         label: 'Закрыть вкладку',

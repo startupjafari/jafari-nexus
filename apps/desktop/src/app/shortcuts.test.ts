@@ -35,7 +35,8 @@ describe('appShortcut', () => {
     expect(key('KeyC')).toEqual({ type: 'copy' });
     expect(key('KeyV')).toEqual({ type: 'paste' });
     expect(key('Digit1')).toEqual({ type: 'nav', view: 'terminals' });
-    expect(key('Digit4')).toEqual({ type: 'nav', view: 'settings' });
+    expect(key('Digit3')).toEqual({ type: 'nav', view: 'files' });
+    expect(key('Digit5')).toEqual({ type: 'nav', view: 'settings' });
     expect(key('Tab', { shiftKey: false })).toEqual({ type: 'nextTab' });
     expect(key('Tab')).toEqual({ type: 'prevTab' });
   });

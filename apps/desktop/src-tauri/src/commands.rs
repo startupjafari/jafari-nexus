@@ -415,3 +415,139 @@ pub async fn profile_set_favorite(
 ) -> CmdResult<SshProfile> {
     core.set_favorite(id, favorite).await.map_err(err)
 }
+
+// ---- files (SFTP + local) and transfers -------------------------------------
+
+use jafari_core::files::SftpBrowser;
+use jafari_core::sftp::{ConflictPolicy, FileEntry, TransferInfo};
+
+#[tauri::command]
+pub async fn sftp_open(core: CoreState<'_>, session_id: String) -> CmdResult<SftpBrowser> {
+    core.sftp_open(&session_id).await.map_err(err)
+}
+#[tauri::command]
+pub async fn sftp_reopen(core: CoreState<'_>, browser_id: String) -> CmdResult<SftpBrowser> {
+    core.sftp_reopen(&browser_id).await.map_err(err)
+}
+#[tauri::command]
+pub fn sftp_close(core: CoreState<'_>, browser_id: String) {
+    core.files().close(&browser_id);
+}
+#[tauri::command]
+pub async fn sftp_list(
+    core: CoreState<'_>,
+    browser_id: String,
+    path: String,
+) -> CmdResult<Vec<FileEntry>> {
+    core.files().list(&browser_id, &path).await.map_err(err)
+}
+#[tauri::command]
+pub async fn sftp_mkdir(
+    core: CoreState<'_>,
+    browser_id: String,
+    dir: String,
+    name: String,
+) -> CmdResult<String> {
+    core.files()
+        .mkdir(&browser_id, &dir, &name)
+        .await
+        .map_err(err)
+}
+#[tauri::command]
+pub async fn sftp_rename(
+    core: CoreState<'_>,
+    browser_id: String,
+    path: String,
+    name: String,
+) -> CmdResult<String> {
+    core.files()
+        .rename(&browser_id, &path, &name)
+        .await
+        .map_err(err)
+}
+#[tauri::command]
+pub async fn sftp_remove(core: CoreState<'_>, browser_id: String, path: String) -> CmdResult<()> {
+    core.files().remove(&browser_id, &path).await.map_err(err)
+}
+#[tauri::command]
+pub async fn sftp_chmod(
+    core: CoreState<'_>,
+    browser_id: String,
+    path: String,
+    mode: u32,
+) -> CmdResult<()> {
+    core.files()
+        .chmod(&browser_id, &path, mode)
+        .await
+        .map_err(err)
+}
+#[tauri::command]
+pub fn local_home(core: CoreState<'_>) -> String {
+    core.files().local_home()
+}
+#[tauri::command]
+pub async fn local_list(core: CoreState<'_>, path: String) -> CmdResult<Vec<FileEntry>> {
+    core.files().local_list(&path).await.map_err(err)
+}
+#[tauri::command]
+pub async fn local_mkdir(core: CoreState<'_>, dir: String, name: String) -> CmdResult<String> {
+    core.files().local_mkdir(&dir, &name).await.map_err(err)
+}
+#[tauri::command]
+pub async fn local_rename(core: CoreState<'_>, path: String, name: String) -> CmdResult<String> {
+    core.files().local_rename(&path, &name).await.map_err(err)
+}
+#[tauri::command]
+pub async fn local_remove(core: CoreState<'_>, path: String) -> CmdResult<()> {
+    core.files().local_remove(&path).await.map_err(err)
+}
+#[tauri::command]
+pub async fn local_chmod(core: CoreState<'_>, path: String, mode: u32) -> CmdResult<()> {
+    core.files().local_chmod(&path, mode).await.map_err(err)
+}
+#[tauri::command]
+pub async fn transfer_upload(
+    core: CoreState<'_>,
+    browser_id: String,
+    local_paths: Vec<String>,
+    remote_dir: String,
+    policy: ConflictPolicy,
+) -> CmdResult<Vec<TransferInfo>> {
+    core.files()
+        .upload(&browser_id, &local_paths, &remote_dir, policy)
+        .await
+        .map_err(err)
+}
+#[tauri::command]
+pub async fn transfer_download(
+    core: CoreState<'_>,
+    browser_id: String,
+    remote_paths: Vec<String>,
+    local_dir: String,
+    policy: ConflictPolicy,
+) -> CmdResult<Vec<TransferInfo>> {
+    core.files()
+        .download(&browser_id, &remote_paths, &local_dir, policy)
+        .await
+        .map_err(err)
+}
+#[tauri::command]
+pub fn transfers_list(core: CoreState<'_>) -> Vec<TransferInfo> {
+    core.files().transfers()
+}
+#[tauri::command]
+pub fn transfer_cancel(core: CoreState<'_>, id: String) -> bool {
+    core.files().cancel(&id)
+}
+#[tauri::command]
+pub fn transfer_retry(core: CoreState<'_>, id: String) -> CmdResult<TransferInfo> {
+    core.files().retry(&id).map_err(err)
+}
+#[tauri::command]
+pub fn transfer_resolve(core: CoreState<'_>, id: String, policy: ConflictPolicy) -> bool {
+    core.files().resolve(&id, policy)
+}
+#[tauri::command]
+pub fn transfers_clear(core: CoreState<'_>) {
+    core.files().clear_finished();
+}

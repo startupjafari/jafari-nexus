@@ -173,6 +173,12 @@ impl Actor {
                         let _ = reply.send(self.pty.resize(cols, rows).map_err(pty_error));
                     }
                     Some(Command::Attach(sink)) => self.pump.attach(sink),
+                    Some(Command::Sftp(reply)) => {
+                        let _ = reply.send(Err(CoreError::domain(
+                            "sftp.unavailable",
+                            "SFTP needs an SSH session",
+                        )));
+                    }
                     Some(Command::Reconnect { reply, .. }) => {
                         let _ = reply.send(Err(CoreError::Conflict(
                             "local terminals cannot reconnect; open a new one".into(),

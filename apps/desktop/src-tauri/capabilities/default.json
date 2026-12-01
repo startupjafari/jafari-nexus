@@ -45,6 +45,27 @@
     "allow-workspace-delete",
     "allow-workspace-autosave-put",
     "allow-workspace-autosave-get",
-    "allow-profile-set-favorite"
+    "allow-profile-set-favorite",
+    "allow-sftp-open",
+    "allow-sftp-reopen",
+    "allow-sftp-close",
+    "allow-sftp-list",
+    "allow-sftp-mkdir",
+    "allow-sftp-rename",
+    "allow-sftp-remove",
+    "allow-sftp-chmod",
+    "allow-local-home",
+    "allow-local-list",
+    "allow-local-mkdir",
+    "allow-local-rename",
+    "allow-local-remove",
+    "allow-local-chmod",
+    "allow-transfer-upload",
+    "allow-transfer-download",
+    "allow-transfers-list",
+    "allow-transfer-cancel",
+    "allow-transfer-retry",
+    "allow-transfer-resolve",
+    "allow-transfers-clear"
   ]
 }

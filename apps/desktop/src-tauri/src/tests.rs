@@ -516,3 +516,28 @@ fn workspace_round_trip_over_ipc() {
     assert_eq!(err["code"], "validation.invalid");
     invoke(&w, "workspace_delete", json!({"id": id})).unwrap();
 }
+
+#[test]
+fn local_files_over_ipc() {
+    let (dir, _app, w) = app();
+    let root = dir.path().display().to_string();
+    let made = invoke(&w, "local_mkdir", json!({"dir": root, "name": "папка"})).unwrap();
+    assert!(made.as_str().unwrap().ends_with("папка"));
+    let err = invoke(&w, "local_mkdir", json!({"dir": root, "name": "../escape"})).unwrap_err();
+    assert_eq!(err["code"], "sftp.invalid_path");
+    let list = invoke(&w, "local_list", json!({"path": root})).unwrap();
+    assert!(
+        list.as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["name"] == "папка" && e["kind"] == "dir")
+    );
+    let err = invoke(&w, "local_list", json!({"path": "relative"})).unwrap_err();
+    assert_eq!(err["code"], "sftp.invalid_path");
+    assert!(invoke(&w, "local_home", json!({})).unwrap().is_string());
+    assert_eq!(invoke(&w, "transfers_list", json!({})).unwrap(), json!([]));
+    let err = invoke(&w, "sftp_list", json!({"browserId": "nope", "path": "/"})).unwrap_err();
+    assert_eq!(err["code"], "not_found");
+    let err = invoke(&w, "sftp_open", json!({"sessionId": "nope"})).unwrap_err();
+    assert_eq!(err["code"], "not_found");
+}

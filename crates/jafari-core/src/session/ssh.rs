@@ -345,6 +345,13 @@ impl Actor {
                 let _ = reply.send(Ok(()));
                 Some(Outcome::Reconnect)
             }
+            Some(Command::Sftp(reply)) => {
+                let _ = reply.send(Err(CoreError::domain(
+                    "sftp.not_connected",
+                    "the SSH session is not connected",
+                )));
+                None
+            }
         }
     }
 
@@ -512,6 +519,17 @@ impl Actor {
                     }
                     Some(Command::Reconnect { reply, .. }) => {
                         let _ = reply.send(Err(CoreError::Conflict("already connected".into())));
+                    }
+                    Some(Command::Sftp(reply)) => {
+                        // Opening the channel is quick; done inline so the
+                        // connection is guaranteed alive while it happens.
+                        let r = match conn.sftp_stream().await {
+                            Ok(stream) => jafari_sftp::RemoteFs::connect(stream)
+                                .await
+                                .map_err(|e| CoreError::domain(e.code(), e.to_string())),
+                            Err(e) => Err(CoreError::domain(e.code(), e.to_string())),
+                        };
+                        let _ = reply.send(r);
                     }
                     other => if let Some(Outcome::Close(reply)) = self.common(other) {
                         writer.close().await;

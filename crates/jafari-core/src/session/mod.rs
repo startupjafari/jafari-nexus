@@ -110,6 +110,8 @@ pub(crate) enum Command {
         creds: SshCredentials,
         reply: oneshot::Sender<CoreResult<()>>,
     },
+    /// Opens an SFTP session on the live SSH connection.
+    Sftp(oneshot::Sender<CoreResult<jafari_sftp::RemoteFs>>),
     Close(oneshot::Sender<CloseReport>),
 }
 
@@ -193,6 +195,14 @@ impl SessionManager {
         let id = uuid::Uuid::new_v4().to_string();
         let started = ssh::start(id.clone(), spawn, sink, self.ctx.clone()).await?;
         Ok(self.register(id, started))
+    }
+
+    /// SFTP over a connected SSH session (no second login).
+    pub async fn open_sftp(&self, id: &str) -> CoreResult<jafari_sftp::RemoteFs> {
+        let (reply, rx) = oneshot::channel();
+        self.send(id, Command::Sftp(reply)).await?;
+        rx.await
+            .map_err(|_| CoreError::Conflict("session is closing".into()))?
     }
 
     /// Retries a disconnected or failed SSH session.

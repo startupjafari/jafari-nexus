@@ -67,6 +67,18 @@ export function describeError(e: unknown): string {
       return `ssh-agent недоступен: ${err.message}`;
     case 'ssh.disconnected':
       return 'Соединение потеряно.';
+    case 'sftp.not_found':
+      return 'Файл или каталог не найден.';
+    case 'sftp.permission_denied':
+      return `Нет прав: ${err.message.replace(/^permission denied: /, '')}`;
+    case 'sftp.exists':
+      return 'Объект с таким именем уже существует.';
+    case 'sftp.invalid_path':
+      return 'Недопустимое имя или путь.';
+    case 'sftp.disconnected':
+      return 'SFTP-соединение потеряно.';
+    case 'sftp.not_connected':
+      return 'SSH-сессия не подключена.';
     case 'secrets.vault_locked':
       return 'Хранилище паролей заблокировано — введите мастер-пароль.';
     case 'secrets.wrong_master_password':

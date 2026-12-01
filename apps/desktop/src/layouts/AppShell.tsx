@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { Activity, Network, Settings2, SquareTerminal } from 'lucide-react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { Activity, FolderTree, Network, Settings2, SquareTerminal } from 'lucide-react';
 
 import { SECTIONS } from '../app/shortcuts';
 import { useUi, type View } from '../stores/ui';
@@ -7,12 +7,23 @@ import { useUi, type View } from '../stores/ui';
 const META: Record<View, { label: string; icon: ReactNode }> = {
   terminals: { label: 'Терминалы', icon: <SquareTerminal size={18} /> },
   connections: { label: 'Подключения', icon: <Network size={18} /> },
+  files: { label: 'Файлы (SFTP)', icon: <FolderTree size={18} /> },
   diagnostics: { label: 'Диагностика', icon: <Activity size={18} /> },
   settings: { label: 'Настройки', icon: <Settings2 size={18} /> },
 };
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { view, setView } = useUi();
+  const main = useRef<HTMLElement>(null);
+  const first = useRef(true);
+  // Switching sections moves keyboard focus to the start of the content.
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    if (!main.current?.contains(document.activeElement)) main.current?.focus();
+  }, [view]);
   return (
     <div className="flex h-full">
       <nav
@@ -42,7 +53,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           </button>
         ))}
       </nav>
-      <main className="flex min-w-0 flex-1 flex-col">{children}</main>
+      <main ref={main} tabIndex={-1} className="flex min-w-0 flex-1 flex-col focus:outline-none">
+        {children}
+      </main>
     </div>
   );
 }

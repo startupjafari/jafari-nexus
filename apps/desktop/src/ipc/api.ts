@@ -17,6 +17,10 @@ import type {
   SshProfileInput,
   Workspace,
   WorkspaceLayout,
+  ConflictPolicy,
+  FileEntry,
+  SftpBrowser,
+  TransferInfo,
 } from '@jafari-nexus/shared-types';
 
 /** Secrets typed for one connection attempt: sent to the core, never returned. */
@@ -123,6 +127,43 @@ export const api = {
   vaultCreate: (master: string) => call<SecretStatus>('vault_create', { master }),
   vaultUnlock: (master: string) => call<SecretStatus>('vault_unlock', { master }),
   vaultLock: () => call<SecretStatus>('vault_lock'),
+
+  sftpOpen: (sessionId: string) => call<SftpBrowser>('sftp_open', { sessionId }),
+  sftpReopen: (browserId: string) => call<SftpBrowser>('sftp_reopen', { browserId }),
+  sftpClose: (browserId: string) => call<void>('sftp_close', { browserId }),
+  sftpList: (browserId: string, path: string) =>
+    call<FileEntry[]>('sftp_list', { browserId, path }),
+  sftpMkdir: (browserId: string, dir: string, name: string) =>
+    call<string>('sftp_mkdir', { browserId, dir, name }),
+  sftpRename: (browserId: string, path: string, name: string) =>
+    call<string>('sftp_rename', { browserId, path, name }),
+  sftpRemove: (browserId: string, path: string) => call<void>('sftp_remove', { browserId, path }),
+  sftpChmod: (browserId: string, path: string, mode: number) =>
+    call<void>('sftp_chmod', { browserId, path, mode }),
+  localHome: () => call<string>('local_home'),
+  localList: (path: string) => call<FileEntry[]>('local_list', { path }),
+  localMkdir: (dir: string, name: string) => call<string>('local_mkdir', { dir, name }),
+  localRename: (path: string, name: string) => call<string>('local_rename', { path, name }),
+  localRemove: (path: string) => call<void>('local_remove', { path }),
+  localChmod: (path: string, mode: number) => call<void>('local_chmod', { path, mode }),
+  transferUpload: (
+    browserId: string,
+    localPaths: string[],
+    remoteDir: string,
+    policy: ConflictPolicy,
+  ) => call<TransferInfo[]>('transfer_upload', { browserId, localPaths, remoteDir, policy }),
+  transferDownload: (
+    browserId: string,
+    remotePaths: string[],
+    localDir: string,
+    policy: ConflictPolicy,
+  ) => call<TransferInfo[]>('transfer_download', { browserId, remotePaths, localDir, policy }),
+  transfersList: () => call<TransferInfo[]>('transfers_list'),
+  transferCancel: (id: string) => call<boolean>('transfer_cancel', { id }),
+  transferRetry: (id: string) => call<TransferInfo>('transfer_retry', { id }),
+  transferResolve: (id: string, policy: ConflictPolicy) =>
+    call<boolean>('transfer_resolve', { id, policy }),
+  transfersClear: () => call<void>('transfers_clear'),
 
   /** Streams binary frames to `onFrame`; each frame is acknowledged after processing. */
   ipcBenchmark: (

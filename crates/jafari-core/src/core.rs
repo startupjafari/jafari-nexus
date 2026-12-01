@@ -13,6 +13,7 @@ use ts_rs::TS;
 
 use crate::bench::{self, BenchReport, BenchRequest, FrameSink};
 use crate::events::{CoreEvent, EventBus};
+use crate::files::{Files, SharedFiles};
 use crate::flow::StreamRegistry;
 use crate::hostkeys::{HostKeys, presented};
 use crate::session::{Ctx, SessionManager};
@@ -61,6 +62,7 @@ pub struct Core {
     sessions: SessionManager,
     secrets: Arc<SecretStore>,
     host_keys: HostKeys,
+    files: SharedFiles,
 }
 
 impl Core {
@@ -101,6 +103,7 @@ impl Core {
             paths,
             storage,
             sessions,
+            files: Arc::new(Files::new(events.clone())),
             events,
             streams,
             secrets,
@@ -118,6 +121,19 @@ impl Core {
 
     pub fn sessions(&self) -> &SessionManager {
         &self.sessions
+    }
+
+    /// SFTP browsers, the local side and the transfer queue.
+    pub fn files(&self) -> &Files {
+        &self.files
+    }
+
+    pub async fn sftp_open(&self, session_id: &str) -> CoreResult<crate::files::SftpBrowser> {
+        self.files.open(&self.sessions, session_id).await
+    }
+
+    pub async fn sftp_reopen(&self, browser: &str) -> CoreResult<crate::files::SftpBrowser> {
+        self.files.reopen(&self.sessions, browser).await
     }
 
     pub fn paths(&self) -> &Paths {

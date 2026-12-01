@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type View = 'terminals' | 'connections' | 'settings' | 'diagnostics';
+export type View = 'terminals' | 'connections' | 'files' | 'settings' | 'diagnostics';
 
 interface UiState {
   view: View;

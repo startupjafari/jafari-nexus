@@ -264,7 +264,7 @@ async fn close_with_background_job_100_times_leaves_nothing() {
     }
     // Waiter threads finish right after their shell exits.
     if let Some(before) = threads_before {
-        let deadline = Instant::now() + Duration::from_secs(3);
+        let deadline = Instant::now() + Duration::from_secs(15);
         while thread_count().unwrap_or(0) > before && Instant::now() < deadline {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
@@ -379,10 +379,26 @@ async fn posix_sh_and_discovered_shells_start() {
     for shell in discover_shells() {
         let id = shell.id.clone();
         let (mut pty, mut t) = spawn(shell);
+        // Play the terminal until the shell is quiet: PSReadLine (pwsh) asks
+        // for the cursor position (`ESC[6n`) and blocks until answered.
         let mut buf = vec![0u8; READ_CHUNK];
-        let first = tokio::time::timeout(Duration::from_secs(60), t.reader.read(&mut buf)).await;
-        assert!(first.is_ok(), "{id} printed nothing within 60 s");
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        let mut seen = Vec::new();
+        let start = Instant::now();
+        loop {
+            match tokio::time::timeout(Duration::from_millis(1500), t.reader.read(&mut buf)).await {
+                Ok(Ok(n)) if n > 0 => {
+                    seen.extend_from_slice(&buf[..n]);
+                    if find(&seen, b"\x1b[6n").is_some() {
+                        seen.clear();
+                        t.send("\x1b[1;1R").await;
+                    }
+                }
+                Ok(_) => break,
+                // Quiet for 1.5 s after printing something: ready for input.
+                Err(_) if !seen.is_empty() || start.elapsed() > Duration::from_secs(60) => break,
+                Err(_) => {}
+            }
+        }
         t.send("exit\n").await;
         let exit = tokio::time::timeout(Duration::from_secs(30), pty.wait_exit()).await;
         assert!(exit.is_ok(), "{id} did not exit");

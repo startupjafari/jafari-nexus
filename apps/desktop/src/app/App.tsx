@@ -5,6 +5,7 @@ import { ConnectionsView } from '../features/connections/ConnectionsView';
 import { DiagnosticsView } from '../features/diagnostics/DiagnosticsView';
 import { FilesView } from '../features/files/FilesView';
 import { useFiles } from '../stores/files';
+import { useTunnels } from '../stores/tunnels';
 import { SettingsView } from '../features/settings/SettingsView';
 import { allTerms } from '../features/terminal/registry';
 import { TERMINAL_THEMES, DEFAULT_FONT_STACK } from '../features/terminal/theme';
@@ -79,6 +80,12 @@ export function App() {
           break;
         case 'knownHostsChanged':
           useProfiles.getState().loadKnownHosts().catch(fail);
+          break;
+        case 'tunnelChanged':
+          useTunnels.getState().applyStatus(event.status);
+          break;
+        case 'tunnelsChanged':
+          useTunnels.getState().load().catch(fail);
           break;
         case 'transferChanged':
           useFiles.getState().applyTransfer(event.transfer);

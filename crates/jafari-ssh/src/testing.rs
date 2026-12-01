@@ -36,11 +36,18 @@ impl std::fmt::Debug for TestServer {
     }
 }
 
+/// Listener tasks of active `tcpip-forward` requests, by port.
+type Forwards = Arc<Mutex<Vec<(u32, JoinHandle<()>)>>>;
+
 #[derive(Clone)]
 struct Handler {
     password: String,
     size: (u32, u32),
     line: Vec<u8>,
+    /// Listeners opened by `tcpip-forward`, by port.
+    forwards: Forwards,
+    /// Channels running the toy shell; forwarded channels are not echoed.
+    shells: std::collections::HashSet<ChannelId>,
 }
 
 impl TestServer {
@@ -73,6 +80,8 @@ impl TestServer {
                         password: password.clone(),
                         size: (80, 24),
                         line: Vec::new(),
+                        forwards: Arc::default(),
+                        shells: Default::default(),
                     };
                     let config = config.clone();
                     // russh runs the session on its own task; a proxy in front
@@ -169,6 +178,7 @@ impl russh::server::Handler for Handler {
         channel: ChannelId,
         session: &mut Session,
     ) -> Result<(), Self::Error> {
+        self.shells.insert(channel);
         session.channel_success(channel)?;
         session.data(channel, b"nexus-test-shell\r\n$ ".to_vec())?;
         Ok(())
@@ -188,12 +198,97 @@ impl russh::server::Handler for Handler {
         Ok(())
     }
 
+    /// Local forwards / SOCKS: connect where the client asked and pipe.
+    async fn channel_open_direct_tcpip(
+        &mut self,
+        channel: Channel<Msg>,
+        host: &str,
+        port: u32,
+        _orig: &str,
+        _orig_port: u32,
+        reply: russh::server::ChannelOpenHandle,
+        _session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        match tokio::net::TcpStream::connect(format!("{host}:{port}")).await {
+            Ok(mut tcp) => {
+                reply.accept().await;
+                tokio::spawn(async move {
+                    let mut stream = channel.into_stream();
+                    let _ = tokio::io::copy_bidirectional(&mut stream, &mut tcp).await;
+                });
+            }
+            Err(_) => reply.reject(russh::ChannelOpenFailure::ConnectFailed).await,
+        }
+        Ok(())
+    }
+
+    /// Remote forwards: listen and open forwarded-tcpip channels back.
+    async fn tcpip_forward(
+        &mut self,
+        address: &str,
+        port: &mut u32,
+        session: &mut Session,
+    ) -> Result<bool, Self::Error> {
+        let Ok(listener) = tokio::net::TcpListener::bind(format!("{address}:{port}")).await else {
+            return Ok(false);
+        };
+        let bound = listener
+            .local_addr()
+            .map(|a| u32::from(a.port()))
+            .unwrap_or(*port);
+        *port = bound;
+        let handle = session.handle();
+        let address = address.to_owned();
+        let task = tokio::spawn(async move {
+            while let Ok((mut tcp, peer)) = listener.accept().await {
+                let handle = handle.clone();
+                let address = address.clone();
+                tokio::spawn(async move {
+                    if let Ok(ch) = handle
+                        .channel_open_forwarded_tcpip(
+                            address,
+                            bound,
+                            peer.ip().to_string(),
+                            u32::from(peer.port()),
+                        )
+                        .await
+                    {
+                        let mut stream = ch.into_stream();
+                        let _ = tokio::io::copy_bidirectional(&mut stream, &mut tcp).await;
+                    }
+                });
+            }
+        });
+        self.forwards.lock().unwrap().push((bound, task));
+        Ok(true)
+    }
+
+    async fn cancel_tcpip_forward(
+        &mut self,
+        _address: &str,
+        port: u32,
+        _session: &mut Session,
+    ) -> Result<bool, Self::Error> {
+        self.forwards.lock().unwrap().retain(|(p, t)| {
+            if *p == port {
+                t.abort();
+                false
+            } else {
+                true
+            }
+        });
+        Ok(true)
+    }
+
     async fn data(
         &mut self,
         channel: ChannelId,
         data: &[u8],
         session: &mut Session,
     ) -> Result<(), Self::Error> {
+        if !self.shells.contains(&channel) {
+            return Ok(());
+        }
         // Echo like a tty in canonical mode, then act on complete lines.
         session.data(channel, data.to_vec())?;
         for &b in data {

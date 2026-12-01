@@ -7,6 +7,7 @@ members = [
     "crates/jafari-security",
     "crates/jafari-ssh",
     "crates/jafari-sftp",
+    "crates/jafari-tunnels",
     "apps/desktop/src-tauri",
 ]
 # The Phase 0 spike is standalone and stays out of the product workspace.
@@ -26,6 +27,7 @@ jafari-pty = { path = "crates/jafari-pty" }
 jafari-security = { path = "crates/jafari-security" }
 jafari-ssh = { path = "crates/jafari-ssh" }
 jafari-sftp = { path = "crates/jafari-sftp" }
+jafari-tunnels = { path = "crates/jafari-tunnels" }
 
 tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "net", "fs"] }
 serde = { version = "1.0", features = ["derive"] }

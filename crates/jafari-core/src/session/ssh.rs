@@ -25,7 +25,7 @@ use crate::hostkeys::StorageVerifier;
 use crate::{CoreError, CoreResult};
 
 /// Delays between automatic reconnect attempts.
-const BACKOFF: &[Duration] = &[
+pub(crate) const BACKOFF: &[Duration] = &[
     Duration::from_millis(500),
     Duration::from_secs(1),
     Duration::from_secs(2),
@@ -413,41 +413,12 @@ impl Actor {
     fn plan(
         &self,
     ) -> impl std::future::Future<Output = Result<Plan, ConnectFailure>> + Send + use<> {
-        let secrets = self.ctx.secrets.clone();
-        let profile = self.profile.clone();
-        let jump = self.jump.clone();
-        let creds = self.creds.clone();
-        async move {
-            let target = target_for(
-                &secrets,
-                &profile,
-                creds.password.clone(),
-                creds.passphrase.clone(),
-            )
-            .await?;
-            let jump = match &jump {
-                Some(j) => Some(
-                    target_for(
-                        &secrets,
-                        j,
-                        creds.jump_password.clone(),
-                        creds.jump_passphrase.clone(),
-                    )
-                    .await?,
-                ),
-                None => None,
-            };
-            Ok(Plan {
-                target,
-                jump,
-                options: Options {
-                    connect_timeout: Duration::from_secs(u64::from(profile.connect_timeout_secs)),
-                    keepalive_interval: (profile.keepalive_secs > 0)
-                        .then(|| Duration::from_secs(u64::from(profile.keepalive_secs))),
-                    keepalive_max: profile.keepalive_max as usize,
-                },
-            })
-        }
+        plan_for(
+            self.ctx.secrets.clone(),
+            self.profile.clone(),
+            self.jump.clone(),
+            self.creds.clone(),
+        )
     }
 
     async fn on_connected(&mut self) {
@@ -560,34 +531,87 @@ impl Actor {
     }
 
     fn error_payload(&self, failure: ConnectFailure) -> CoreError {
-        match failure {
-            ConnectFailure::Secrets(e) => CoreError::domain(e.code(), e.to_string()),
-            ConnectFailure::Ssh(e) => {
-                let via_jump = e.via_jump();
-                let hop = if via_jump {
-                    self.jump.as_ref().unwrap_or(&self.profile)
-                } else {
-                    &self.profile
-                };
-                let mut details = json!({
-                    "viaJump": via_jump,
-                    "profileId": hop.id,
-                    "host": hop.host,
-                    "port": hop.port,
-                    "username": hop.username,
-                });
-                if let SshError::HostKey(problem) = e.root() {
-                    let token = self.ctx.host_keys.park((**problem).clone());
-                    details["token"] = json!(token);
-                    details["host"] = json!(problem.host);
-                    details["port"] = json!(problem.port);
-                    details["algorithm"] = json!(problem.key.algorithm);
-                    details["fingerprint"] = json!(problem.key.fingerprint);
-                    details["verification"] =
-                        serde_json::to_value(&problem.verification).unwrap_or_default();
-                }
-                CoreError::domain_with(e.code(), e.to_string(), details)
+        failure_error(
+            failure,
+            &self.profile,
+            self.jump.as_ref(),
+            &self.ctx.host_keys,
+        )
+    }
+}
+
+/// Connect plan for a profile (and its jump host) with the given credentials.
+pub(crate) async fn plan_for(
+    secrets: Arc<jafari_security::SecretStore>,
+    profile: SshProfile,
+    jump: Option<SshProfile>,
+    creds: SshCredentials,
+) -> Result<Plan, ConnectFailure> {
+    let target = target_for(
+        &secrets,
+        &profile,
+        creds.password.clone(),
+        creds.passphrase.clone(),
+    )
+    .await?;
+    let jump = match &jump {
+        Some(j) => Some(
+            target_for(
+                &secrets,
+                j,
+                creds.jump_password.clone(),
+                creds.jump_passphrase.clone(),
+            )
+            .await?,
+        ),
+        None => None,
+    };
+    Ok(Plan {
+        target,
+        jump,
+        options: Options {
+            connect_timeout: Duration::from_secs(u64::from(profile.connect_timeout_secs)),
+            keepalive_interval: (profile.keepalive_secs > 0)
+                .then(|| Duration::from_secs(u64::from(profile.keepalive_secs))),
+            keepalive_max: profile.keepalive_max as usize,
+        },
+    })
+}
+
+/// Error for the UI, with details for host key and credential prompts.
+pub(crate) fn failure_error(
+    failure: ConnectFailure,
+    profile: &SshProfile,
+    jump: Option<&SshProfile>,
+    host_keys: &crate::hostkeys::HostKeys,
+) -> CoreError {
+    match failure {
+        ConnectFailure::Secrets(e) => CoreError::domain(e.code(), e.to_string()),
+        ConnectFailure::Ssh(e) => {
+            let via_jump = e.via_jump();
+            let hop = if via_jump {
+                jump.unwrap_or(profile)
+            } else {
+                profile
+            };
+            let mut details = json!({
+                "viaJump": via_jump,
+                "profileId": hop.id,
+                "host": hop.host,
+                "port": hop.port,
+                "username": hop.username,
+            });
+            if let SshError::HostKey(problem) = e.root() {
+                let token = host_keys.park((**problem).clone());
+                details["token"] = json!(token);
+                details["host"] = json!(problem.host);
+                details["port"] = json!(problem.port);
+                details["algorithm"] = json!(problem.key.algorithm);
+                details["fingerprint"] = json!(problem.key.fingerprint);
+                details["verification"] =
+                    serde_json::to_value(&problem.verification).unwrap_or_default();
             }
+            CoreError::domain_with(e.code(), e.to_string(), details)
         }
     }
 }
@@ -632,13 +656,13 @@ async fn target_for(
     })
 }
 
-struct Plan {
-    target: Target,
-    jump: Option<Target>,
-    options: Options,
+pub(crate) struct Plan {
+    pub target: Target,
+    pub jump: Option<Target>,
+    pub options: Options,
 }
 
-enum ConnectFailure {
+pub(crate) enum ConnectFailure {
     Ssh(SshError),
     Secrets(SecurityError),
 }

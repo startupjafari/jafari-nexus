@@ -2268,6 +2268,7 @@ dependencies = [
  "jafari-sftp",
  "jafari-ssh",
  "jafari-storage",
+ "jafari-tunnels",
  "serde",
  "serde_json",
  "tempfile",
@@ -2374,6 +2375,19 @@ dependencies = [
  "tracing",
  "ts-rs",
  "uuid",
+]
+
+[[package]]
+name = "jafari-tunnels"
+version = "0.1.0"
+dependencies = [
+ "jafari-security",
+ "jafari-ssh",
+ "serde",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "ts-rs",
 ]
 
 [[package]]

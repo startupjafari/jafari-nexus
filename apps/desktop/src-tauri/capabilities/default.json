@@ -66,6 +66,14 @@
     "allow-transfer-cancel",
     "allow-transfer-retry",
     "allow-transfer-resolve",
-    "allow-transfers-clear"
+    "allow-transfers-clear",
+    "allow-tunnels-list",
+    "allow-tunnel-statuses",
+    "allow-tunnel-create",
+    "allow-tunnel-update",
+    "allow-tunnel-delete",
+    "allow-tunnel-start",
+    "allow-tunnel-stop",
+    "allow-tunnel-check-port"
   ]
 }

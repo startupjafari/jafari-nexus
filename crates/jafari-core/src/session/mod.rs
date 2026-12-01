@@ -23,7 +23,7 @@ use crate::{CoreError, CoreResult, ErrorPayload};
 
 mod local;
 mod pump;
-mod ssh;
+pub(crate) mod ssh;
 
 pub use local::LocalSpawn;
 pub use ssh::{SshCredentials, SshSpawn};

@@ -79,6 +79,12 @@ export function describeError(e: unknown): string {
       return 'SFTP-соединение потеряно.';
     case 'sftp.not_connected':
       return 'SSH-сессия не подключена.';
+    case 'tunnel.port_in_use':
+      return `Порт занят: ${err.message.replace(/^port /, '').replace(/ is already in use$/, '')}`;
+    case 'tunnel.bind_failed':
+      return `Не удалось открыть порт: ${err.message}`;
+    case 'tunnel.reconnect_failed':
+      return 'Туннель не смог переподключиться к серверу.';
     case 'secrets.vault_locked':
       return 'Хранилище паролей заблокировано — введите мастер-пароль.';
     case 'secrets.wrong_master_password':

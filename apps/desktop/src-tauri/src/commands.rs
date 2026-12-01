@@ -551,3 +551,55 @@ pub fn transfer_resolve(core: CoreState<'_>, id: String, policy: ConflictPolicy)
 pub fn transfers_clear(core: CoreState<'_>) {
     core.files().clear_finished();
 }
+
+// ---- tunnels -----------------------------------------------------------------
+
+use jafari_core::storage::{TunnelInput, TunnelProfile};
+use jafari_core::tunnels::TunnelStatus;
+
+#[tauri::command]
+pub async fn tunnels_list(core: CoreState<'_>) -> CmdResult<Vec<TunnelProfile>> {
+    core.list_tunnels().await.map_err(err)
+}
+#[tauri::command]
+pub fn tunnel_statuses(core: CoreState<'_>) -> Vec<TunnelStatus> {
+    core.tunnels().statuses()
+}
+#[tauri::command]
+pub async fn tunnel_create(core: CoreState<'_>, input: TunnelInput) -> CmdResult<TunnelProfile> {
+    core.create_tunnel(input).await.map_err(err)
+}
+#[tauri::command]
+pub async fn tunnel_update(
+    core: CoreState<'_>,
+    id: String,
+    input: TunnelInput,
+) -> CmdResult<TunnelProfile> {
+    core.update_tunnel(id, input).await.map_err(err)
+}
+#[tauri::command]
+pub async fn tunnel_delete(core: CoreState<'_>, id: String) -> CmdResult<()> {
+    core.delete_tunnel(id).await.map_err(err)
+}
+#[tauri::command]
+pub async fn tunnel_start(
+    core: CoreState<'_>,
+    id: String,
+    credentials: Option<CredentialsInput>,
+) -> CmdResult<TunnelStatus> {
+    core.tunnels()
+        .start(&id, credentials.unwrap_or_default().into())
+        .await
+        .map_err(err)
+}
+#[tauri::command]
+pub async fn tunnel_stop(core: CoreState<'_>, id: String) -> CmdResult<TunnelStatus> {
+    core.tunnels().stop(&id).await.map_err(err)
+}
+/// Whether `host:port` can be listened on right now ("проверка порта").
+#[tauri::command]
+pub async fn tunnel_check_port(host: String, port: u16) -> CmdResult<bool> {
+    let host = jafari_core::storage::profiles::validate_host(&host)
+        .map_err(|_| CoreError::invalid("host", "not a valid address").payload())?;
+    Ok(jafari_core::tunnels::port_available(&host, port).await)
+}

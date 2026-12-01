@@ -63,4 +63,12 @@ pub const COMMANDS: &[&str] = &[
     "transfer_retry",
     "transfer_resolve",
     "transfers_clear",
+    "tunnels_list",
+    "tunnel_statuses",
+    "tunnel_create",
+    "tunnel_update",
+    "tunnel_delete",
+    "tunnel_start",
+    "tunnel_stop",
+    "tunnel_check_port",
 ];

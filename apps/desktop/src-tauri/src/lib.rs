@@ -91,6 +91,14 @@ nexus_commands![
     transfer_retry,
     transfer_resolve,
     transfers_clear,
+    tunnels_list,
+    tunnel_statuses,
+    tunnel_create,
+    tunnel_update,
+    tunnel_delete,
+    tunnel_start,
+    tunnel_stop,
+    tunnel_check_port,
 ];
 
 /// Adds the core, the IPC handler and the event bridge to a builder.
@@ -99,6 +107,9 @@ pub fn build<R: Runtime>(builder: tauri::Builder<R>, core: Arc<Core>) -> tauri::
         .manage(core)
         .setup(|app| {
             forward_core_events(app.handle().clone());
+            // Tunnels the user marked "start with the app".
+            let core = app.state::<Arc<Core>>().inner().clone();
+            tauri::async_runtime::spawn(async move { core.tunnels().autostart().await });
             Ok(())
         })
         .invoke_handler(invoke_handler())
@@ -153,6 +164,7 @@ pub fn run() {
         if let tauri::RunEvent::Exit = event {
             // Close every terminal properly (ADR-0004) before the process ends.
             core.files().shutdown();
+            tauri::async_runtime::block_on(core.tunnels().stop_all());
             let reports = tauri::async_runtime::block_on(core.sessions().shutdown());
             let unconfirmed = reports.iter().filter(|r| !r.confirmed).count();
             tracing::info!(

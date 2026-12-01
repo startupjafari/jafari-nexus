@@ -16,6 +16,7 @@ mod hostkeys;
 pub mod logging;
 pub mod paths;
 pub mod session;
+pub mod tunnels;
 
 pub use crate::core::{AppInfo, Core, CoreOptions, ImportReport};
 pub use error::{CoreError, CoreResult, ErrorPayload};

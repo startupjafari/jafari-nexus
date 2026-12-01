@@ -541,3 +541,54 @@ fn local_files_over_ipc() {
     let err = invoke(&w, "sftp_open", json!({"sessionId": "nope"})).unwrap_err();
     assert_eq!(err["code"], "not_found");
 }
+
+#[test]
+fn tunnel_profiles_and_port_check_over_ipc() {
+    let (_dir, _app, w) = app();
+    let p = invoke(&w, "profile_create", json!({"input": {
+        "name": "b", "groupId": null, "host": "b.example", "port": 22, "username": "u", "authMethod": "agent",
+        "keyPath": "", "jumpProfileId": null, "keepaliveSecs": 30, "keepaliveMax": 3, "connectTimeoutSecs": 15,
+        "autoReconnect": true, "termType": "xterm-256color", "notes": ""}})).unwrap();
+    let t = invoke(&w, "tunnel_create", json!({"input": {
+        "name": "pg", "profileId": p["id"], "kind": "local", "bindHost": "127.0.0.1", "bindPort": 15432,
+        "targetHost": "db.internal", "targetPort": 5432, "autoStart": false}})).unwrap();
+    assert_eq!(t["kind"], "local");
+    assert_eq!(
+        invoke(&w, "tunnels_list", json!({}))
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(invoke(&w, "tunnel_statuses", json!({})).unwrap(), json!([]));
+    let busy = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = busy.local_addr().unwrap().port();
+    assert_eq!(
+        invoke(
+            &w,
+            "tunnel_check_port",
+            json!({"host": "127.0.0.1", "port": port})
+        )
+        .unwrap(),
+        false
+    );
+    drop(busy);
+    assert_eq!(
+        invoke(
+            &w,
+            "tunnel_check_port",
+            json!({"host": "127.0.0.1", "port": port})
+        )
+        .unwrap(),
+        true
+    );
+    let err = invoke(
+        &w,
+        "tunnel_check_port",
+        json!({"host": "bad host", "port": 1}),
+    )
+    .unwrap_err();
+    assert_eq!(err["code"], "validation.invalid");
+    invoke(&w, "tunnel_delete", json!({"id": t["id"]})).unwrap();
+}

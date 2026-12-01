@@ -161,7 +161,7 @@ export function SessionBanner({ session: info }: { session: SessionInfo }) {
   );
 }
 
-function HostKeyDialog({
+export function HostKeyDialog({
   open,
   error,
   onClose,
@@ -239,7 +239,7 @@ function HostKeyDialog({
   );
 }
 
-function CredentialDialog({
+export function CredentialDialog({
   open,
   kind,
   who,

@@ -34,6 +34,7 @@ export function installFakeCore(seed: Partial<ConnectionGroup>[] = []) {
   const calls: { cmd: string; args: unknown }[] = [];
   const profiles: unknown[] = [];
   let autosave: unknown = null;
+  let tunnels: unknown[] = [];
   let sid = 1;
 
   const conflict = (name: string, id?: string) =>
@@ -214,6 +215,19 @@ export function installFakeCore(seed: Partial<ConnectionGroup>[] = []) {
           }));
         case 'transfers_list':
           return [];
+        case 'tunnels_list':
+          return tunnels;
+        case 'tunnel_statuses':
+          return [];
+        case 'tunnel_start':
+          return {
+            id: a.id,
+            state: 'starting',
+            listening: null,
+            error: null,
+            revision: 1,
+            stats: { active: 0, total: 0, bytesOut: 0, bytesIn: 0, failed: 0 },
+          };
         case 'transfer_resolve':
         case 'transfer_cancel':
           return true;
@@ -238,6 +252,9 @@ export function installFakeCore(seed: Partial<ConnectionGroup>[] = []) {
     calls,
     groups: () => groups,
     settings: () => settings,
+    setTunnels: (t: unknown[]) => {
+      tunnels = t;
+    },
     setAutosave: (l: unknown) => {
       autosave = l;
     },

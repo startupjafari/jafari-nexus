@@ -63,6 +63,7 @@ pub struct Core {
     secrets: Arc<SecretStore>,
     host_keys: HostKeys,
     files: SharedFiles,
+    tunnels: crate::tunnels::TunnelManager,
 }
 
 impl Core {
@@ -92,18 +93,21 @@ impl Core {
             options.vault_kdf,
         ));
         let host_keys = HostKeys::default();
-        let sessions = SessionManager::new(Ctx {
+        let ctx = Ctx {
             events: events.clone(),
             streams: streams.clone(),
             storage: storage.clone(),
             secrets: secrets.clone(),
             host_keys: host_keys.clone(),
-        });
+        };
+        let tunnels = crate::tunnels::TunnelManager::new(ctx.clone());
+        let sessions = SessionManager::new(ctx);
         Self {
             paths,
             storage,
             sessions,
             files: Arc::new(Files::new(events.clone())),
+            tunnels,
             events,
             streams,
             secrets,
@@ -306,6 +310,50 @@ impl Core {
 
     pub async fn get_autosave(&self) -> CoreResult<Option<Workspace>> {
         self.db(|s| s.get_autosave()).await
+    }
+
+    // ---- tunnels -----------------------------------------------------------
+
+    pub fn tunnels(&self) -> &crate::tunnels::TunnelManager {
+        &self.tunnels
+    }
+
+    pub async fn list_tunnels(&self) -> CoreResult<Vec<jafari_storage::TunnelProfile>> {
+        self.db(|s| s.list_tunnels()).await
+    }
+
+    pub async fn create_tunnel(
+        &self,
+        input: jafari_storage::TunnelInput,
+    ) -> CoreResult<jafari_storage::TunnelProfile> {
+        let t = self.db(move |s| s.create_tunnel(input)).await?;
+        self.events.publish(CoreEvent::TunnelsChanged);
+        Ok(t)
+    }
+
+    /// Editing a running tunnel requires stopping it first.
+    pub async fn update_tunnel(
+        &self,
+        id: String,
+        input: jafari_storage::TunnelInput,
+    ) -> CoreResult<jafari_storage::TunnelProfile> {
+        if self.tunnels.status(&id).state != crate::tunnels::TunnelState::Stopped
+            && self.tunnels.status(&id).state != crate::tunnels::TunnelState::Error
+        {
+            return Err(CoreError::Conflict(
+                "stop the tunnel before editing it".into(),
+            ));
+        }
+        let t = self.db(move |s| s.update_tunnel(&id, input)).await?;
+        self.events.publish(CoreEvent::TunnelsChanged);
+        Ok(t)
+    }
+
+    pub async fn delete_tunnel(&self, id: String) -> CoreResult<()> {
+        self.tunnels.stop(&id).await?;
+        self.db(move |s| s.delete_tunnel(&id)).await?;
+        self.events.publish(CoreEvent::TunnelsChanged);
+        Ok(())
     }
 
     // ---- known hosts -------------------------------------------------------

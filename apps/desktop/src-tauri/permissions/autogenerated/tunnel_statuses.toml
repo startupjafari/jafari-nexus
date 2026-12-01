@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-tunnel-statuses"
+description = "Enables the tunnel_statuses command without any pre-configured scope."
+commands.allow = ["tunnel_statuses"]
+
+[[permission]]
+identifier = "deny-tunnel-statuses"
+description = "Denies the tunnel_statuses command without any pre-configured scope."
+commands.deny = ["tunnel_statuses"]

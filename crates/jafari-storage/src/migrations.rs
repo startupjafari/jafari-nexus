@@ -91,6 +91,23 @@ const SCHEMA: &[&str] = &[
     CREATE UNIQUE INDEX workspaces_named ON workspaces(name COLLATE NOCASE) WHERE kind = 'named';
     CREATE UNIQUE INDEX workspaces_autosave ON workspaces(kind) WHERE kind = 'autosave';
     "#,
+    // v4 — Phase 6: SSH tunnel profiles (deleted with their SSH profile).
+    r#"
+    CREATE TABLE tunnels (
+        id          TEXT PRIMARY KEY NOT NULL,
+        name        TEXT NOT NULL,
+        profile_id  TEXT NOT NULL REFERENCES ssh_profiles(id) ON DELETE CASCADE,
+        kind        TEXT NOT NULL CHECK (kind IN ('local', 'remote', 'dynamic')),
+        bind_host   TEXT NOT NULL,
+        bind_port   INTEGER NOT NULL CHECK (bind_port BETWEEN 0 AND 65535),
+        target_host TEXT NOT NULL DEFAULT '',
+        target_port INTEGER NOT NULL DEFAULT 0 CHECK (target_port BETWEEN 0 AND 65535),
+        auto_start  INTEGER NOT NULL DEFAULT 0,
+        created_at  INTEGER NOT NULL,
+        updated_at  INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX tunnels_profile ON tunnels(profile_id);
+    "#,
 ];
 
 fn migrations() -> Migrations<'static> {

@@ -33,6 +33,12 @@ pub enum CoreEvent {
     TransferChanged {
         transfer: Box<jafari_sftp::TransferInfo>,
     },
+    /// A tunnel started, stopped, failed or its counters changed.
+    TunnelChanged {
+        status: Box<crate::tunnels::TunnelStatus>,
+    },
+    /// Tunnel profiles were created, edited or deleted.
+    TunnelsChanged,
 }
 
 /// Broadcast bus. A slow subscriber loses old events (and is told how many)

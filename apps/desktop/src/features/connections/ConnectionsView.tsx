@@ -4,10 +4,12 @@ import { PageHeader } from '../../components/PageHeader';
 import { GroupsPanel } from './GroupsPanel';
 import { KnownHostsPanel } from './KnownHostsPanel';
 import { ServersPanel } from './ServersPanel';
+import { TunnelsPanel } from './TunnelsPanel';
 
 const TABS = [
   { id: 'servers', label: 'Серверы' },
   { id: 'groups', label: 'Группы' },
+  { id: 'tunnels', label: 'Туннели' },
   { id: 'known', label: 'Known hosts' },
 ] as const;
 
@@ -43,6 +45,7 @@ export function ConnectionsView() {
       <div className="flex-1 overflow-auto px-6 py-5">
         {tab === 'servers' && <ServersPanel />}
         {tab === 'groups' && <GroupsPanel />}
+        {tab === 'tunnels' && <TunnelsPanel />}
         {tab === 'known' && <KnownHostsPanel />}
       </div>
     </>

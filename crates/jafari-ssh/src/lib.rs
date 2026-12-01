@@ -271,6 +271,25 @@ fn config(opts: &Options) -> Arc<client::Config> {
     })
 }
 
+/// A connection the server opened back to us for a remote forward.
+pub struct ForwardedChannel {
+    pub stream: russh::ChannelStream<Msg>,
+    pub connected_address: String,
+    pub connected_port: u32,
+    pub originator: String,
+}
+
+impl std::fmt::Debug for ForwardedChannel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ForwardedChannel")
+            .field("connected_port", &self.connected_port)
+            .finish_non_exhaustive()
+    }
+}
+
+pub type ForwardedRx = tokio::sync::mpsc::UnboundedReceiver<ForwardedChannel>;
+type ForwardedTx = tokio::sync::mpsc::UnboundedSender<ForwardedChannel>;
+
 /// russh handler: delegates the host key decision to the core.
 struct Client {
     host: String,
@@ -278,6 +297,8 @@ struct Client {
     via_jump: bool,
     verifier: Arc<dyn HostKeyVerifier>,
     rejected: Arc<Mutex<Option<HostKeyProblem>>>,
+    /// Only set when the caller asked for remote forwarding.
+    forwarded: Option<ForwardedTx>,
 }
 
 impl client::Handler for Client {
@@ -305,6 +326,36 @@ impl client::Handler for Client {
             via_jump: self.via_jump,
         });
         Ok(false)
+    }
+
+    async fn server_channel_open_forwarded_tcpip(
+        &mut self,
+        channel: russh::Channel<Msg>,
+        connected_address: &str,
+        connected_port: u32,
+        originator_address: &str,
+        originator_port: u32,
+        reply: client::ChannelOpenHandle,
+        _session: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        // Accept only when we requested a forward; otherwise refuse.
+        match &self.forwarded {
+            Some(tx) if !tx.is_closed() => {
+                reply.accept().await;
+                let _ = tx.send(ForwardedChannel {
+                    stream: channel.into_stream(),
+                    connected_address: connected_address.to_owned(),
+                    connected_port,
+                    originator: format!("{originator_address}:{originator_port}"),
+                });
+            }
+            _ => {
+                reply
+                    .reject(russh::ChannelOpenFailure::AdministrativelyProhibited)
+                    .await
+            }
+        }
+        Ok(())
     }
 }
 
@@ -367,6 +418,7 @@ async fn handshake<S>(
     via_jump: bool,
     opts: &Options,
     verifier: Arc<dyn HostKeyVerifier>,
+    forwarded: Option<ForwardedTx>,
 ) -> SshResult<Handle<Client>>
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
@@ -378,6 +430,7 @@ where
         via_jump,
         verifier,
         rejected: rejected.clone(),
+        forwarded,
     };
     let result = tokio::time::timeout(
         opts.connect_timeout,
@@ -594,11 +647,43 @@ impl Connection {
         opts: &Options,
         verifier: Arc<dyn HostKeyVerifier>,
     ) -> SshResult<Self> {
+        Self::open_inner(target, jump, opts, verifier, None).await
+    }
+
+    /// Like [`Connection::open`], and accepts channels for remote forwards.
+    pub async fn open_with_forwarding(
+        target: &Target,
+        jump: Option<&Target>,
+        opts: &Options,
+        verifier: Arc<dyn HostKeyVerifier>,
+    ) -> SshResult<(Self, ForwardedRx)> {
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        Ok((
+            Self::open_inner(target, jump, opts, verifier, Some(tx)).await?,
+            rx,
+        ))
+    }
+
+    async fn open_inner(
+        target: &Target,
+        jump: Option<&Target>,
+        opts: &Options,
+        verifier: Arc<dyn HostKeyVerifier>,
+        forwarded: Option<ForwardedTx>,
+    ) -> SshResult<Self> {
         match jump {
             None => {
                 let stream = tcp(&target.host, target.port, opts.connect_timeout).await?;
-                let mut handle =
-                    handshake(stream, &target.host, target.port, false, opts, verifier).await?;
+                let mut handle = handshake(
+                    stream,
+                    &target.host,
+                    target.port,
+                    false,
+                    opts,
+                    verifier,
+                    forwarded,
+                )
+                .await?;
                 tokio::time::timeout(opts.connect_timeout, authenticate(&mut handle, target))
                     .await
                     .map_err(|_| SshError::Timeout(opts.connect_timeout))??;
@@ -608,7 +693,7 @@ impl Connection {
                 let stream = tcp(&j.host, j.port, opts.connect_timeout)
                     .await
                     .map_err(SshError::jump)?;
-                let mut jh = handshake(stream, &j.host, j.port, true, opts, verifier.clone())
+                let mut jh = handshake(stream, &j.host, j.port, true, opts, verifier.clone(), None)
                     .await
                     .map_err(SshError::jump)?;
                 tokio::time::timeout(opts.connect_timeout, authenticate(&mut jh, j))
@@ -639,6 +724,7 @@ impl Connection {
                     false,
                     opts,
                     verifier,
+                    forwarded,
                 )
                 .await?;
                 tokio::time::timeout(opts.connect_timeout, authenticate(&mut handle, target))
@@ -678,6 +764,54 @@ impl Connection {
             read,
             write: Arc::new(write),
         })
+    }
+
+    /// Opens a `direct-tcpip` channel (local forward / SOCKS): the server
+    /// connects to `host:port` on our behalf.
+    pub async fn direct_tcpip(
+        &self,
+        host: &str,
+        port: u16,
+        originator: std::net::SocketAddr,
+    ) -> SshResult<russh::ChannelStream<Msg>> {
+        let ch = self
+            .handle
+            .channel_open_direct_tcpip(
+                host.to_owned(),
+                u32::from(port),
+                originator.ip().to_string(),
+                u32::from(originator.port()),
+            )
+            .await
+            .map_err(|e| SshError::Channel(format!("server cannot reach {host}:{port}: {e}")))?;
+        Ok(ch.into_stream())
+    }
+
+    /// Asks the server to listen on `address:port` (0 = any free port) and
+    /// forward connections back to us. Returns the port actually bound.
+    pub async fn tcpip_forward(&self, address: &str, port: u16) -> SshResult<u16> {
+        let bound = self
+            .handle
+            .tcpip_forward(address.to_owned(), u32::from(port))
+            .await
+            .map_err(|e| {
+                SshError::Channel(format!("server refused to listen on {address}:{port}: {e}"))
+            })?;
+        Ok(if bound == 0 { port } else { bound as u16 })
+    }
+
+    pub async fn cancel_tcpip_forward(&self, address: &str, port: u16) -> SshResult<()> {
+        self.handle
+            .cancel_tcpip_forward(address.to_owned(), u32::from(port))
+            .await
+            .map_err(|e| SshError::Channel(e.to_string()))
+    }
+
+    /// Resolves when the connection is gone.
+    pub async fn closed(&self) {
+        while !self.is_closed() {
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        }
     }
 
     /// Opens the `sftp` subsystem on a new channel of this connection.

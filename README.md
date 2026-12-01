@@ -4,10 +4,9 @@
 SSH-туннелей и workspaces. Desktop (Tauri 2 + React) и CLI на одном Rust Core.
 Local-first: без аккаунтов, облака и ИИ.
 
-> **Статус: Phase 3 — SSH.** Локальные терминалы и SSH (профили, проверка host keys,
-> пароль/ключ/agent, jump host, keep-alive, переподключение, vault для паролей) поверх Rust Core
-> (`jafari-core`, `jafari-storage`, `jafari-pty`, `jafari-ssh`, `jafari-security`), Tauri 2 + React.
-> Разработка идёт по этапам из спецификации.
+> **Статус: Phase 7 в работе.** Готовы: локальные терминалы, SSH (host keys, пароль/ключ/agent,
+> jump host, переподключение, vault), вкладки/split/workspaces, SFTP-менеджер и SSH-туннели
+> (local/remote/SOCKS5) на общем Rust Core.
 
 ## Быстрый старт
 

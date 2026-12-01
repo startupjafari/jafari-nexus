@@ -21,6 +21,9 @@ import type {
   FileEntry,
   SftpBrowser,
   TransferInfo,
+  TunnelInput,
+  TunnelProfile,
+  TunnelStatus,
 } from '@jafari-nexus/shared-types';
 
 /** Secrets typed for one connection attempt: sent to the core, never returned. */
@@ -164,6 +167,18 @@ export const api = {
   transferResolve: (id: string, policy: ConflictPolicy) =>
     call<boolean>('transfer_resolve', { id, policy }),
   transfersClear: () => call<void>('transfers_clear'),
+
+  tunnelsList: () => call<TunnelProfile[]>('tunnels_list'),
+  tunnelStatuses: () => call<TunnelStatus[]>('tunnel_statuses'),
+  tunnelCreate: (input: TunnelInput) => call<TunnelProfile>('tunnel_create', { input }),
+  tunnelUpdate: (id: string, input: TunnelInput) =>
+    call<TunnelProfile>('tunnel_update', { id, input }),
+  tunnelDelete: (id: string) => call<void>('tunnel_delete', { id }),
+  tunnelStart: (id: string, credentials: Credentials | null = null) =>
+    call<TunnelStatus>('tunnel_start', { id, credentials }),
+  tunnelStop: (id: string) => call<TunnelStatus>('tunnel_stop', { id }),
+  tunnelCheckPort: (host: string, port: number) =>
+    call<boolean>('tunnel_check_port', { host, port }),
 
   /** Streams binary frames to `onFrame`; each frame is acknowledged after processing. */
   ipcBenchmark: (

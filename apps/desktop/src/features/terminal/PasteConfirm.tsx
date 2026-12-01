@@ -22,12 +22,12 @@ export function PasteConfirm() {
         </>
       }
     >
-      <p className="mb-2 text-[13px] text-muted">
+      <p className="mb-2 text-[13px] text-muted-foreground">
         Текст содержит перевод строки — shell может сразу выполнить команды.
       </p>
       {preview && (
         <pre
-          className="max-h-56 overflow-auto rounded border border-border bg-surface-2 p-2 font-mono text-xs whitespace-pre-wrap"
+          className="max-h-56 overflow-auto rounded border border-border bg-muted p-2 font-mono text-xs whitespace-pre-wrap"
           data-selectable
         >
           {preview.lines.join('\n')}

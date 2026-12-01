@@ -1,39 +1,44 @@
 import { useId, type InputHTMLAttributes, type ReactNode } from 'react';
 
+import { Input } from '../shared/ui/input';
+import { Label } from '../shared/ui/label';
+import { cn } from '../shared/lib/utils';
+
+/** Labelled form field in StudentHub's style: label, control, then error or hint. */
 export function Field({
   label,
   hint,
   error,
   children,
+  className,
 }: {
   label: string;
   hint?: ReactNode;
   error?: string | null;
   children: (id: string) => ReactNode;
+  className?: string;
 }) {
   const id = useId();
   return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-xs font-medium text-muted">
-        {label}
-      </label>
+    <div className={cn('flex flex-col gap-1.5', className)}>
+      <Label htmlFor={id}>{label}</Label>
       {children(id)}
       {error ? (
-        <p role="alert" className="text-xs text-danger">
+        <p role="alert" className="text-xs text-destructive">
           {error}
         </p>
       ) : hint ? (
-        <p className="text-xs text-faint">{hint}</p>
+        <p className="text-xs text-muted-foreground">{hint}</p>
       ) : null}
     </div>
   );
 }
 
-export function TextInput({ className = '', ...rest }: InputHTMLAttributes<HTMLInputElement>) {
-  return (
-    <input
-      className={`h-8 rounded border border-border bg-surface-2 px-2.5 text-[13px] text-fg placeholder:text-faint hover:border-border-strong focus:border-accent focus:outline-none ${className}`}
-      {...rest}
-    />
-  );
+/** StudentHub's Input at the desktop's `md` size. */
+export function TextInput({
+  className,
+  size: _size,
+  ...rest
+}: InputHTMLAttributes<HTMLInputElement>) {
+  return <Input size="md" className={className} {...rest} />;
 }

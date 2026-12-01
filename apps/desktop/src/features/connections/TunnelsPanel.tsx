@@ -17,6 +17,9 @@ import { toast } from '../../stores/toasts';
 import { useTunnels } from '../../stores/tunnels';
 import { formatSize } from '../files/format';
 import { CredentialDialog, HostKeyDialog } from '../terminal/SessionBanner';
+import { Choice } from '../../components/Choice';
+import { Checkbox } from '../../shared/ui/checkbox';
+import { EmptyState } from '../../shared/ui/empty-state';
 
 const KIND_LABEL: Record<TunnelType, string> = {
   local: 'Local (L)',
@@ -25,11 +28,11 @@ const KIND_LABEL: Record<TunnelType, string> = {
 };
 
 const STATE: Record<string, { label: string; dot: string }> = {
-  stopped: { label: 'остановлен', dot: 'bg-faint' },
+  stopped: { label: 'остановлен', dot: 'bg-muted-foreground/50' },
   starting: { label: 'запуск…', dot: 'bg-warning' },
   running: { label: 'работает', dot: 'bg-success' },
   reconnecting: { label: 'переподключение…', dot: 'bg-warning' },
-  error: { label: 'ошибка', dot: 'bg-danger' },
+  error: { label: 'ошибка', dot: 'bg-destructive' },
 };
 
 export function describeTunnel(t: TunnelProfile): string {
@@ -85,7 +88,7 @@ export function TunnelsPanel() {
   return (
     <>
       <div className="mb-4 flex items-center justify-between">
-        <p className="text-xs text-muted">
+        <p className="text-xs text-muted-foreground">
           Перенаправление портов через SSH. Каждый туннель держит своё соединение и переподключается
           при обрыве.
         </p>
@@ -99,11 +102,13 @@ export function TunnelsPanel() {
         </Button>
       </div>
       {tunnels.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-border p-8 text-center text-muted">
-          {profiles.length === 0 ? 'Сначала добавьте SSH-сервер.' : 'Туннелей пока нет.'}
-        </div>
+        <EmptyState
+          icon={<ArrowLeftRight size={22} />}
+          title={profiles.length === 0 ? 'Сначала добавьте SSH-сервер' : 'Туннелей пока нет'}
+          description="Туннель пробрасывает порт через SSH: база данных за сервером становится доступной на 127.0.0.1, или сервер получает прокси SOCKS5."
+        />
       ) : (
-        <ul className="flex max-w-4xl flex-col gap-1.5" aria-label="Туннели">
+        <ul className="flex max-w-4xl flex-col gap-2" aria-label="Туннели">
           {tunnels.map((t) => {
             const st: TunnelStatus | undefined = statuses[t.id];
             const state = st?.state ?? 'stopped';
@@ -111,21 +116,26 @@ export function TunnelsPanel() {
             return (
               <li
                 key={t.id}
-                className="group rounded-lg border border-border bg-surface px-3 py-2"
+                className="group rounded-xl bg-card px-4 py-3 ring-1 ring-foreground/10"
                 aria-label={t.name}
               >
                 <div className="flex items-center gap-3">
-                  <ArrowLeftRight size={15} className="text-accent" />
+                  <ArrowLeftRight size={15} className="text-primary" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium">
                       {t.name}{' '}
-                      <span className="text-xs font-normal text-muted">
+                      <span className="text-xs font-normal text-muted-foreground">
                         · {KIND_LABEL[t.kind]} · {profileName(t.profileId)}
                       </span>
                     </p>
-                    <p className="truncate font-mono text-xs text-muted">{describeTunnel(t)}</p>
+                    <p className="truncate font-mono text-xs text-muted-foreground">
+                      {describeTunnel(t)}
+                    </p>
                   </div>
-                  <span className="flex items-center gap-1.5 text-xs text-muted" role="status">
+                  <span
+                    className="flex items-center gap-1.5 text-xs text-muted-foreground"
+                    role="status"
+                  >
                     <span className={`size-1.5 rounded-full ${STATE[state]?.dot}`} />
                     {STATE[state]?.label}
                     {st?.listening && state === 'running' && (
@@ -161,19 +171,19 @@ export function TunnelsPanel() {
                   <IconButton
                     label={`Удалить ${t.name}`}
                     icon={<Trash2 size={14} />}
-                    className="hover:text-danger"
+                    className="hover:bg-destructive/10 hover:text-destructive"
                     onClick={() => setDeleting(t)}
                   />
                 </div>
                 {state === 'running' && st && (
-                  <p className="mt-1 pl-7 text-[11px] text-faint">
+                  <p className="mt-1 pl-7 text-[11px] text-muted-foreground/70">
                     соединений: {st.stats.active} активных / {st.stats.total} всего
                     {st.stats.failed > 0 && ` · отказов ${st.stats.failed}`} · ↑{' '}
                     {formatSize(st.stats.bytesOut)} ↓ {formatSize(st.stats.bytesIn)}
                   </p>
                 )}
                 {state === 'error' && st?.error && (
-                  <p role="alert" className="mt-1 pl-7 text-xs text-danger">
+                  <p role="alert" className="mt-1 pl-7 text-xs text-destructive">
                     {describeError(st.error)}
                   </p>
                 )}
@@ -245,9 +255,6 @@ export function TunnelsPanel() {
     </>
   );
 }
-
-const SELECT =
-  'h-8 w-full rounded border border-border bg-surface-2 px-2 text-[13px] text-fg focus:border-accent focus:outline-none';
 
 function TunnelDialog({
   open,
@@ -330,36 +337,31 @@ function TunnelForm({ initial, onDone }: { initial: TunnelProfile | null; onDone
       <div className="col-span-3">
         <Field label="SSH-сервер" error={fieldError('profileId')}>
           {(id) => (
-            <select
+            <Choice
               id={id}
-              className={SELECT}
               value={v.profileId}
-              onChange={(e) => set('profileId', e.target.value)}
-            >
-              {profiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+              onChange={(pid) => set('profileId', pid)}
+              options={profiles.map((p) => ({ value: p.id, label: p.name }))}
+            />
           )}
         </Field>
       </div>
       <div className="col-span-6">
         <Field label="Тип">
           {(id) => (
-            <select
+            <Choice<TunnelType>
               id={id}
-              className={SELECT}
               value={v.kind}
-              onChange={(e) => set('kind', e.target.value as TunnelType)}
-            >
-              <option value="local">Local — порт здесь ведёт к адресу, доступному серверу</option>
-              <option value="remote">
-                Remote — порт на сервере ведёт к адресу на этом компьютере
-              </option>
-              <option value="dynamic">SOCKS5 — прокси через сервер</option>
-            </select>
+              onChange={(k) => set('kind', k)}
+              options={[
+                { value: 'local', label: 'Local — порт здесь ведёт к адресу, доступному серверу' },
+                {
+                  value: 'remote',
+                  label: 'Remote — порт на сервере ведёт к адресу на этом компьютере',
+                },
+                { value: 'dynamic', label: 'SOCKS5 — прокси через сервер' },
+              ]}
+            />
           )}
         </Field>
       </div>
@@ -456,7 +458,7 @@ function TunnelForm({ initial, onDone }: { initial: TunnelProfile | null; onDone
       {!isLoopback(v.bindHost) && (
         <p
           role="alert"
-          className="col-span-6 rounded border border-warning/40 bg-warning-soft p-2 text-xs"
+          className="col-span-6 rounded border border-warning/40 bg-warning/10 p-2 text-xs"
         >
           Адрес {v.bindHost} не loopback: туннель будет доступен{' '}
           {localListen
@@ -466,17 +468,12 @@ function TunnelForm({ initial, onDone }: { initial: TunnelProfile | null; onDone
         </p>
       )}
       <label className="col-span-6 flex items-center gap-2 text-[13px]">
-        <input
-          type="checkbox"
-          checked={v.autoStart}
-          onChange={(e) => set('autoStart', e.target.checked)}
-          className="accent-[var(--nx-accent)]"
-        />
+        <Checkbox checked={v.autoStart} onCheckedChange={(c) => set('autoStart', c === true)} />
         Запускать вместе с приложением (нужен сохранённый пароль, агент или ключ без парольной
         фразы)
       </label>
       {error && !error.field && (
-        <p role="alert" className="col-span-6 text-xs text-danger">
+        <p role="alert" className="col-span-6 text-xs text-destructive">
           {error.text}
         </p>
       )}

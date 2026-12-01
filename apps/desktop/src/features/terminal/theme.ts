@@ -1,14 +1,14 @@
 import type { ITheme } from '@xterm/xterm';
 
-/** Terminal palettes matching the design tokens (navy / electric blue). */
+/** Terminal palettes matching the StudentHub tokens (`--terminal-bg`, primary blue). */
 export const TERMINAL_THEMES: Record<'dark' | 'light', ITheme> = {
   dark: {
-    background: '#060b17',
-    foreground: '#dbe4f0',
-    cursor: '#38bdf8',
-    cursorAccent: '#060b17',
-    selectionBackground: 'rgba(56, 189, 248, 0.30)',
-    black: '#0b1426',
+    background: '#0f1219',
+    foreground: '#e4e8ef',
+    cursor: '#5b8def',
+    cursorAccent: '#0f1219',
+    selectionBackground: 'rgba(91, 141, 239, 0.32)',
+    black: '#1b2030',
     red: '#f87171',
     green: '#34d399',
     yellow: '#fbbf24',
@@ -26,11 +26,11 @@ export const TERMINAL_THEMES: Record<'dark' | 'light', ITheme> = {
     brightWhite: '#f8fafc',
   },
   light: {
-    background: '#fbfcfe',
-    foreground: '#0b1a33',
-    cursor: '#0284c7',
-    cursorAccent: '#fbfcfe',
-    selectionBackground: 'rgba(2, 132, 199, 0.22)',
+    background: '#fafbfd',
+    foreground: '#1c2230',
+    cursor: '#2563eb',
+    cursorAccent: '#fafbfd',
+    selectionBackground: 'rgba(37, 99, 235, 0.2)',
     black: '#0b1a33',
     red: '#dc2626',
     green: '#059669',

@@ -9,7 +9,10 @@ export function resolveTheme(theme: Theme, prefersDark: boolean): 'dark' | 'ligh
 export function applyTheme(theme: Theme): () => void {
   const media = window.matchMedia?.('(prefers-color-scheme: dark)');
   const set = () => {
-    document.documentElement.dataset.theme = resolveTheme(theme, media?.matches ?? true);
+    const resolved = resolveTheme(theme, media?.matches ?? true);
+    document.documentElement.dataset.theme = resolved;
+    // StudentHub tokens switch on the `.dark` class (Tailwind `dark:` variant too).
+    document.documentElement.classList.toggle('dark', resolved === 'dark');
   };
   set();
   if (theme !== 'system' || !media) return () => {};

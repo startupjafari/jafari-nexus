@@ -5,6 +5,7 @@ import type { SshProfile } from '@jafari-nexus/shared-types';
 import { Button, IconButton } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
 import { GroupIcon } from '../../components/GroupIcon';
+import { EmptyState } from '../../shared/ui/empty-state';
 import { api } from '../../ipc/api';
 import { describeError } from '../../ipc/errors';
 import { useGroups } from '../../stores/groups';
@@ -47,7 +48,7 @@ export function ServersPanel() {
   return (
     <>
       <div className="mb-4 flex items-center justify-between">
-        <p className="text-xs text-muted">
+        <p className="text-xs text-muted-foreground">
           SSH-профили. Пароли — только в системном хранилище или зашифрованном vault.
         </p>
         <Button variant="primary" icon={<Plus size={14} />} onClick={() => setEditing('new')}>
@@ -55,16 +56,23 @@ export function ServersPanel() {
         </Button>
       </div>
       {!loaded ? (
-        <p className="text-muted">Загрузка…</p>
+        <p className="text-muted-foreground">Загрузка…</p>
       ) : profiles.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-border p-8 text-center text-muted">
-          Серверов пока нет. Добавьте первый, чтобы подключаться по SSH.
-        </div>
+        <EmptyState
+          icon={<Server size={22} />}
+          title="Серверов пока нет"
+          description="Добавьте первый SSH-сервер: адрес, пользователя и способ входа. При первом подключении Nexus покажет отпечаток ключа сервера для проверки."
+          action={
+            <Button variant="primary" icon={<Plus size={14} />} onClick={() => setEditing('new')}>
+              Добавить сервер
+            </Button>
+          }
+        />
       ) : (
         <div className="flex max-w-4xl flex-col gap-5">
           {sections.map(({ group, items }) => (
             <section key={group?.id ?? 'none'} aria-label={group?.name ?? 'Без группы'}>
-              <h3 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold tracking-wide text-muted uppercase">
+              <h3 className="mb-2 flex items-center gap-1.5 px-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                 {group ? (
                   <GroupIcon icon={group.icon} color={group.color} size={13} />
                 ) : (
@@ -72,25 +80,36 @@ export function ServersPanel() {
                 )}
                 {group?.name ?? 'Без группы'}
               </h3>
-              <ul className="flex flex-col gap-1">
+              <ul className="flex flex-col gap-2">
                 {items.map((p) => {
                   const jump = p.jumpProfileId && profiles.find((x) => x.id === p.jumpProfileId);
                   return (
                     <li
                       key={p.id}
-                      className="group flex items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2 hover:border-border-strong"
+                      className="group flex items-center gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-foreground/10 transition-shadow hover:ring-foreground/20"
                       onDoubleClick={() => void connect(p)}
                     >
+                      <span
+                        className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
+                        aria-hidden
+                      >
+                        <Server size={17} />
+                      </span>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate font-medium">{p.name}</p>
-                        <p className="truncate font-mono text-xs text-muted">
+                        <p className="flex items-center gap-2 truncate font-medium">
+                          {p.name}
+                          {p.favorite && (
+                            <Star size={12} className="shrink-0 fill-warning text-warning" />
+                          )}
+                        </p>
+                        <p className="truncate font-mono text-xs text-muted-foreground">
                           {p.username}@{p.host}
                           {p.port !== 22 && `:${p.port}`}
                           {jump && ` · через ${jump.name}`} · {AUTH_LABEL[p.authMethod]}
                           {p.passwordSaved && ' · пароль сохранён'}
                         </p>
                       </div>
-                      <div className="flex items-center gap-0.5 opacity-70 group-hover:opacity-100">
+                      <div className="flex items-center gap-0.5">
                         <IconButton
                           label={
                             p.favorite
@@ -134,7 +153,7 @@ export function ServersPanel() {
                         <IconButton
                           label={`Удалить «${p.name}»`}
                           icon={<Trash2 size={14} />}
-                          className="hover:text-danger"
+                          className="hover:bg-destructive/10 hover:text-destructive"
                           onClick={() => setDeleting(p)}
                         />
                         <Button

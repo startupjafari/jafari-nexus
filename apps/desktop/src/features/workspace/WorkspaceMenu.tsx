@@ -13,6 +13,7 @@ import { useLayout } from '../../stores/layout';
 import { toast } from '../../stores/toasts';
 import { useUi } from '../../stores/ui';
 import { toWorkspaceLayout } from './layout';
+import { Checkbox } from '../../shared/ui/checkbox';
 
 export function WorkspaceMenu() {
   const [list, setList] = useState<Workspace[]>([]);
@@ -70,7 +71,7 @@ export function WorkspaceMenu() {
         label="Workspaces"
         items={items}
         align="right"
-        className="flex h-7 items-center gap-1 rounded px-2 text-xs text-muted hover:bg-surface-2 hover:text-fg"
+        className="flex h-7 items-center gap-1 rounded px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
       >
         <LayoutGrid size={14} /> Workspace
       </MenuButton>
@@ -160,7 +161,7 @@ function SaveForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => 
         }
       }}
     >
-      <p className="text-xs text-muted">
+      <p className="text-xs text-muted-foreground">
         Сохраняются вкладки ({layout.tabs.length}), расположение панелей и что в них запущено.
         Пароли и содержимое терминалов не сохраняются. Workspace с тем же именем будет перезаписан.
       </p>
@@ -175,15 +176,14 @@ function SaveForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => 
         )}
       </Field>
       <label className="flex items-start gap-2 text-[13px]">
-        <input
-          type="checkbox"
+        <Checkbox
           checked={autoConnect}
-          onChange={(e) => setAutoConnect(e.target.checked)}
-          className="mt-0.5 accent-[var(--nx-accent)]"
+          onCheckedChange={(c) => setAutoConnect(c === true)}
+          className="mt-0.5"
         />
         <span>
           Подключать SSH-панели сразу при открытии
-          <span className="block text-xs text-faint">
+          <span className="block text-xs text-muted-foreground/70">
             {ssh ? `SSH-панелей: ${ssh}. ` : ''}Без галочки они ждут нажатия «Подключить».
           </span>
         </span>

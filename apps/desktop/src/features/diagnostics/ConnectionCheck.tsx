@@ -7,6 +7,7 @@ import { api } from '../../ipc/api';
 import { describeError } from '../../ipc/errors';
 import { useProfiles } from '../../stores/profiles';
 import { Row, Section } from '../settings/SettingsView';
+import { Choice } from '../../components/Choice';
 
 const STAGES: { stage: ProbeStage; label: string }[] = [
   { stage: 'dns', label: 'DNS' },
@@ -83,20 +84,18 @@ export function ConnectionCheck() {
     <Section title="Проверка подключения">
       <Row label="DNS → TCP → SSH → ключ хоста → методы входа" hint="Без входа на сервер">
         <div className="flex items-center gap-2">
-          <select
-            aria-label="Сервер для проверки"
+          <Choice
+            label="Сервер для проверки"
+            className="max-w-72 min-w-56"
             value={selected}
-            onChange={(e) => setProfileId(e.target.value)}
-            className="h-8 max-w-64 min-w-48 rounded border border-border bg-surface-2 px-2 text-[13px]"
+            onChange={setProfileId}
             disabled={profiles.length === 0}
-          >
-            {profiles.length === 0 && <option value="">Нет сохранённых серверов</option>}
-            {profiles.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} — {p.username}@{p.host}:{p.port}
-              </option>
-            ))}
-          </select>
+            placeholder="Нет сохранённых серверов"
+            options={profiles.map((p) => ({
+              value: p.id,
+              label: `${p.name} — ${p.username}@${p.host}:${p.port}`,
+            }))}
+          />
           <Button
             icon={<Stethoscope size={14} />}
             busy={busy}
@@ -107,12 +106,12 @@ export function ConnectionCheck() {
           </Button>
         </div>
       </Row>
-      {error && <p className="px-4 py-3 text-[13px] text-danger">{error}</p>}
+      {error && <p className="px-4 py-3 text-[13px] text-destructive">{error}</p>}
       {result && (
         <div className="px-4 py-3" data-testid="probe-result">
           {result.jump && (
             <>
-              <p className="mb-2 text-xs text-muted">
+              <p className="mb-2 text-xs text-muted-foreground">
                 Jump host (целевой сервер за ним напрямую не проверяется)
               </p>
               <Steps report={result.jump} />
@@ -128,19 +127,21 @@ export function ConnectionCheck() {
 function Steps({ report }: { report: ProbeReport }) {
   return (
     <ul className="flex flex-col gap-1.5 text-[13px]">
-      <li className="font-mono text-xs text-muted" data-selectable>
+      <li className="font-mono text-xs text-muted-foreground" data-selectable>
         {report.host}:{report.port}
       </li>
       {probeSteps(report).map((s) => (
         <li key={s.stage} className="flex items-start gap-2" data-state={s.state}>
           {s.state === 'ok' && <CheckCircle2 size={15} className="mt-0.5 shrink-0 text-success" />}
-          {s.state === 'failed' && <XCircle size={15} className="mt-0.5 shrink-0 text-danger" />}
-          {s.state === 'skipped' && (
-            <CircleSlash size={15} className="mt-0.5 shrink-0 text-faint" />
+          {s.state === 'failed' && (
+            <XCircle size={15} className="mt-0.5 shrink-0 text-destructive" />
           )}
-          <span className="w-28 shrink-0 text-muted">{s.label}</span>
+          {s.state === 'skipped' && (
+            <CircleSlash size={15} className="mt-0.5 shrink-0 text-muted-foreground/70" />
+          )}
+          <span className="w-28 shrink-0 text-muted-foreground">{s.label}</span>
           <span
-            className={`min-w-0 font-mono text-xs break-all ${s.state === 'skipped' ? 'text-faint' : ''}`}
+            className={`min-w-0 font-mono text-xs break-all ${s.state === 'skipped' ? 'text-muted-foreground/70' : ''}`}
             data-selectable
           >
             {s.text}

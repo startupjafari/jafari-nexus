@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { Dialog } from './Dialog';
@@ -25,15 +25,15 @@ describe('Dialog', () => {
     expect(screen.getByLabelText('first')).toHaveFocus();
   });
 
-  it('syncs state when the platform closes the dialog by itself', () => {
+  it('closes from its close button and is named by its title', () => {
     const onClose = vi.fn();
     render(
-      <Dialog open title="T" onClose={onClose}>
+      <Dialog open title="Новая группа" onClose={onClose}>
         body
       </Dialog>,
     );
-    const dialog = screen.getByRole('dialog', { name: 'T' });
-    fireEvent(dialog, new Event('close'));
-    expect(onClose).toHaveBeenCalled();
+    const dialog = screen.getByRole('dialog', { name: 'Новая группа' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Закрыть' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

@@ -74,7 +74,7 @@ describe('diagnostics UI', () => {
     });
     render(<ConnectionCheck />);
     const select = await screen.findByLabelText('Сервер для проверки');
-    await waitFor(() => expect((select as HTMLSelectElement).value).toBe('p1'));
+    await waitFor(() => expect(select).toHaveTextContent('prod — ops@srv.example:22'));
     await userEvent.click(screen.getByRole('button', { name: /Проверить/ }));
     const result = await screen.findByTestId('probe-result');
     expect(within(result).getByText('SSH-2.0-OpenSSH_9.7')).toBeInTheDocument();

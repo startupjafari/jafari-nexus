@@ -67,7 +67,7 @@ function Splitter({
       role="separator"
       aria-orientation={row ? 'vertical' : 'horizontal'}
       aria-label="Граница панелей"
-      className={`shrink-0 bg-border hover:bg-accent ${row ? 'w-1 cursor-col-resize' : 'h-1 cursor-row-resize'}`}
+      className={`shrink-0 bg-border hover:bg-primary ${row ? 'w-1 cursor-col-resize' : 'h-1 cursor-row-resize'}`}
       onPointerDown={(e) => {
         const container = ref.current?.parentElement;
         if (!container) return;
@@ -110,7 +110,7 @@ function PaneView({ tab, paneId, multi }: { tab: TabState; paneId: string; multi
   const border = broadcast
     ? 'border-2 border-warning'
     : multi
-      ? `border ${focused ? 'border-accent/70' : 'border-transparent'}`
+      ? `border ${focused ? 'border-primary/70' : 'border-transparent'}`
       : '';
 
   return (
@@ -129,15 +129,15 @@ function PaneView({ tab, paneId, multi }: { tab: TabState; paneId: string; multi
           </div>
         </>
       ) : (
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 bg-[var(--nx-terminal-bg)] text-muted">
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 bg-terminal text-muted-foreground">
           {starting ? (
             <>
-              <Loader2 size={22} className="animate-spin text-accent" />
+              <Loader2 size={22} className="animate-spin text-primary" />
               <p className="text-[13px]">Запуск {specLabel(pane.spec)}…</p>
             </>
           ) : (
             <>
-              <Globe size={24} className="text-faint" />
+              <Globe size={24} className="text-muted-foreground/70" />
               <p className="text-[13px]">
                 {pane.spec.type === 'ssh'
                   ? `SSH: ${specLabel(pane.spec)} — не подключено`

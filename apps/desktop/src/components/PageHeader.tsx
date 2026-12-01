@@ -1,21 +1,27 @@
 import type { ReactNode } from 'react';
 
+import { PageHeader as KitPageHeader } from '../shared/ui/page-header';
+
+/** StudentHub's page header band (sidebar surface, bottom rule) for a section. */
 export function PageHeader({
   title,
   subtitle,
   actions,
+  tabs,
 }: {
   title: string;
   subtitle?: string;
   actions?: ReactNode;
+  tabs?: ReactNode;
 }) {
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between border-b border-border px-6">
-      <div>
-        <h1 className="text-[15px] font-semibold tracking-tight">{title}</h1>
-        {subtitle && <p className="text-xs text-muted">{subtitle}</p>}
-      </div>
-      <div className="flex items-center gap-2">{actions}</div>
-    </header>
+    <KitPageHeader
+      title={title}
+      subtitle={subtitle}
+      tabs={tabs}
+      actions={actions}
+      bleed={false}
+      className="min-h-14 shrink-0"
+    />
   );
 }

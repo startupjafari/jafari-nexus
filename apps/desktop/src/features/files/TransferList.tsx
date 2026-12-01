@@ -7,6 +7,8 @@ import { describeError } from '../../ipc/errors';
 import { useFiles } from '../../stores/files';
 import { toast } from '../../stores/toasts';
 import { formatSize } from './format';
+import { Badge } from '../../shared/ui/badge';
+import { Choice } from '../../components/Choice';
 
 const STATE_LABEL: Record<string, string> = {
   queued: 'в очереди',
@@ -34,27 +36,23 @@ export function TransferList() {
   return (
     <section
       aria-label="Очередь передач"
-      className="flex max-h-56 min-h-24 shrink-0 flex-col rounded-lg border border-border bg-surface"
+      className="flex max-h-56 min-h-24 shrink-0 flex-col overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10"
     >
-      <header className="flex items-center gap-3 border-b border-border px-3 py-1.5 text-xs">
-        <span className="font-semibold tracking-wide text-muted uppercase">Передачи</span>
-        <span className="text-faint">
+      <header className="flex items-center gap-3 border-b border-border px-4 py-2 text-xs">
+        <span className="text-sm font-semibold">Передачи</span>
+        <Badge variant={active.length ? 'default' : 'secondary'}>
           {active.length ? `активно ${active.length}` : 'нет активных'}
-        </span>
-        <label className="ml-auto flex items-center gap-1.5 text-muted">
+        </Badge>
+        <label className="ml-auto flex items-center gap-2 whitespace-nowrap text-muted-foreground">
           При совпадении имён
-          <select
-            aria-label="Политика конфликтов"
+          <Choice<ConflictPolicy>
+            label="Политика конфликтов"
+            size="sm"
+            className="h-7 min-w-36 text-xs"
             value={policy}
-            onChange={(e) => setPolicy(e.target.value as ConflictPolicy)}
-            className="h-6 rounded border border-border bg-surface-2 px-1 text-xs text-fg"
-          >
-            {POLICIES.map((p) => (
-              <option key={p.value} value={p.value}>
-                {p.label}
-              </option>
-            ))}
-          </select>
+            onChange={setPolicy}
+            options={POLICIES}
+          />
         </label>
         <Button
           size="sm"
@@ -70,8 +68,8 @@ export function TransferList() {
       </header>
       <ul className="min-h-0 flex-1 overflow-auto">
         {transfers.length === 0 && (
-          <li className="px-3 py-3 text-xs text-faint">
-            Перетащите файлы между панелями или нажмите F5
+          <li className="px-4 py-4 text-center text-xs text-muted-foreground">
+            Очередь пуста. Перетащите файлы между панелями или нажмите F5.
           </li>
         )}
         {[...transfers].reverse().map((t) => {
@@ -84,11 +82,11 @@ export function TransferList() {
           return (
             <li
               key={t.id}
-              className="flex items-center gap-2 border-b border-border/60 px-3 py-1 text-xs"
+              className="flex items-center gap-2 border-b border-border/60 px-4 py-1.5 text-xs last:border-b-0"
               aria-label={`${name}: ${STATE_LABEL[t.state]}`}
             >
               {t.direction === 'upload' ? (
-                <ArrowUp size={12} className="text-accent" />
+                <ArrowUp size={12} className="text-primary" />
               ) : (
                 <ArrowDown size={12} className="text-success" />
               )}
@@ -96,23 +94,23 @@ export function TransferList() {
                 {name}
               </span>
               <div
-                className="h-1.5 flex-1 overflow-hidden rounded bg-surface-3"
+                className="h-1.5 flex-1 overflow-hidden rounded bg-accent"
                 role="progressbar"
                 aria-valuenow={Math.round(pct)}
                 aria-valuemin={0}
                 aria-valuemax={100}
               >
                 <div
-                  className={`h-full ${t.state === 'failed' ? 'bg-danger' : t.state === 'done' ? 'bg-success' : 'bg-accent'}`}
+                  className={`h-full ${t.state === 'failed' ? 'bg-destructive' : t.state === 'done' ? 'bg-success' : 'bg-primary'}`}
                   style={{ width: `${pct}%` }}
                 />
               </div>
-              <span className="w-36 text-right text-muted">
+              <span className="w-36 text-right text-muted-foreground">
                 {formatSize(t.transferred)} / {formatSize(t.size)}
                 {t.state === 'running' && t.bytesPerSec > 0 && ` · ${formatSize(t.bytesPerSec)}/с`}
               </span>
               <span
-                className={`w-24 ${t.state === 'failed' ? 'text-danger' : 'text-muted'}`}
+                className={`w-24 ${t.state === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}
                 title={t.error ?? undefined}
               >
                 {STATE_LABEL[t.state]}

@@ -4,6 +4,7 @@ import { Button } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
 import { Field, TextInput } from '../../components/Field';
 import { formatMode, parseMode } from './format';
+import { Checkbox } from '../../shared/ui/checkbox';
 
 export function NameDialog({
   open,
@@ -138,18 +139,16 @@ function ChmodForm({
         <tbody>
           {WHO.map((who, wi) => (
             <tr key={who}>
-              <td className="pr-3 text-muted">{who}</td>
+              <td className="pr-3 text-muted-foreground">{who}</td>
               {WHAT.map((what, i) => {
                 const bit = 1 << (8 - (wi * 3 + i));
                 return (
                   <td key={what} className="pr-3">
                     <label className="flex items-center gap-1">
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         aria-label={`${who}: ${what}`}
                         checked={mode !== null && (mode & bit) !== 0}
-                        onChange={(e) => setBit(bit, e.target.checked)}
-                        className="accent-[var(--nx-accent)]"
+                        onCheckedChange={(c) => setBit(bit, c === true)}
                       />
                       {what}
                     </label>
@@ -160,7 +159,9 @@ function ChmodForm({
           ))}
         </tbody>
       </table>
-      <p className="font-mono text-xs text-muted">{mode !== null ? formatMode(mode) : '—'}</p>
+      <p className="font-mono text-xs text-muted-foreground">
+        {mode !== null ? formatMode(mode) : '—'}
+      </p>
       <div className="flex justify-end gap-2">
         <Button onClick={onCancel}>Отмена</Button>
         <Button type="submit" variant="primary" disabled={mode === null}>

@@ -16,4 +16,14 @@ export default tseslint.config(
       'no-console': ['error', { allow: ['warn', 'error'] }],
     },
   },
+  {
+    // Ported StudentHub components (src/shared): `row.ref` is a callback ref
+    // returned by a hook, not a ref object read during render, and the
+    // effects sync with the DOM. Kept as in StudentHub to stay diffable.
+    files: ['src/shared/**/*.{ts,tsx}'],
+    rules: {
+      'react-hooks/refs': 'off',
+      'react-hooks/set-state-in-effect': 'off',
+    },
+  },
 );

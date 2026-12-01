@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { useGroups } from '../../stores/groups';
 import { useProfiles } from '../../stores/profiles';
+import { choose } from '../../test/choose';
 import { installFakeCore } from '../../test/fakeCore';
 import { ServersPanel } from './ServersPanel';
 
@@ -18,8 +19,8 @@ describe('ServersPanel', () => {
     const dialog = screen.getByRole('dialog', { name: 'Новый сервер' });
     await user.type(within(dialog).getByLabelText('Хост'), 'web1.example.com');
     await user.type(within(dialog).getByLabelText('Пользователь'), 'deploy');
-    await user.selectOptions(within(dialog).getByLabelText('Группа'), 'g1');
-    await user.selectOptions(within(dialog).getByLabelText('Аутентификация'), 'agent');
+    await choose(user, within(dialog).getByLabelText('Группа'), 'Production');
+    await choose(user, within(dialog).getByLabelText('Аутентификация'), 'ssh-agent');
     await user.click(within(dialog).getByRole('button', { name: 'Создать' }));
 
     await waitFor(() => expect(screen.getByText('web1.example.com')).toBeInTheDocument());

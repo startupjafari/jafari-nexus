@@ -1,21 +1,23 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 
+import { Button as KitButton } from '../shared/ui/button';
+import { cn } from '../shared/lib/utils';
+
+/**
+ * Nexus API over StudentHub's Button (`shared/ui/button`): the same look,
+ * focus ring and loading state everywhere. Variants map onto the kit's:
+ * primary → default, secondary → outline, ghost → ghost, danger → destructive.
+ * Sizes: `md` is the default for a dense desktop UI, `sm` for rows/toolbars.
+ */
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
-type Size = 'sm' | 'md';
+type Size = 'sm' | 'md' | 'lg';
 
-const VARIANTS: Record<Variant, string> = {
-  primary:
-    'bg-accent text-accent-contrast hover:bg-accent-strong border border-transparent font-medium',
-  secondary:
-    'bg-surface-2 text-fg border border-border hover:border-border-strong hover:bg-surface-3',
-  ghost: 'bg-transparent text-muted border border-transparent hover:text-fg hover:bg-surface-2',
-  danger: 'bg-danger-soft text-danger border border-transparent hover:border-danger font-medium',
-};
-
-const SIZES: Record<Size, string> = {
-  sm: 'h-7 px-2 text-xs gap-1',
-  md: 'h-8 px-3 text-[13px] gap-1.5',
-};
+const KIT_VARIANT = {
+  primary: 'default',
+  secondary: 'outline',
+  ghost: 'ghost',
+  danger: 'destructive',
+} as const;
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
@@ -29,40 +31,51 @@ export function Button({
   size = 'md',
   icon,
   busy = false,
-  disabled,
-  className = '',
+  className,
   children,
   type = 'button',
   ...rest
 }: ButtonProps) {
   return (
-    <button
+    <KitButton
       type={type}
-      disabled={disabled || busy}
-      aria-busy={busy || undefined}
-      className={`inline-flex shrink-0 items-center justify-center rounded transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${VARIANTS[variant]} ${SIZES[size]} ${className}`}
+      variant={KIT_VARIANT[variant]}
+      size={size}
+      loading={busy}
+      className={className}
       {...rest}
     >
-      {busy ? <Spinner /> : icon}
+      {icon}
       {children}
-    </button>
+    </KitButton>
   );
 }
 
+/** Square icon button with a label for screen readers and a native tooltip. */
 export function IconButton({
   label,
-  className = '',
+  className,
+  size = 'sm',
+  variant = 'ghost',
+  icon,
+  busy,
+  type = 'button',
   ...rest
 }: Omit<ButtonProps, 'children'> & { label: string }) {
   return (
-    <Button
-      variant="ghost"
-      size="sm"
+    <KitButton
+      type={type}
+      variant={KIT_VARIANT[variant]}
+      size={size}
+      icon
+      loading={busy}
       aria-label={label}
       title={label}
-      className={`w-7 px-0 ${className}`}
+      className={cn('text-muted-foreground hover:text-foreground', className)}
       {...rest}
-    />
+    >
+      {icon}
+    </KitButton>
   );
 }
 
@@ -70,7 +83,7 @@ export function Spinner() {
   return (
     <span
       aria-hidden
-      className="inline-block size-3 animate-spin rounded-full border-2 border-current border-t-transparent"
+      className="inline-block size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
     />
   );
 }

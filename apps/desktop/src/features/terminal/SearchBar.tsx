@@ -70,7 +70,7 @@ export function SearchBar({ sessionId }: { sessionId: string }) {
         setOpts(next);
         find('next', true, query, next);
       }}
-      className={`flex size-6 items-center justify-center rounded ${opts[k] ? 'bg-accent-soft text-accent' : 'text-muted hover:bg-surface-2'}`}
+      className={`flex size-6 items-center justify-center rounded ${opts[k] ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted'}`}
     >
       {icon}
     </button>
@@ -80,7 +80,7 @@ export function SearchBar({ sessionId }: { sessionId: string }) {
     <div
       role="search"
       aria-label="Поиск в терминале"
-      className="absolute top-1.5 right-4 z-10 flex flex-col gap-1 rounded-md border border-border bg-surface p-1.5 shadow-[var(--nx-shadow)]"
+      className="absolute top-1.5 right-4 z-10 flex flex-col gap-1 rounded-md border border-border bg-card p-1.5 shadow-float"
     >
       <div className="flex items-center gap-1">
         <input
@@ -102,12 +102,15 @@ export function SearchBar({ sessionId }: { sessionId: string }) {
               close();
             }
           }}
-          className={`h-7 w-56 rounded border bg-surface-2 px-2 text-[13px] focus:outline-none ${problem ? 'border-danger' : 'border-border focus:border-accent'}`}
+          className={`h-7 w-56 rounded border bg-muted px-2 text-[13px] focus:outline-none ${problem ? 'border-destructive' : 'border-border focus:border-primary'}`}
         />
         {toggle('caseSensitive', 'Учитывать регистр', <CaseSensitive size={14} />)}
         {toggle('wholeWord', 'Слово целиком', <WholeWord size={14} />)}
         {toggle('regex', 'Регулярное выражение', <Regex size={14} />)}
-        <span className="w-16 text-center text-[11px] text-muted tabular-nums" aria-live="polite">
+        <span
+          className="w-16 text-center text-[11px] text-muted-foreground tabular-nums"
+          aria-live="polite"
+        >
           {result === null
             ? ''
             : result.count === 0
@@ -127,7 +130,7 @@ export function SearchBar({ sessionId }: { sessionId: string }) {
         <IconButton label="Закрыть поиск (Esc)" icon={<X size={14} />} onClick={close} />
       </div>
       {problem && (
-        <p role="alert" className="px-1 text-[11px] text-danger">
+        <p role="alert" className="px-1 text-[11px] text-destructive">
           {problem}
         </p>
       )}

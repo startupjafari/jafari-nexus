@@ -20,8 +20,8 @@ export function TerminalView() {
       <BroadcastBar />
       <div className="relative min-h-0 flex-1">
         {!tab ? (
-          <div className="flex h-full flex-col items-center justify-center gap-3 text-muted">
-            <SquareTerminal size={36} className="text-faint" />
+          <div className="flex h-full flex-col items-center justify-center gap-3 text-muted-foreground">
+            <SquareTerminal size={36} className="text-muted-foreground/70" />
             <p>Нет открытых вкладок</p>
             <Button
               variant="primary"
@@ -30,7 +30,7 @@ export function TerminalView() {
             >
               Открыть терминал
             </Button>
-            <p className="text-xs text-faint">
+            <p className="text-xs text-muted-foreground/70">
               {SHORTCUT_LABELS.newTerminal} · разделить {SHORTCUT_LABELS.splitRight} /{' '}
               {SHORTCUT_LABELS.splitDown} · панели {SHORTCUT_LABELS.focusPane}
             </p>

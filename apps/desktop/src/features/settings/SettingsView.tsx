@@ -1,6 +1,7 @@
 import type { Theme } from '@jafari-nexus/shared-types';
 
 import { PageHeader } from '../../components/PageHeader';
+import { cn } from '../../shared/lib/utils';
 import { describeError } from '../../ipc/errors';
 import { useSettings } from '../../stores/settings';
 import { toast } from '../../stores/toasts';
@@ -29,14 +30,18 @@ export function SettingsView() {
   return (
     <>
       <PageHeader title="Настройки" subtitle="Хранятся локально в базе Nexus" />
-      <div className="flex-1 overflow-auto px-6 py-5">
+      <div className="flex-1 overflow-auto bg-background px-6 py-6">
         {!settings ? (
-          <p className="text-muted">Загрузка…</p>
+          <p className="text-muted-foreground">Загрузка…</p>
         ) : (
-          <div className="flex max-w-2xl flex-col gap-6">
-            <Section title="Внешний вид">
+          <div className="mx-auto flex max-w-3xl flex-col gap-5">
+            <Section title="Внешний вид" subtitle="Тема интерфейса и терминала">
               <Row label="Тема">
-                <div role="radiogroup" aria-label="Тема" className="flex gap-1">
+                <div
+                  role="radiogroup"
+                  aria-label="Тема"
+                  className="flex gap-1 rounded-xl bg-muted p-1"
+                >
                   {THEMES.map((t) => (
                     <button
                       key={t.value}
@@ -44,11 +49,12 @@ export function SettingsView() {
                       role="radio"
                       aria-checked={settings.theme === t.value}
                       onClick={() => apply({ theme: t.value })}
-                      className={`h-8 rounded border px-3 text-[13px] ${
+                      className={cn(
+                        'h-7 rounded-lg px-3 text-sm font-medium transition-colors',
                         settings.theme === t.value
-                          ? 'border-accent bg-accent-soft text-accent'
-                          : 'border-border text-muted hover:border-border-strong hover:text-fg'
-                      }`}
+                          ? 'bg-card text-foreground shadow-sm ring-1 ring-foreground/10'
+                          : 'text-muted-foreground hover:text-foreground',
+                      )}
                     >
                       {t.label}
                     </button>
@@ -56,7 +62,7 @@ export function SettingsView() {
                 </div>
               </Row>
             </Section>
-            <Section title="Запуск">
+            <Section title="Запуск" subtitle="Что Nexus делает при открытии">
               <Toggle
                 label="Восстанавливать вкладки и панели"
                 hint="Локальные терминалы запускаются заново; SSH-панели ждут нажатия «Подключить»"
@@ -86,12 +92,27 @@ export function SettingsView() {
   );
 }
 
-export function Section({ title, children }: { title: string; children: React.ReactNode }) {
+/** Settings card in StudentHub's style: title (+ one-line purpose), rows below. */
+export function Section({
+  title,
+  subtitle,
+  actions,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  actions?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
-    <section className="rounded-lg border border-border bg-surface">
-      <h2 className="border-b border-border px-4 py-2.5 text-xs font-semibold tracking-wide text-muted uppercase">
-        {title}
-      </h2>
+    <section className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
+      <header className="flex items-start gap-3 border-b border-border px-5 py-3.5">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-semibold">{title}</h2>
+          {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
+        </div>
+        {actions}
+      </header>
       <div className="flex flex-col divide-y divide-border">{children}</div>
     </section>
   );
@@ -107,12 +128,12 @@ export function Row({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex items-center justify-between gap-6 px-4 py-3">
-      <div>
-        <p className="text-[13px]">{label}</p>
-        {hint && <p className="text-xs text-faint">{hint}</p>}
+    <div className="flex min-h-14 items-center justify-between gap-6 px-5 py-3">
+      <div className="min-w-0">
+        <p className="text-sm font-medium">{label}</p>
+        {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
       </div>
-      {children}
+      <div className="flex shrink-0 items-center gap-2">{children}</div>
     </div>
   );
 }

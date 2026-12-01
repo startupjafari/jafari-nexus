@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
 import { acknowledgeLogWarning, setLogging, useLogConfirm } from './logging';
+import { Checkbox } from '../../shared/ui/checkbox';
 
 export function LogConfirm() {
   const sessionId = useLogConfirm((s) => s.sessionId);
@@ -34,7 +35,7 @@ export function LogConfirm() {
         <p>
           В файл пишется всё, что сессия <b>выводит</b> на экран.
         </p>
-        <ul className="list-disc space-y-1 pl-5 text-xs text-muted">
+        <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
           <li>
             Ввод с клавиатуры не записывается — пароль, набранный в ответ на запрос (без эха), в лог
             не попадёт.
@@ -49,12 +50,7 @@ export function LogConfirm() {
           </li>
         </ul>
         <label className="mt-1 flex items-center gap-2 text-xs">
-          <input
-            type="checkbox"
-            checked={dontAsk}
-            onChange={(e) => setDontAsk(e.target.checked)}
-            className="accent-[var(--nx-accent)]"
-          />
+          <Checkbox checked={dontAsk} onCheckedChange={(c) => setDontAsk(c === true)} />
           Больше не предупреждать
         </label>
       </div>

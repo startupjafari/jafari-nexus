@@ -30,7 +30,7 @@ export function SecretsSection() {
         }
       >
         <span
-          className={`flex items-center gap-1.5 text-xs ${secrets.keychainAvailable ? 'text-success' : 'text-faint'}`}
+          className={`flex items-center gap-1.5 text-xs ${secrets.keychainAvailable ? 'text-success' : 'text-muted-foreground/70'}`}
         >
           <ShieldCheck size={14} /> {secrets.keychainAvailable ? 'используется' : 'нет'}
         </span>
@@ -66,7 +66,7 @@ export function SecretsSection() {
         label="Куда сохраняются новые пароли"
         hint="Пароли никогда не пишутся в базу, журналы или конфигурацию"
       >
-        <span className="text-xs text-muted">
+        <span className="text-xs text-muted-foreground">
           {secrets.active === 'keychain'
             ? 'системное хранилище'
             : secrets.active === 'vault'

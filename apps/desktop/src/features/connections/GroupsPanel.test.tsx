@@ -42,7 +42,7 @@ describe('GroupsPanel', () => {
     await user.type(within(dialog).getByLabelText('Название'), 'production');
     await user.click(within(dialog).getByRole('button', { name: 'Создать' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('already exists');
-    expect(dialog).toHaveAttribute('open');
+    expect(dialog).toBeInTheDocument();
   });
 
   it('deletes only after confirmation', async () => {

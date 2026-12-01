@@ -37,7 +37,7 @@ export function SnippetRunDialog() {
       >
         <div className="flex flex-col gap-3 text-[13px]">
           <p className="flex items-start gap-2">
-            <TriangleAlert size={16} className="mt-0.5 shrink-0 text-danger" />
+            <TriangleAlert size={16} className="mt-0.5 shrink-0 text-destructive" />
             <span>
               Команда может удалить данные или остановить машину
               {targets > 1 && (
@@ -49,10 +49,10 @@ export function SnippetRunDialog() {
               .
             </span>
           </p>
-          <pre className="max-h-40 overflow-auto rounded border border-border bg-surface-2 p-2 font-mono text-xs whitespace-pre-wrap">
+          <pre className="max-h-40 overflow-auto rounded border border-border bg-muted p-2 font-mono text-xs whitespace-pre-wrap">
             {command}
           </pre>
-          <ul className="list-disc pl-5 text-xs text-muted" aria-label="Причины">
+          <ul className="list-disc pl-5 text-xs text-muted-foreground" aria-label="Причины">
             {danger?.reasons.map((r) => (
               <li key={r}>{r}</li>
             ))}
@@ -77,7 +77,7 @@ function VarsForm({ command, execute }: { command: string; execute: boolean }) {
         void withValues(values);
       }}
     >
-      <pre className="overflow-auto rounded border border-border bg-surface-2 p-2 font-mono text-xs whitespace-pre-wrap">
+      <pre className="overflow-auto rounded border border-border bg-muted p-2 font-mono text-xs whitespace-pre-wrap">
         {command}
       </pre>
       {vars.map((v) => (

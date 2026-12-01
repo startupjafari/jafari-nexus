@@ -7,6 +7,15 @@ const ALLOWED = new Set([
   'Unlicense', 'Zlib', 'BlueOak-1.0.0',
 ]);
 
+/**
+ * Narrow exceptions: a licence allowed only for named packages. SIL OFL 1.1 is
+ * the standard licence of fonts; it permits bundling the font with software
+ * (ADR-0011, Inter for the StudentHub design system).
+ */
+const ONLY_FOR = {
+  'OFL-1.1': /^@fontsource(-variable)?\//,
+};
+
 /** "MIT OR Apache-2.0" passes if any alternative is allowed; "A AND B" needs all. */
 export function allowed(expr) {
   const clean = expr.replace(/[()]/g, ' ').trim();
@@ -25,7 +34,7 @@ let count = 0;
 for (const [license, pkgs] of Object.entries(byLicense)) {
   for (const p of pkgs) {
     count++;
-    if (!allowed(license)) bad.push(`${p.name}@${(p.versions ?? [p.version]).join(',')}: ${license}`);
+    if (!allowed(license) && !ONLY_FOR[license]?.test(p.name)) bad.push(`${p.name}@${(p.versions ?? [p.version]).join(',')}: ${license}`);
   }
 }
 if (bad.length) {

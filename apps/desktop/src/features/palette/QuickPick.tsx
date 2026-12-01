@@ -92,7 +92,7 @@ export function QuickPick({
       onClose={() => {
         if (open) close();
       }}
-      className="mx-auto mt-[12vh] w-[560px] max-w-[90vw] rounded-lg border border-border bg-surface p-0 text-fg shadow-[var(--nx-shadow)]"
+      className="mx-auto mt-[12vh] w-[560px] max-w-[90vw] rounded-lg border border-border bg-card p-0 text-foreground shadow-float"
     >
       {open && (
         <div className="flex max-h-[60vh] flex-col">
@@ -125,7 +125,7 @@ export function QuickPick({
                 close();
               }
             }}
-            className="h-11 border-b border-border bg-transparent px-4 text-sm text-fg placeholder:text-faint focus:outline-none"
+            className="h-11 border-b border-border bg-transparent px-4 text-sm text-foreground placeholder:text-muted-foreground/70 focus:outline-none"
           />
           <ul
             ref={list}
@@ -134,7 +134,9 @@ export function QuickPick({
             aria-label={label}
             className="min-h-0 flex-1 overflow-auto py-1"
           >
-            {shown.length === 0 && <li className="px-4 py-3 text-[13px] text-muted">{empty}</li>}
+            {shown.length === 0 && (
+              <li className="px-4 py-3 text-[13px] text-muted-foreground">{empty}</li>
+            )}
             {shown.map((item, i) => (
               <li
                 key={item.id}
@@ -145,23 +147,25 @@ export function QuickPick({
                 onMouseMove={() => setActive(i)}
                 onClick={(e) => run(item, e.ctrlKey || e.metaKey)}
                 className={`flex cursor-pointer items-center gap-2.5 px-4 py-1.5 text-[13px] ${
-                  i === current ? 'bg-accent-soft text-fg' : 'text-fg'
+                  i === current ? 'bg-primary/10 text-foreground' : 'text-foreground'
                 }`}
               >
-                {item.icon && <span className="shrink-0 text-muted">{item.icon}</span>}
+                {item.icon && <span className="shrink-0 text-muted-foreground">{item.icon}</span>}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate">{item.label}</span>
                   {item.detail && (
-                    <span className="block truncate font-mono text-[11px] text-muted">
+                    <span className="block truncate font-mono text-[11px] text-muted-foreground">
                       {item.detail}
                     </span>
                   )}
                 </span>
                 {item.group && (
-                  <span className="shrink-0 text-[11px] text-faint">{item.group}</span>
+                  <span className="shrink-0 text-[11px] text-muted-foreground/70">
+                    {item.group}
+                  </span>
                 )}
                 {item.hint && (
-                  <kbd className="shrink-0 rounded border border-border px-1.5 py-0.5 font-mono text-[10px] text-muted">
+                  <kbd className="shrink-0 rounded border border-border px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
                     {item.hint}
                   </kbd>
                 )}
@@ -169,7 +173,9 @@ export function QuickPick({
             ))}
           </ul>
           {footer && (
-            <div className="border-t border-border px-4 py-2 text-[11px] text-faint">{footer}</div>
+            <div className="border-t border-border px-4 py-2 text-[11px] text-muted-foreground/70">
+              {footer}
+            </div>
           )}
         </div>
       )}

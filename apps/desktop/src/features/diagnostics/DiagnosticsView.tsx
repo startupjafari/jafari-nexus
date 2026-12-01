@@ -61,7 +61,7 @@ export function DiagnosticsView() {
                 <Item k="Журналы" v={info.logDir} mono />
               </dl>
             ) : (
-              <p className="px-4 py-3 text-muted">Загрузка…</p>
+              <p className="px-4 py-3 text-muted-foreground">Загрузка…</p>
             )}
           </Section>
 
@@ -130,7 +130,7 @@ export function DiagnosticsView() {
 function Item({ k, v, mono = false }: { k: string; v: string; mono?: boolean }) {
   return (
     <>
-      <dt className="text-muted">{k}</dt>
+      <dt className="text-muted-foreground">{k}</dt>
       <dd className={`truncate ${mono ? 'font-mono text-xs' : ''}`} title={v} data-selectable>
         {v}
       </dd>

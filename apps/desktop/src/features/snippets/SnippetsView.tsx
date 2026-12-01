@@ -1,17 +1,34 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, Pencil, Play, Plus, Star, TextCursorInput, Trash2, Upload } from 'lucide-react';
+import {
+  Download,
+  Folder,
+  Layers,
+  Pencil,
+  Play,
+  Plus,
+  Search,
+  SearchX,
+  Star,
+  TextCursorInput,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import type { Snippet, SnippetInput } from '@jafari-nexus/shared-types';
 
 import { Button, IconButton } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
 import { Field, TextInput } from '../../components/Field';
 import { PageHeader } from '../../components/PageHeader';
+import { cn } from '../../shared/lib/utils';
+import { Badge } from '../../shared/ui/badge';
+import { EmptyState } from '../../shared/ui/empty-state';
 import { api } from '../../ipc/api';
 import { describeError, toIpcError } from '../../ipc/errors';
 import { useSnippets } from '../../stores/snippets';
 import { toast } from '../../stores/toasts';
 import { startSnippet } from './run';
 import { matchesSnippet, parseVars } from './vars';
+import { Checkbox } from '../../shared/ui/checkbox';
 
 const fail = (e: unknown) => toast.error(describeError(e));
 const toInput = (s: Snippet): SnippetInput => ({
@@ -76,48 +93,83 @@ export function SnippetsView() {
       <div className="flex min-h-0 flex-1">
         <aside
           aria-label="Категории"
-          className="w-48 shrink-0 border-r border-border p-3 text-[13px]"
+          className="flex w-56 shrink-0 flex-col gap-0.5 border-r border-border bg-sidebar p-3 text-sm"
         >
+          <p className="px-3 pt-1 pb-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground/70 uppercase">
+            Подборки
+          </p>
           <CatButton
             active={!category && !onlyFav}
             onClick={() => (setCategory(null), setOnlyFav(false))}
           >
-            Все <span className="text-faint">{snippets.length}</span>
+            <Layers size={16} className="shrink-0" />
+            <span className="flex-1 truncate">Все</span>
+            <span className="text-xs tabular-nums opacity-70">{snippets.length}</span>
           </CatButton>
           <CatButton active={onlyFav} onClick={() => (setOnlyFav(true), setCategory(null))}>
-            <Star size={12} className="text-warning" /> Избранное
+            <Star size={16} className="shrink-0" />
+            <span className="flex-1 truncate">Избранное</span>
           </CatButton>
+          {categories.length > 0 && (
+            <p className="px-3 pt-3 pb-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground/70 uppercase">
+              Категории
+            </p>
+          )}
           {categories.map((c) => (
             <CatButton
               key={c}
               active={category === c}
               onClick={() => (setCategory(c), setOnlyFav(false))}
             >
-              {c}
+              <Folder size={16} className="shrink-0" />
+              <span className="flex-1 truncate">{c}</span>
             </CatButton>
           ))}
         </aside>
-        <div className="min-w-0 flex-1 overflow-auto px-6 py-4">
-          <TextInput
-            aria-label="Поиск сниппетов"
-            placeholder="Поиск: имя, команда, #тег…"
-            className="mb-3 w-full max-w-md"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
+        <div className="flex min-w-0 flex-1 flex-col gap-4 overflow-auto px-6 py-5">
+          <div className="relative w-full max-w-md">
+            <Search
+              size={16}
+              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
+            />
+            <TextInput
+              aria-label="Поиск сниппетов"
+              placeholder="Поиск: имя, команда, #тег…"
+              className="w-full pl-9"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
           {shown.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-border p-8 text-center text-muted">
-              {snippets.length
-                ? 'Ничего не найдено.'
-                : 'Сниппетов пока нет. Ctrl+Shift+L вставляет сниппет в терминал.'}
-            </div>
+            snippets.length ? (
+              <EmptyState
+                icon={<SearchX size={22} />}
+                title="Ничего не найдено"
+                description="Попробуйте другое слово или #тег."
+              />
+            ) : (
+              <EmptyState
+                icon={<TextCursorInput size={22} />}
+                title="Сниппетов пока нет"
+                description="Сохраняйте частые команды с переменными {{имя}} и вставляйте их в любой терминал — Ctrl+Shift+L."
+                action={
+                  <Button
+                    variant="primary"
+                    icon={<Plus size={14} />}
+                    onClick={() => setEditing('new')}
+                  >
+                    Создать сниппет
+                  </Button>
+                }
+              />
+            )
           ) : (
-            <ul className="flex max-w-4xl flex-col gap-1.5" aria-label="Сниппеты">
+            <ul className="flex max-w-4xl flex-col gap-2" aria-label="Сниппеты">
               {shown.map((s) => (
                 <li
                   key={s.id}
                   aria-label={s.name}
-                  className="group rounded-lg border border-border bg-surface px-3 py-2"
+                  className="group rounded-xl bg-card px-4 py-3 ring-1 ring-foreground/10 transition-shadow hover:ring-foreground/20"
                 >
                   <div className="flex items-center gap-2">
                     <button
@@ -131,22 +183,21 @@ export function SnippetsView() {
                           .snippetUpdate(s.id, { ...toInput(s), favorite: !s.favorite })
                           .catch(fail)
                       }
-                      className="text-faint hover:text-warning"
+                      className="text-muted-foreground/70 hover:text-warning"
                     >
                       <Star size={14} className={s.favorite ? 'fill-warning text-warning' : ''} />
                     </button>
                     <p className="min-w-0 flex-1 truncate font-medium">
                       {s.name}
                       {s.category && (
-                        <span className="ml-2 text-xs font-normal text-muted">{s.category}</span>
+                        <Badge variant="outline" className="ml-2 px-2 py-0 text-[10px] font-normal">
+                          {s.category}
+                        </Badge>
                       )}
                       {s.tags.map((t) => (
-                        <span
-                          key={t}
-                          className="ml-1.5 rounded bg-surface-3 px-1 text-[10px] font-normal text-muted"
-                        >
+                        <Badge key={t} variant="secondary" className="ml-1.5 px-2 py-0 text-[10px]">
                           #{t}
-                        </span>
+                        </Badge>
                       ))}
                     </p>
                     <Button
@@ -172,13 +223,15 @@ export function SnippetsView() {
                     <IconButton
                       label={`Удалить ${s.name}`}
                       icon={<Trash2 size={14} />}
-                      className="hover:text-danger"
+                      className="hover:bg-destructive/10 hover:text-destructive"
                       onClick={() => setDeleting(s)}
                     />
                   </div>
-                  <pre className="mt-1 truncate pl-6 font-mono text-xs text-muted">{s.command}</pre>
+                  <pre className="mt-2 ml-6 truncate rounded-lg bg-muted px-2.5 py-1.5 font-mono text-xs text-foreground/80">
+                    {s.command}
+                  </pre>
                   {s.description && (
-                    <p className="mt-0.5 pl-6 text-xs text-faint">{s.description}</p>
+                    <p className="mt-1.5 pl-6 text-xs text-muted-foreground">{s.description}</p>
                   )}
                 </li>
               ))}
@@ -248,9 +301,12 @@ function CatButton({
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`mb-0.5 flex w-full items-center gap-1.5 truncate rounded px-2 py-1 text-left ${
-        active ? 'bg-accent-soft text-accent' : 'text-muted hover:bg-surface-2 hover:text-fg'
-      }`}
+      className={cn(
+        'flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left font-medium transition-colors',
+        active
+          ? 'bg-primary/10 text-primary'
+          : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+      )}
     >
       {children}
     </button>
@@ -339,7 +395,7 @@ function SnippetForm({
             spellCheck={false}
             value={v.command}
             onChange={(e) => setV({ ...v, command: e.target.value })}
-            className="rounded border border-border bg-surface-2 p-2 font-mono text-[13px] text-fg focus:border-accent focus:outline-none"
+            className="rounded border border-border bg-muted p-2 font-mono text-[13px] text-foreground focus:border-primary focus:outline-none"
           />
         )}
       </Field>
@@ -356,16 +412,14 @@ function SnippetForm({
         {(id) => <TextInput id={id} value={tags} onChange={(e) => setTags(e.target.value)} />}
       </Field>
       <label className="flex items-center gap-2 text-[13px]">
-        <input
-          type="checkbox"
+        <Checkbox
           checked={v.favorite}
-          onChange={(e) => setV({ ...v, favorite: e.target.checked })}
-          className="accent-[var(--nx-accent)]"
+          onCheckedChange={(c) => setV({ ...v, favorite: c === true })}
         />
         В избранное
       </label>
       {error && !error.field && (
-        <p role="alert" className="text-xs text-danger">
+        <p role="alert" className="text-xs text-destructive">
           {error.text}
         </p>
       )}

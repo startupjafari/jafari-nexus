@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { RotateCw, Trash2 } from 'lucide-react';
+import { History, RotateCw, Trash2 } from 'lucide-react';
 import type { HistoryEntry } from '@jafari-nexus/shared-types';
 
 import { Button } from '../../components/Button';
@@ -9,6 +9,7 @@ import { describeError } from '../../ipc/errors';
 import { useProfiles } from '../../stores/profiles';
 import { toast } from '../../stores/toasts';
 import { connectProfile } from '../palette/CommandPalette';
+import { EmptyState } from '../../shared/ui/empty-state';
 
 const fail = (e: unknown) => toast.error(describeError(e));
 
@@ -23,8 +24,8 @@ export function formatDuration(ms: number): string {
 
 const STATUS: Record<HistoryEntry['status'], { label: string; cls: string }> = {
   connected: { label: 'подключено', cls: 'text-success' },
-  disconnected: { label: 'завершено', cls: 'text-muted' },
-  failed: { label: 'ошибка', cls: 'text-danger' },
+  disconnected: { label: 'завершено', cls: 'text-muted-foreground' },
+  failed: { label: 'ошибка', cls: 'text-destructive' },
 };
 
 /** Recent SSH connections (no passwords are ever stored). */
@@ -46,11 +47,11 @@ export function HistoryPanel() {
     void refresh();
   }, [refresh]);
 
-  if (rows === null) return <p className="text-muted">Загрузка…</p>;
+  if (rows === null) return <p className="text-muted-foreground">Загрузка…</p>;
   return (
     <>
       <div className="mb-4 flex items-center justify-between">
-        <p className="text-xs text-muted">
+        <p className="text-xs text-muted-foreground">
           Последние SSH-подключения: когда, куда, сколько длилось и чем закончилось. Пароли не
           хранятся.
         </p>
@@ -68,12 +69,14 @@ export function HistoryPanel() {
         </div>
       </div>
       {rows.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-border p-8 text-center text-muted">
-          История пуста.
-        </div>
+        <EmptyState
+          icon={<History size={22} />}
+          title="История пуста"
+          description="Здесь появятся подключения: к чему, когда и чем закончилось."
+        />
       ) : (
         <table className="w-full max-w-5xl text-[13px]" aria-label="История подключений">
-          <thead className="text-left text-xs text-muted">
+          <thead className="text-left text-xs text-muted-foreground">
             <tr>
               <th className="py-1 font-medium">Сервер</th>
               <th className="font-medium">Начало</th>
@@ -89,14 +92,14 @@ export function HistoryPanel() {
                 <tr key={h.id} className="border-t border-border">
                   <td className="py-1.5">
                     <p>{h.profileName}</p>
-                    <p className="font-mono text-xs text-muted">
+                    <p className="font-mono text-xs text-muted-foreground">
                       {h.username}@{h.host}:{h.port}
                     </p>
                   </td>
-                  <td className="text-xs text-muted">
+                  <td className="text-xs text-muted-foreground">
                     {new Date(h.startedAt).toLocaleString('ru-RU')}
                   </td>
-                  <td className="text-xs text-muted tabular-nums">
+                  <td className="text-xs text-muted-foreground tabular-nums">
                     {h.status === 'failed' ? '—' : formatDuration((h.endedAt ?? now) - h.startedAt)}
                   </td>
                   <td className={`text-xs ${STATUS[h.status].cls}`}>

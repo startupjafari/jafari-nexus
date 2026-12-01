@@ -12,6 +12,7 @@ import { useSessions } from '../../stores/sessions';
 import { toast } from '../../stores/toasts';
 import { VaultDialog } from '../security/VaultDialog';
 import { getTerm } from './registry';
+import { Checkbox } from '../../shared/ui/checkbox';
 
 type Prompt = 'hostkey' | 'password' | 'passphrase' | 'vault' | null;
 
@@ -59,17 +60,17 @@ export function SessionBanner({ session: info }: { session: SessionInfo }) {
     ? `jump host ${String(error?.details?.username)}@${String(error?.details?.host)}`
     : `${kind.username}@${kind.host}`;
 
-  let icon = <Loader2 size={14} className="animate-spin text-accent" />;
+  let icon = <Loader2 size={14} className="animate-spin text-primary" />;
   let text = '';
-  let tone = 'border-border bg-surface';
+  let tone = 'border-border bg-card';
   let actions: React.ReactNode = null;
   if (info.state === 'connecting')
     text = `Подключение к ${kind.username}@${kind.host}:${kind.port}…`;
   else if (info.state === 'reconnecting') {
     text = 'Связь потеряна — переподключение…';
-    tone = 'border-warning/40 bg-warning-soft';
+    tone = 'border-warning/40 bg-warning/10';
   } else if (info.state === 'disconnected') {
-    icon = <Unplug size={14} className="text-muted" />;
+    icon = <Unplug size={14} className="text-muted-foreground" />;
     text = `Сессия завершена${info.exit ? ` (код ${info.exit.code})` : ''}.`;
     actions = (
       <Button size="sm" icon={<RotateCw size={12} />} onClick={() => void reconnect(info.id)}>
@@ -80,11 +81,11 @@ export function SessionBanner({ session: info }: { session: SessionInfo }) {
     const p = promptFor(error.code);
     const changed = error.code === 'ssh.hostkey_changed';
     icon = changed ? (
-      <ShieldAlert size={14} className="text-danger" />
+      <ShieldAlert size={14} className="text-destructive" />
     ) : (
       <ShieldQuestion size={14} className="text-warning" />
     );
-    tone = changed ? 'border-danger/50 bg-danger-soft' : 'border-warning/40 bg-warning-soft';
+    tone = changed ? 'border-destructive/50 bg-destructive/10' : 'border-warning/40 bg-warning/10';
     text = `${viaJump ? 'Jump host: ' : ''}${describeError(error)}`;
     actions = changed ? (
       <span className="font-mono text-xs" data-selectable>
@@ -214,22 +215,22 @@ export function HostKeyDialog({
             {String(d.host)}:{String(d.port)}
           </b>
           {d.viaJump === true && ' (jump host)'} ещё не подтверждена. Сверьте отпечаток с выводом
-          <code className="mx-1 rounded bg-surface-2 px-1 font-mono text-xs">
+          <code className="mx-1 rounded bg-muted px-1 font-mono text-xs">
             ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub
           </code>
           на сервере.
         </p>
         {otherAlgo && (
-          <p className="rounded border border-warning/40 bg-warning-soft p-2 text-xs">
+          <p className="rounded border border-warning/40 bg-warning/10 p-2 text-xs">
             Для этого хоста уже сохранён ключ другого типа (
             {verification?.knownFingerprints?.join(', ')}). Сервер предъявил новый алгоритм —
             убедитесь, что это ожидаемо.
           </p>
         )}
-        <dl className="grid grid-cols-[110px_1fr] gap-y-1 rounded border border-border bg-surface-2 p-3">
-          <dt className="text-muted">Алгоритм</dt>
+        <dl className="grid grid-cols-[110px_1fr] gap-y-1 rounded border border-border bg-muted p-3">
+          <dt className="text-muted-foreground">Алгоритм</dt>
           <dd className="font-mono text-xs">{String(d.algorithm)}</dd>
-          <dt className="text-muted">Отпечаток</dt>
+          <dt className="text-muted-foreground">Отпечаток</dt>
           <dd className="font-mono text-xs break-all" data-selectable>
             {String(d.fingerprint)}
           </dd>
@@ -282,7 +283,7 @@ export function CredentialDialog({
         }}
       >
         {failed && (
-          <p role="alert" className="text-xs text-danger">
+          <p role="alert" className="text-xs text-destructive">
             {kind === 'password'
               ? 'Неверный пароль — попробуйте снова.'
               : 'Неверная парольная фраза.'}
@@ -301,13 +302,13 @@ export function CredentialDialog({
           )}
         </Field>
         {kind === 'password' && (
-          <label className={`flex items-center gap-2 text-[13px] ${canSave ? '' : 'text-faint'}`}>
-            <input
-              type="checkbox"
+          <label
+            className={`flex items-center gap-2 text-[13px] ${canSave ? '' : 'text-muted-foreground/70'}`}
+          >
+            <Checkbox
               disabled={!canSave}
               checked={canSave && save}
-              onChange={(e) => setSave(e.target.checked)}
-              className="accent-[var(--nx-accent)]"
+              onCheckedChange={(c) => setSave(c === true)}
             />
             Сохранить пароль
             {!canSave && (

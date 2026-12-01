@@ -1,18 +1,27 @@
 import { useRef, useState } from 'react';
 import {
   ArrowUp,
+  Download,
   File,
   FilePen,
   Folder,
+  FolderOpen,
   FolderPlus,
   Link2,
+  Loader2,
+  Monitor,
+  Plug,
   RefreshCw,
+  Server,
   Shield,
   Trash2,
+  Upload,
 } from 'lucide-react';
 
 import { Button, IconButton } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
+import { cn } from '../../shared/lib/utils';
+import { Input } from '../../shared/ui/input';
 import { parentPath, useFiles, type Side } from '../../stores/files';
 import { ChmodDialog, NameDialog } from './FileDialogs';
 import { formatMode, formatSize, formatTime } from './format';
@@ -79,7 +88,10 @@ export function FilePanel({
     <section
       aria-label={title}
       data-panel={side}
-      className={`flex min-h-0 min-w-0 flex-1 flex-col rounded-lg border bg-surface ${dropping ? 'border-accent' : 'border-border'}`}
+      className={cn(
+        'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl bg-card ring-1 transition-shadow',
+        dropping ? 'ring-2 ring-primary' : 'ring-foreground/10',
+      )}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes(DRAG_TYPE)) {
           e.preventDefault();
@@ -96,72 +108,83 @@ export function FilePanel({
         if (from !== side) void store.copy(from, paths);
       }}
     >
-      <header className="flex items-center gap-1 border-b border-border px-2 py-1.5">
-        <span className="px-1 text-xs font-semibold tracking-wide text-muted uppercase">
-          {title}
-        </span>
-        <IconButton
-          label="Вверх (Backspace)"
-          icon={<ArrowUp size={14} />}
-          disabled={disabled}
-          onClick={() => void store.navigate(side, parentPath(side, panel.path))}
-        />
-        <form
-          className="min-w-0 flex-1"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (pathDraft !== null) void store.navigate(side, pathDraft.trim());
-            setPathDraft(null);
-          }}
-        >
-          <input
-            aria-label={`Путь: ${title}`}
+      <header className="flex flex-col gap-2 border-b border-border px-3 py-2.5">
+        <div className="flex items-center gap-2">
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            {side === 'local' ? <Monitor size={15} /> : <Server size={15} />}
+          </span>
+          <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</h2>
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={!canCopy}
+            icon={side === 'local' ? <Upload size={14} /> : <Download size={14} />}
+            onClick={() => void store.copy(side, target)}
+          >
+            {side === 'local' ? 'Загрузить' : 'Скачать'}
+            <kbd className="ml-0.5 rounded bg-primary-foreground/15 px-1 text-[10px] font-medium">
+              F5
+            </kbd>
+          </Button>
+        </div>
+        <div className="flex items-center gap-1">
+          <IconButton
+            label="Вверх (Backspace)"
+            icon={<ArrowUp size={15} />}
             disabled={disabled}
-            value={pathDraft ?? panel.path}
-            onChange={(e) => setPathDraft(e.target.value)}
-            onBlur={() => setPathDraft(null)}
-            className="h-7 w-full rounded border border-border bg-surface-2 px-2 font-mono text-xs text-fg focus:border-accent focus:outline-none"
+            onClick={() => void store.navigate(side, parentPath(side, panel.path))}
           />
-        </form>
-        <IconButton
-          label="Обновить"
-          icon={<RefreshCw size={14} />}
-          disabled={disabled}
-          onClick={() => void store.refresh(side)}
-        />
-        <IconButton
-          label="Новая папка (F7)"
-          icon={<FolderPlus size={14} />}
-          disabled={disabled}
-          onClick={() => setDialog('mkdir')}
-        />
-        <IconButton
-          label="Переименовать (F2)"
-          icon={<FilePen size={14} />}
-          disabled={disabled || !current}
-          onClick={() => setDialog('rename')}
-        />
-        <IconButton
-          label="Права"
-          icon={<Shield size={14} />}
-          disabled={disabled || !current || current.permissions == null}
-          onClick={() => setDialog('chmod')}
-        />
-        <IconButton
-          label="Удалить (Del)"
-          icon={<Trash2 size={14} />}
-          disabled={disabled || target.length === 0}
-          className="hover:text-danger"
-          onClick={() => setDialog('delete')}
-        />
-        <Button
-          size="sm"
-          variant="primary"
-          disabled={!canCopy}
-          onClick={() => void store.copy(side, target)}
-        >
-          {side === 'local' ? 'Загрузить →' : '← Скачать'} (F5)
-        </Button>
+          <form
+            className="min-w-0 flex-1"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (pathDraft !== null) void store.navigate(side, pathDraft.trim());
+              setPathDraft(null);
+            }}
+          >
+            <Input
+              size="sm"
+              aria-label={`Путь: ${title}`}
+              disabled={disabled}
+              value={pathDraft ?? panel.path}
+              onChange={(e) => setPathDraft(e.target.value)}
+              onBlur={() => setPathDraft(null)}
+              className="rounded-lg font-mono text-xs"
+            />
+          </form>
+          <IconButton
+            label="Обновить"
+            icon={<RefreshCw size={15} />}
+            disabled={disabled}
+            onClick={() => void store.refresh(side)}
+          />
+          <span className="mx-0.5 h-5 w-px bg-border" aria-hidden />
+          <IconButton
+            label="Новая папка (F7)"
+            icon={<FolderPlus size={15} />}
+            disabled={disabled}
+            onClick={() => setDialog('mkdir')}
+          />
+          <IconButton
+            label="Переименовать (F2)"
+            icon={<FilePen size={15} />}
+            disabled={disabled || !current}
+            onClick={() => setDialog('rename')}
+          />
+          <IconButton
+            label="Права"
+            icon={<Shield size={15} />}
+            disabled={disabled || !current || current.permissions == null}
+            onClick={() => setDialog('chmod')}
+          />
+          <IconButton
+            label="Удалить (Del)"
+            icon={<Trash2 size={15} />}
+            disabled={disabled || target.length === 0}
+            className="hover:bg-destructive/10 hover:text-destructive"
+            onClick={() => setDialog('delete')}
+          />
+        </div>
       </header>
       <div
         ref={list}
@@ -173,17 +196,37 @@ export function FilePanel({
         className="min-h-0 flex-1 overflow-auto focus:outline-none"
       >
         {disabled ? (
-          <p className="p-6 text-center text-muted">Откройте SFTP для подключённой SSH-сессии</p>
+          <PanelState
+            icon={<Plug size={20} />}
+            title="Сервер не открыт"
+            text="Выберите подключённую SSH-сессию вверху — SFTP откроется без повторного входа."
+          />
         ) : panel.error ? (
-          <p role="alert" className="p-4 text-[13px] text-danger">
+          <div
+            role="alert"
+            className="m-3 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive"
+          >
             {panel.error}
-          </p>
+          </div>
         ) : panel.loading && panel.entries.length === 0 ? (
-          <p className="p-4 text-muted">Загрузка…</p>
+          <PanelState icon={<Loader2 size={20} className="animate-spin" />} title="Загрузка…" />
         ) : panel.entries.length === 0 ? (
-          <p className="p-4 text-muted">Папка пуста</p>
+          <PanelState
+            icon={<FolderOpen size={20} />}
+            title="Папка пуста"
+            text="Перетащите сюда файлы из соседней панели или создайте папку (F7)."
+          />
         ) : (
           <table className="w-full text-[13px]">
+            <thead className="sticky top-0 z-10 bg-card/95 text-left text-[11px] font-medium text-muted-foreground backdrop-blur">
+              <tr className="border-b border-border">
+                <th className="w-8 py-1.5 pl-3 font-medium" aria-hidden />
+                <th className="py-1.5 pr-2 font-medium">Имя</th>
+                <th className="w-20 py-1.5 pr-2 text-right font-medium">Размер</th>
+                <th className="w-32 py-1.5 pr-2 font-medium">Изменён</th>
+                <th className="w-24 py-1.5 pr-3 font-medium">Права</th>
+              </tr>
+            </thead>
             <tbody>
               {panel.entries.map((e) => {
                 const selected = panel.selected.includes(e.path);
@@ -208,15 +251,19 @@ export function FilePanel({
                       )
                     }
                     onDoubleClick={() => open(e.path)}
-                    className={`cursor-default ${selected ? 'bg-accent-soft' : 'hover:bg-surface-2'} ${cursor ? 'outline outline-1 -outline-offset-1 outline-accent/50' : ''}`}
+                    className={cn(
+                      'h-8 cursor-default transition-colors',
+                      selected ? 'bg-primary/10' : 'hover:bg-muted/70',
+                      cursor && 'outline outline-1 -outline-offset-1 outline-primary/60',
+                    )}
                   >
-                    <td className="w-6 py-1 pl-2">
+                    <td className="w-8 py-1 pl-3">
                       {e.kind === 'dir' ? (
-                        <Folder size={14} className="text-accent" />
+                        <Folder size={15} className="fill-primary/15 text-primary" />
                       ) : e.kind === 'symlink' ? (
                         <Link2 size={14} className="text-warning" />
                       ) : (
-                        <File size={14} className="text-muted" />
+                        <File size={14} className="text-muted-foreground" />
                       )}
                     </td>
                     <td
@@ -225,13 +272,17 @@ export function FilePanel({
                       data-selectable
                     >
                       {e.name}
-                      {e.linkTarget && <span className="text-faint"> → {e.linkTarget}</span>}
+                      {e.linkTarget && (
+                        <span className="text-muted-foreground/70"> → {e.linkTarget}</span>
+                      )}
                     </td>
-                    <td className="w-20 py-1 pr-2 text-right text-xs text-muted">
+                    <td className="w-20 py-1 pr-2 text-right text-xs text-muted-foreground">
                       {e.kind === 'file' ? formatSize(e.size) : ''}
                     </td>
-                    <td className="w-32 py-1 pr-2 text-xs text-muted">{formatTime(e.modified)}</td>
-                    <td className="w-24 py-1 pr-2 font-mono text-[11px] text-faint">
+                    <td className="w-32 py-1 pr-2 text-xs text-muted-foreground">
+                      {formatTime(e.modified)}
+                    </td>
+                    <td className="w-24 py-1 pr-3 font-mono text-[11px] text-muted-foreground/70">
                       {formatMode(e.permissions)}
                     </td>
                   </tr>
@@ -241,7 +292,7 @@ export function FilePanel({
           </table>
         )}
       </div>
-      <footer className="border-t border-border px-3 py-1 text-[11px] text-faint">
+      <footer className="border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground">
         {panel.entries.length} объектов
         {panel.selected.length > 1 ? ` · выбрано ${panel.selected.length}` : ''} ·{' '}
         {other === 'remote' ? 'F5 — на сервер' : 'F5 — на компьютер'}
@@ -314,5 +365,27 @@ export function FilePanel({
         </p>
       </Dialog>
     </section>
+  );
+}
+
+function PanelState({
+  icon,
+  title,
+  text,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  text?: string;
+}) {
+  return (
+    <div className="flex h-full min-h-48 flex-col items-center justify-center gap-3 p-8 text-center">
+      <span className="flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground">
+        {icon}
+      </span>
+      <div className="flex flex-col gap-1">
+        <p className="text-sm font-semibold">{title}</p>
+        {text && <p className="max-w-xs text-xs text-muted-foreground">{text}</p>}
+      </div>
+    </div>
   );
 }

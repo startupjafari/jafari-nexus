@@ -12,7 +12,9 @@ describe('theme', () => {
   it('writes the theme to <html>', () => {
     applyTheme('light');
     expect(document.documentElement.dataset.theme).toBe('light');
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
     applyTheme('dark');
     expect(document.documentElement.dataset.theme).toBe('dark');
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
   });
 });

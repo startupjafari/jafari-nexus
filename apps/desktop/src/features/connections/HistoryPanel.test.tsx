@@ -45,7 +45,7 @@ describe('connection history', () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Очистить' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Очистить' }));
-    expect(await screen.findByText('История пуста.')).toBeInTheDocument();
+    expect(await screen.findByText('История пуста')).toBeInTheDocument();
     expect(core.calls.some((c) => c.cmd === 'history_clear')).toBe(true);
   });
 });

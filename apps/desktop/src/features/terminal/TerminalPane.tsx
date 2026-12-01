@@ -44,7 +44,7 @@ export function TerminalPane({ sessionId, focused }: { sessionId: string; focuse
   return (
     <div
       ref={ref}
-      className="nx-terminal h-full w-full overflow-hidden bg-[var(--nx-terminal-bg)] px-2 pt-1.5"
+      className="nx-terminal h-full w-full overflow-hidden bg-terminal px-2 pt-1.5"
       data-testid={`terminal-${sessionId}`}
     />
   );

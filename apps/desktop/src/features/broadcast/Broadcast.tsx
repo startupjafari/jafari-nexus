@@ -8,6 +8,7 @@ import { useLayout } from '../../stores/layout';
 import { sessionTitle, useSessions } from '../../stores/sessions';
 import { leaves } from '../workspace/layout';
 import { tabTitle } from '../workspace/titles';
+import { Checkbox } from '../../shared/ui/checkbox';
 
 /** Explicit selection of the sessions that receive broadcast input. */
 export function BroadcastDialog() {
@@ -50,34 +51,29 @@ function Picker() {
     setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
   return (
     <div className="flex flex-col gap-3 text-[13px]">
-      <p className="text-muted">
+      <p className="text-muted-foreground">
         Всё, что вы напечатаете в <b>любой</b> из выбранных сессий, уйдёт во <b>все</b> выбранные —
         включая Enter, Ctrl+C и вставки. Сниппеты тоже. Остальные сессии ничего не получат.
       </p>
       {live.length < 2 ? (
-        <p className="rounded border border-dashed border-border p-4 text-center text-muted">
+        <p className="rounded border border-dashed border-border p-4 text-center text-muted-foreground">
           Нужно хотя бы две подключённые сессии.
         </p>
       ) : (
         <ul className="flex max-h-64 flex-col gap-1 overflow-auto" aria-label="Сессии">
           {live.map((s) => (
             <li key={s.id}>
-              <label className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-surface-2">
-                <input
-                  type="checkbox"
-                  checked={chosen.includes(s.id)}
-                  onChange={() => toggle(s.id)}
-                  className="accent-[var(--nx-accent)]"
-                />
+              <label className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-muted">
+                <Checkbox checked={chosen.includes(s.id)} onCheckedChange={() => toggle(s.id)} />
                 <span className="min-w-0 truncate">
                   {where[s.id]?.label ?? sessionTitle(s.id) ?? s.title}
                   {where[s.id] && (
-                    <span className="block truncate text-xs text-faint">
+                    <span className="block truncate text-xs text-muted-foreground/70">
                       {sessionTitle(s.id) ?? s.title}
                     </span>
                   )}
                 </span>
-                <span className="ml-auto text-xs text-faint">
+                <span className="ml-auto text-xs text-muted-foreground/70">
                   {s.kind.type === 'ssh' ? 'SSH' : 'локальный'}
                 </span>
               </label>
@@ -114,11 +110,11 @@ export function BroadcastBar() {
     <div
       role="status"
       aria-label="Broadcast включён"
-      className="flex items-center gap-2 border-b border-warning/50 bg-warning-soft px-3 py-1 text-xs"
+      className="flex items-center gap-2 border-b border-warning/50 bg-warning/10 px-3 py-1 text-xs"
     >
       <Radio size={13} className="animate-pulse text-warning" />
       <b>BROADCAST</b>
-      <span className="truncate text-muted">
+      <span className="truncate text-muted-foreground">
         ввод уходит в {ids.length} сесс.:{' '}
         {ids.map((id) => sessionTitle(id) ?? id.slice(0, 6)).join(', ')}
       </span>

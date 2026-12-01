@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import type { ShellSpec, TerminalRenderer, TerminalSettings } from '@jafari-nexus/shared-types';
 
 import { TextInput } from '../../components/Field';
+import { ToggleSwitch } from '../../shared/ui/toggle-switch';
 import { api } from '../../ipc/api';
 import { softwareGl } from '../terminal/registry';
 import { Row, Section } from './SettingsView';
+import { Choice } from '../../components/Choice';
 
 export const SCROLLBACK_MIN = 100;
 export const SCROLLBACK_MAX = 100_000;
@@ -25,19 +27,16 @@ export function TerminalSettingsSection({
   return (
     <Section title="Терминал">
       <Row label="Shell по умолчанию" hint="Для новых локальных терминалов">
-        <select
-          aria-label="Shell по умолчанию"
+        <Choice
+          label="Shell по умолчанию"
+          className="min-w-56"
           value={value.defaultShell}
-          onChange={(e) => onChange({ defaultShell: e.target.value })}
-          className="h-8 min-w-48 rounded border border-border bg-surface-2 px-2 text-[13px]"
-        >
-          <option value="">Системный ({shells[0]?.name ?? '—'})</option>
-          {shells.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name} — {s.program}
-            </option>
-          ))}
-        </select>
+          onChange={(defaultShell) => onChange({ defaultShell })}
+          options={[
+            { value: '', label: `Системный (${shells[0]?.name ?? '—'})` },
+            ...shells.map((s) => ({ value: s.id, label: `${s.name} — ${s.program}` })),
+          ]}
+        />
       </Row>
       <Row label="Размер шрифта">
         <NumberInput
@@ -75,16 +74,17 @@ export function TerminalSettingsSection({
         label="Отрисовка"
         hint={`Авто: WebGL, если есть видеоускорение (сейчас: ${softwareGl() ? 'программный GL — DOM' : 'WebGL'})`}
       >
-        <select
-          aria-label="Отрисовка"
+        <Choice<TerminalRenderer>
+          label="Отрисовка"
+          className="min-w-40"
           value={value.renderer}
-          onChange={(e) => onChange({ renderer: e.target.value as TerminalRenderer })}
-          className="h-8 min-w-48 rounded border border-border bg-surface-2 px-2 text-[13px]"
-        >
-          <option value="auto">Авто</option>
-          <option value="webgl">WebGL</option>
-          <option value="dom">DOM</option>
-        </select>
+          onChange={(renderer) => onChange({ renderer })}
+          options={[
+            { value: 'auto', label: 'Авто' },
+            { value: 'webgl', label: 'WebGL' },
+            { value: 'dom', label: 'DOM' },
+          ]}
+        />
       </Row>
       <Toggle
         label="Мигающий курсор"
@@ -160,18 +160,7 @@ export function Toggle({
 }) {
   return (
     <Row label={label} hint={hint}>
-      <button
-        type="button"
-        role="switch"
-        aria-label={label}
-        aria-checked={checked}
-        onClick={() => onChange(!checked)}
-        className={`relative h-5 w-9 rounded-full transition-colors ${checked ? 'bg-accent' : 'bg-surface-3'}`}
-      >
-        <span
-          className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-all ${checked ? 'left-[18px]' : 'left-0.5'}`}
-        />
-      </button>
+      <ToggleSwitch label={label} checked={checked} onChange={onChange} />
     </Row>
   );
 }

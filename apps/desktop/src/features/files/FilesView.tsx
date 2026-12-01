@@ -9,6 +9,7 @@ import { useSessions } from '../../stores/sessions';
 import { toast } from '../../stores/toasts';
 import { FilePanel } from './FilePanel';
 import { TransferList } from './TransferList';
+import { Choice } from '../../components/Choice';
 
 export function FilesView() {
   const { browser, disconnected, openFor, reopen, closeBrowser, initLocal } = useFiles();
@@ -56,30 +57,27 @@ export function FilesView() {
         subtitle="SFTP через подключённую SSH-сессию — без повторного входа"
         actions={
           <div className="flex items-center gap-2">
-            <select
-              aria-label="SSH-сессия для SFTP"
+            <Choice
+              label="SSH-сессия для SFTP"
+              className="min-w-64"
               value={browser?.sessionId ?? ''}
-              onChange={(e) =>
-                e.target.value ? void openFor(e.target.value) : void closeBrowser()
-              }
-              className="h-8 min-w-56 rounded border border-border bg-surface-2 px-2 text-[13px]"
-            >
-              <option value="">— выберите SSH-сессию —</option>
-              {sessions.map((s) => (
-                <option key={s.id} value={s.id} disabled={s.state !== 'connected'}>
-                  {s.title}
-                  {s.kind.type === 'ssh' ? ` (${s.kind.username}@${s.kind.host})` : ''}
-                  {s.state !== 'connected' ? ' — не подключена' : ''}
-                </option>
-              ))}
-            </select>
+              onChange={(sid) => (sid ? void openFor(sid) : void closeBrowser())}
+              options={[
+                { value: '', label: '— выберите SSH-сессию —' },
+                ...sessions.map((s) => ({
+                  value: s.id,
+                  disabled: s.state !== 'connected',
+                  label: `${s.title}${s.kind.type === 'ssh' ? ` (${s.kind.username}@${s.kind.host})` : ''}${s.state !== 'connected' ? ' — не подключена' : ''}`,
+                })),
+              ]}
+            />
           </div>
         }
       />
       {disconnected && (
         <div
           role="status"
-          className="flex items-center gap-2 border-b border-warning/40 bg-warning-soft px-6 py-1.5 text-[13px]"
+          className="flex items-center gap-2 border-b border-warning/40 bg-warning/10 px-6 py-1.5 text-[13px]"
         >
           <Unplug size={14} className="text-warning" />
           <span className="flex-1">

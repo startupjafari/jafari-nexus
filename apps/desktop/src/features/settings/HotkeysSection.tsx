@@ -39,7 +39,7 @@ export function HotkeysSection({
   return (
     <Section title="Горячие клавиши">
       <div className="flex items-center justify-between px-4 py-2.5">
-        <p className="text-xs text-muted">
+        <p className="text-xs text-muted-foreground">
           Нажмите «Изменить», затем сочетание. Нужен Ctrl+Shift, Ctrl+Alt или Alt (не с буквой) —
           остальное нужно терминалу.
         </p>
@@ -49,7 +49,9 @@ export function HotkeysSection({
       </div>
       {groups.map((g) => (
         <div key={g} className="px-4 py-2">
-          <p className="mb-1 text-[11px] font-semibold tracking-wide text-faint uppercase">{g}</p>
+          <p className="mb-1 text-[11px] font-semibold tracking-wide text-muted-foreground/70 uppercase">
+            {g}
+          </p>
           <ul className="flex flex-col" aria-label={g}>
             {ACTIONS.filter((a) => a.group === g).map((a) => {
               const chord = chordFor(a);
@@ -67,7 +69,7 @@ export function HotkeysSection({
                       readOnly
                       aria-label={`Новое сочетание для «${a.label}»`}
                       placeholder="Нажмите сочетание… (Esc — отмена)"
-                      className="h-7 w-56 rounded border border-accent bg-surface-2 px-2 text-xs"
+                      className="h-7 w-56 rounded border border-primary bg-muted px-2 text-xs"
                       onBlur={() => setCapturing(null)}
                       onKeyDown={(e) => {
                         e.preventDefault();
@@ -89,7 +91,7 @@ export function HotkeysSection({
                     />
                   ) : (
                     <kbd
-                      className={`rounded border px-1.5 py-0.5 font-mono text-[11px] ${custom ? 'border-accent text-accent' : 'border-border text-muted'}`}
+                      className={`rounded border px-1.5 py-0.5 font-mono text-[11px] ${custom ? 'border-primary text-primary' : 'border-border text-muted-foreground'}`}
                     >
                       {chord ?? 'не назначено'}
                     </kbd>
@@ -118,7 +120,7 @@ export function HotkeysSection({
                     }}
                   />
                   {error?.id === a.id && (
-                    <p role="alert" className="basis-full text-xs text-danger">
+                    <p role="alert" className="basis-full text-xs text-destructive">
                       {error.text}
                     </p>
                   )}

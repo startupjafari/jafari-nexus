@@ -8,6 +8,7 @@ import { api } from '../../ipc/api';
 import { describeError } from '../../ipc/errors';
 import { toast } from '../../stores/toasts';
 import { Row, Section } from '../settings/SettingsView';
+import { Checkbox } from '../../shared/ui/checkbox';
 
 /**
  * Diagnostic report (threat model T22): built by the core without secrets;
@@ -37,13 +38,12 @@ export function ReportSection() {
         hint="Пароли, ключи и токены удаляются всегда"
       >
         <div className="flex items-center gap-3">
-          <label className="flex items-center gap-1.5 text-[13px]">
-            <input
-              type="checkbox"
+          <label className="flex items-center gap-2 text-sm">
+            <Checkbox
               checked={mask}
-              onChange={(e) => {
-                setMask(e.target.checked);
-                if (text !== null) void build(e.target.checked);
+              onCheckedChange={(c) => {
+                setMask(c === true);
+                if (text !== null) void build(c === true);
               }}
             />
             Скрыть хосты и имена
@@ -56,7 +56,7 @@ export function ReportSection() {
       {text !== null && (
         <div className="flex flex-col gap-2 px-4 py-3">
           <pre
-            className="max-h-80 overflow-auto rounded border border-border bg-surface-2 p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap"
+            className="max-h-80 overflow-auto rounded border border-border bg-muted p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap"
             data-testid="report-preview"
             data-selectable
           >

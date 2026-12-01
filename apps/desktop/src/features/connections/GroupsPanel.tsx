@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, FolderTree, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { ConnectionGroup } from '@jafari-nexus/shared-types';
 
 import { Button, IconButton } from '../../components/Button';
@@ -9,6 +9,7 @@ import { describeError } from '../../ipc/errors';
 import { useGroups } from '../../stores/groups';
 import { toast } from '../../stores/toasts';
 import { GroupDialog } from './GroupDialog';
+import { EmptyState } from '../../shared/ui/empty-state';
 
 export function GroupsPanel() {
   const { groups, loaded, create, update, remove, move } = useGroups();
@@ -27,24 +28,26 @@ export function GroupsPanel() {
   return (
     <>
       <div className="mb-4 flex items-center justify-between">
-        <p className="text-xs text-muted">Группы серверов: цвет, значок и порядок</p>
+        <p className="text-xs text-muted-foreground">Группы серверов: цвет, значок и порядок</p>
         <Button variant="primary" icon={<Plus size={14} />} onClick={() => setEditing('new')}>
           Группа
         </Button>
       </div>
       <div>
         {!loaded ? (
-          <p className="text-muted">Загрузка…</p>
+          <p className="text-muted-foreground">Загрузка…</p>
         ) : groups.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-border p-8 text-center text-muted">
-            Групп пока нет. Создайте первую, чтобы упорядочить серверы.
-          </div>
+          <EmptyState
+            icon={<FolderTree size={22} />}
+            title="Групп пока нет"
+            description="Группы упорядочивают серверы: production, staging, клиенты — с цветом и иконкой."
+          />
         ) : (
-          <ul aria-label="Группы подключений" className="flex max-w-3xl flex-col gap-1.5">
+          <ul aria-label="Группы подключений" className="flex max-w-3xl flex-col gap-2">
             {groups.map((g, i) => (
               <li
                 key={g.id}
-                className="group flex items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2.5 hover:border-border-strong"
+                className="group flex items-center gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-foreground/10 hover:border-input"
               >
                 <span
                   className="flex size-8 items-center justify-center rounded-md"
@@ -54,7 +57,9 @@ export function GroupsPanel() {
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">{g.name}</p>
-                  {g.description && <p className="truncate text-xs text-muted">{g.description}</p>}
+                  {g.description && (
+                    <p className="truncate text-xs text-muted-foreground">{g.description}</p>
+                  )}
                 </div>
                 <div className="flex items-center gap-0.5 opacity-60 group-hover:opacity-100">
                   <IconButton
@@ -77,7 +82,7 @@ export function GroupsPanel() {
                   <IconButton
                     label={`Удалить «${g.name}»`}
                     icon={<Trash2 size={14} />}
-                    className="hover:text-danger"
+                    className="hover:bg-destructive/10 hover:text-destructive"
                     onClick={() => setDeleting(g)}
                   />
                 </div>

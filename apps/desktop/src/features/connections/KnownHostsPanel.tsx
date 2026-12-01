@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Download, Trash2 } from 'lucide-react';
+import { Download, ShieldCheck, Trash2 } from 'lucide-react';
 
 import { Button, IconButton } from '../../components/Button';
 import { TextInput } from '../../components/Field';
@@ -7,6 +7,7 @@ import { api } from '../../ipc/api';
 import { describeError } from '../../ipc/errors';
 import { useProfiles } from '../../stores/profiles';
 import { toast } from '../../stores/toasts';
+import { EmptyState } from '../../shared/ui/empty-state';
 
 export function KnownHostsPanel() {
   const { knownHosts, loadKnownHosts } = useProfiles();
@@ -36,7 +37,7 @@ export function KnownHostsPanel() {
 
   return (
     <div className="flex max-w-5xl flex-col gap-4">
-      <p className="text-xs text-muted">
+      <p className="text-xs text-muted-foreground">
         Ключи серверов, которым вы доверяете. Новый ключ никогда не принимается автоматически; при
         смене ключа подключение блокируется, пока старый ключ не удалён здесь.
       </p>
@@ -53,12 +54,14 @@ export function KnownHostsPanel() {
         </Button>
       </div>
       {knownHosts.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-border p-8 text-center text-muted">
-          Доверенных ключей пока нет.
-        </div>
+        <EmptyState
+          icon={<ShieldCheck size={22} />}
+          title="Доверенных ключей пока нет"
+          description="Ключ сервера попадает сюда, когда вы подтверждаете его отпечаток при первом подключении, или импортом из ~/.ssh/known_hosts."
+        />
       ) : (
         <table className="w-full border-separate border-spacing-0 text-[13px]">
-          <thead className="text-left text-xs text-muted">
+          <thead className="text-left text-xs text-muted-foreground">
             <tr>
               <th className="border-b border-border py-1.5 font-medium">Хост</th>
               <th className="border-b border-border py-1.5 font-medium">Алгоритм</th>
@@ -69,12 +72,14 @@ export function KnownHostsPanel() {
           </thead>
           <tbody>
             {knownHosts.map((k) => (
-              <tr key={k.id} className="hover:bg-surface">
+              <tr key={k.id} className="hover:bg-card">
                 <td className="border-b border-border py-1.5 font-mono text-xs" data-selectable>
                   {k.host}
                   {k.port !== 22 && `:${k.port}`}
                 </td>
-                <td className="border-b border-border py-1.5 text-xs text-muted">{k.algorithm}</td>
+                <td className="border-b border-border py-1.5 text-xs text-muted-foreground">
+                  {k.algorithm}
+                </td>
                 <td
                   className="max-w-80 truncate border-b border-border py-1.5 font-mono text-xs"
                   title={k.fingerprint}
@@ -82,14 +87,14 @@ export function KnownHostsPanel() {
                 >
                   {k.fingerprint}
                 </td>
-                <td className="border-b border-border py-1.5 text-xs text-muted">
+                <td className="border-b border-border py-1.5 text-xs text-muted-foreground">
                   {k.source === 'imported' ? 'импорт' : 'подтверждён'}
                 </td>
                 <td className="border-b border-border py-1.5 text-right">
                   <IconButton
                     label={`Удалить ключ ${k.host}`}
                     icon={<Trash2 size={14} />}
-                    className="hover:text-danger"
+                    className="hover:bg-destructive/10 hover:text-destructive"
                     onClick={async () => {
                       try {
                         await api.knownHostDelete(k.id);

@@ -1,3 +1,4 @@
+import { toast as sonner } from 'sonner';
 import { create } from 'zustand';
 
 export type ToastKind = 'info' | 'success' | 'error';
@@ -22,6 +23,9 @@ export const useToasts = create<ToastState>((set, get) => ({
   toasts: [],
   push: (kind, text) => {
     const id = nextId++;
+    // Shown by StudentHub's Toaster (sonner); the store keeps the recent list for tests
+    // and for anything that wants to read what was announced.
+    sonner[kind](text, { duration: kind === 'error' ? LIFETIME_MS * 2 : LIFETIME_MS });
     set((s) => ({ toasts: [...s.toasts, { id, kind, text }].slice(-MAX_VISIBLE) }));
     setTimeout(() => get().dismiss(id), kind === 'error' ? LIFETIME_MS * 2 : LIFETIME_MS);
   },

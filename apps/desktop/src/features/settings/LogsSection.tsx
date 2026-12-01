@@ -29,7 +29,7 @@ export function LogsSection({
   }, [refresh]);
   return (
     <Section title="Логи сессий">
-      <p className="px-4 py-2.5 text-xs text-muted">
+      <p className="px-4 py-2.5 text-xs text-muted-foreground">
         Пишется только вывод сессии (не ввод с клавиатуры). Включается для вкладки в её меню,
         палитрой команд или для всех новых сессий ниже. Если команда сама печатает секрет, он
         попадёт в лог.
@@ -72,17 +72,17 @@ export function LogsSection({
           </Button>
         </div>
         {files.length === 0 ? (
-          <p className="text-xs text-faint">Логов нет.</p>
+          <p className="text-xs text-muted-foreground/70">Логов нет.</p>
         ) : (
           <ul aria-label="Файлы логов" className="flex max-h-60 flex-col gap-0.5 overflow-auto">
             {files.map((f) => (
               <li
                 key={f.name}
                 aria-label={f.name}
-                className="flex items-center gap-2 rounded px-1 py-0.5 text-xs hover:bg-surface-2"
+                className="flex items-center gap-2 rounded px-1 py-0.5 text-xs hover:bg-muted"
               >
                 <span className="min-w-0 flex-1 truncate font-mono">{f.name}</span>
-                <span className="text-faint tabular-nums">{formatSize(f.size)}</span>
+                <span className="text-muted-foreground/70 tabular-nums">{formatSize(f.size)}</span>
                 <IconButton
                   label={`Экспортировать ${f.name}`}
                   icon={<Download size={13} />}
@@ -91,7 +91,7 @@ export function LogsSection({
                 <IconButton
                   label={`Удалить ${f.name}`}
                   icon={<Trash2 size={13} />}
-                  className="hover:text-danger"
+                  className="hover:bg-destructive/10 hover:text-destructive"
                   onClick={() => void api.sessionLogDelete(f.name).then(refresh, fail)}
                 />
               </li>
@@ -129,7 +129,7 @@ function ExportForm({ name, onDone }: { name: string; onDone: () => void }) {
         }
       }}
     >
-      <p className="font-mono text-xs break-all text-muted">{name}</p>
+      <p className="font-mono text-xs break-all text-muted-foreground">{name}</p>
       <Field
         label="Папка назначения (полный путь)"
         error={error}

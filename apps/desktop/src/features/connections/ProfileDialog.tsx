@@ -7,9 +7,8 @@ import { Field, TextInput } from '../../components/Field';
 import { describeError, toIpcError } from '../../ipc/errors';
 import { useGroups } from '../../stores/groups';
 import { defaultProfileInput, toInput, useProfiles } from '../../stores/profiles';
-
-const SELECT =
-  'h-8 rounded border border-border bg-surface-2 px-2 text-[13px] text-fg hover:border-border-strong focus:border-accent focus:outline-none';
+import { Choice } from '../../components/Choice';
+import { Checkbox } from '../../shared/ui/checkbox';
 
 export function ProfileDialog({
   open,
@@ -122,54 +121,49 @@ function ProfileForm({ initial, onDone }: { initial: SshProfile | null; onDone: 
       <div className="col-span-3">
         <Field label="Группа">
           {(id) => (
-            <select
+            <Choice
               id={id}
-              className={SELECT}
               value={v.groupId ?? ''}
-              onChange={(e) => set('groupId', e.target.value || null)}
-            >
-              <option value="">Без группы</option>
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </select>
+              onChange={(g) => set('groupId', g || null)}
+              options={[
+                { value: '', label: 'Без группы' },
+                ...groups.map((g) => ({ value: g.id, label: g.name })),
+              ]}
+            />
           )}
         </Field>
       </div>
       <div className="col-span-3">
         <Field label="Аутентификация">
           {(id) => (
-            <select
+            <Choice<SshProfileInput['authMethod']>
               id={id}
-              className={SELECT}
               value={v.authMethod}
-              onChange={(e) => set('authMethod', e.target.value as SshProfileInput['authMethod'])}
-            >
-              <option value="password">Пароль</option>
-              <option value="key">Файл ключа</option>
-              <option value="agent">ssh-agent</option>
-            </select>
+              onChange={(m) => set('authMethod', m)}
+              options={[
+                { value: 'password', label: 'Пароль' },
+                { value: 'key', label: 'Файл ключа' },
+                { value: 'agent', label: 'ssh-agent' },
+              ]}
+            />
           )}
         </Field>
       </div>
       <div className="col-span-3">
         <Field label="Jump host" hint="Подключение через промежуточный сервер">
           {(id) => (
-            <select
+            <Choice
               id={id}
-              className={SELECT}
               value={v.jumpProfileId ?? ''}
-              onChange={(e) => set('jumpProfileId', e.target.value || null)}
-            >
-              <option value="">Напрямую</option>
-              {jumpCandidates.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} ({p.username}@{p.host})
-                </option>
-              ))}
-            </select>
+              onChange={(j) => set('jumpProfileId', j || null)}
+              options={[
+                { value: '', label: 'Напрямую' },
+                ...jumpCandidates.map((p) => ({
+                  value: p.id,
+                  label: `${p.name} (${p.username}@${p.host})`,
+                })),
+              ]}
+            />
           )}
         </Field>
       </div>
@@ -235,11 +229,9 @@ function ProfileForm({ initial, onDone }: { initial: SshProfile | null; onDone: 
         </Field>
       </div>
       <label className="col-span-6 flex items-center gap-2 text-[13px]">
-        <input
-          type="checkbox"
+        <Checkbox
           checked={v.autoReconnect}
-          onChange={(e) => set('autoReconnect', e.target.checked)}
-          className="accent-[var(--nx-accent)]"
+          onCheckedChange={(c) => set('autoReconnect', c === true)}
         />
         Переподключаться автоматически при обрыве связи
       </label>
@@ -254,7 +246,7 @@ function ProfileForm({ initial, onDone }: { initial: SshProfile | null; onDone: 
           'connectTimeoutSecs',
           'termType',
         ].includes(error.field ?? '') && (
-          <p role="alert" className="col-span-6 text-xs text-danger">
+          <p role="alert" className="col-span-6 text-xs text-destructive">
             {error.text}
           </p>
         )}

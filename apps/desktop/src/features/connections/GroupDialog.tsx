@@ -109,7 +109,7 @@ function GroupForm({
         )}
       </Field>
       <fieldset className="flex flex-col gap-1.5">
-        <legend className="mb-1 text-xs font-medium text-muted">Цвет</legend>
+        <legend className="mb-1 text-xs font-medium text-muted-foreground">Цвет</legend>
         <div className="flex flex-wrap gap-2">
           {GROUP_COLORS.map((c) => (
             <button
@@ -118,14 +118,14 @@ function GroupForm({
               aria-label={`Цвет ${c}`}
               aria-pressed={color === c}
               onClick={() => setColor(c)}
-              className={`size-6 rounded-full border-2 ${color === c ? 'border-fg' : 'border-transparent'}`}
+              className={`size-6 rounded-full border-2 ${color === c ? 'border-foreground' : 'border-transparent'}`}
               style={{ background: c }}
             />
           ))}
         </div>
       </fieldset>
       <fieldset className="flex flex-col gap-1.5">
-        <legend className="mb-1 text-xs font-medium text-muted">Значок</legend>
+        <legend className="mb-1 text-xs font-medium text-muted-foreground">Значок</legend>
         <div className="flex flex-wrap gap-1.5">
           {Object.keys(GROUP_ICONS).map((key) => (
             <button
@@ -135,9 +135,7 @@ function GroupForm({
               aria-pressed={icon === key}
               onClick={() => setIcon(key)}
               className={`flex size-8 items-center justify-center rounded border ${
-                icon === key
-                  ? 'border-accent bg-accent-soft'
-                  : 'border-border hover:border-border-strong'
+                icon === key ? 'border-primary bg-primary/10' : 'border-border hover:border-input'
               }`}
             >
               <GroupIcon icon={key} color={icon === key ? color : 'currentColor'} size={15} />
@@ -146,7 +144,7 @@ function GroupForm({
         </div>
       </fieldset>
       {error && error.field !== 'name' && (
-        <p role="alert" className="text-xs text-danger">
+        <p role="alert" className="text-xs text-destructive">
           {error.text}
         </p>
       )}

@@ -34,10 +34,10 @@ const STATE_DOT: Record<string, string> = {
   connected: 'bg-success',
   connecting: 'bg-warning',
   reconnecting: 'bg-warning',
-  disconnected: 'bg-faint',
-  error: 'bg-danger',
-  closing: 'bg-faint',
-  idle: 'bg-faint',
+  disconnected: 'bg-muted-foreground/50',
+  error: 'bg-destructive',
+  closing: 'bg-muted-foreground/50',
+  idle: 'bg-muted-foreground/50',
 };
 
 export function TabBar() {
@@ -122,7 +122,7 @@ export function TabBar() {
                 aria-label={c ? `Цвет ${c}` : 'Без цвета'}
                 aria-pressed={tab.color === c}
                 onClick={() => store.setTabColor(tab.id, c)}
-                className={`size-4 rounded-full border ${tab.color === c ? 'border-fg' : 'border-border'}`}
+                className={`size-4 rounded-full border ${tab.color === c ? 'border-foreground' : 'border-border'}`}
                 style={{ background: c ?? 'transparent' }}
               />
             ))}
@@ -165,7 +165,10 @@ export function TabBar() {
             {
               label: session.logging ? 'Остановить запись лога' : 'Записывать лог сессии…',
               icon: (
-                <Circle size={13} className={session.logging ? 'fill-danger text-danger' : ''} />
+                <Circle
+                  size={13}
+                  className={session.logging ? 'fill-destructive text-destructive' : ''}
+                />
               ),
               onSelect: () => toggleLogging(session.id),
             },
@@ -196,7 +199,7 @@ export function TabBar() {
   };
 
   return (
-    <div className="flex h-10 shrink-0 items-end gap-1 border-b border-border bg-surface px-2">
+    <div className="flex h-10 shrink-0 items-end gap-1 border-b border-border bg-card px-2">
       <div
         role="tablist"
         aria-label="Вкладки"
@@ -236,8 +239,8 @@ export function TabBar() {
               onAuxClick={(e) => e.button === 1 && !tab.pinned && void store.closeTab(tab.id)}
               className={`group relative flex h-8 max-w-60 min-w-0 cursor-default items-center gap-1.5 rounded-t-md border border-b-0 px-2.5 text-[13px] ${
                 active
-                  ? 'border-border bg-[var(--nx-terminal-bg)] text-fg'
-                  : 'border-transparent text-muted hover:bg-surface-2 hover:text-fg'
+                  ? 'border-border bg-terminal text-foreground'
+                  : 'border-transparent text-muted-foreground hover:bg-muted hover:text-foreground'
               } ${dragging === tab.id ? 'opacity-50' : ''}`}
             >
               {tab.color && (
@@ -247,15 +250,15 @@ export function TabBar() {
                 />
               )}
               {tab.pinned && (
-                <Pin size={11} className="shrink-0 text-accent" aria-label="Закреплена" />
+                <Pin size={11} className="shrink-0 text-primary" aria-label="Закреплена" />
               )}
               {pane?.spec.type === 'ssh' ? (
-                <Globe size={12} className="shrink-0 text-accent" aria-hidden />
+                <Globe size={12} className="shrink-0 text-primary" aria-hidden />
               ) : (
-                <SquareTerminal size={12} className="shrink-0 text-muted" aria-hidden />
+                <SquareTerminal size={12} className="shrink-0 text-muted-foreground" aria-hidden />
               )}
               <span
-                className={`size-1.5 shrink-0 rounded-full ${session ? (STATE_DOT[session.state] ?? 'bg-faint') : 'bg-faint'}`}
+                className={`size-1.5 shrink-0 rounded-full ${session ? (STATE_DOT[session.state] ?? 'bg-muted-foreground/50') : 'bg-muted-foreground/50'}`}
               />
               {renaming === tab.id ? (
                 <RenameInput
@@ -278,18 +281,20 @@ export function TabBar() {
                   role="img"
                   aria-label="Идёт запись лога"
                   title="Идёт запись лога"
-                  className="rounded bg-danger/15 px-1 text-[9px] font-semibold text-danger"
+                  className="rounded bg-destructive/15 px-1 text-[9px] font-semibold text-destructive"
                 >
                   REC
                 </span>
               )}
               {count > 1 && (
-                <span className="rounded bg-surface-3 px-1 text-[10px] text-muted">{count}</span>
+                <span className="rounded bg-accent px-1 text-[10px] text-muted-foreground">
+                  {count}
+                </span>
               )}
               <MenuButton
                 label={`Меню вкладки «${title}»`}
                 items={() => tabMenu(tab)}
-                className="rounded p-0.5 text-faint opacity-0 group-hover:opacity-100 hover:bg-surface-3 hover:text-fg focus:opacity-100"
+                className="rounded p-0.5 text-muted-foreground/70 opacity-0 group-hover:opacity-100 hover:bg-accent hover:text-foreground focus:opacity-100"
               >
                 <MoreHorizontal size={12} />
               </MenuButton>
@@ -302,7 +307,7 @@ export function TabBar() {
                     e.stopPropagation();
                     void store.closeTab(tab.id);
                   }}
-                  className="rounded p-0.5 text-faint opacity-0 group-hover:opacity-100 group-aria-selected:opacity-100 hover:bg-surface-3 hover:text-fg"
+                  className="rounded p-0.5 text-muted-foreground/70 opacity-0 group-hover:opacity-100 group-aria-selected:opacity-100 hover:bg-accent hover:text-foreground"
                 >
                   <X size={12} />
                 </button>
@@ -316,7 +321,7 @@ export function TabBar() {
           label={`Новая вкладка (${SHORTCUT_LABELS.newTerminal} — терминал по умолчанию)`}
           items={newTabItems}
           align="right"
-          className="flex size-7 items-center justify-center rounded text-muted hover:bg-surface-2 hover:text-fg"
+          className="flex size-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           <Plus size={15} />
         </MenuButton>
@@ -353,7 +358,7 @@ function RenameInput({
         if (e.key === 'Escape') onDone(null);
       }}
       onBlur={() => onDone(value)}
-      className="h-6 w-36 rounded border border-accent bg-surface-2 px-1 text-[13px] text-fg focus:outline-none"
+      className="h-6 w-36 rounded border border-primary bg-muted px-1 text-[13px] text-foreground focus:outline-none"
     />
   );
 }

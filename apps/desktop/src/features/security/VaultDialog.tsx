@@ -72,11 +72,11 @@ function VaultForm({
   return (
     <form onSubmit={submit} className="flex flex-col gap-3.5">
       {mode === 'create' && (
-        <p className="text-[13px] text-muted">
+        <p className="text-[13px] text-muted-foreground">
           Системное хранилище (Keychain / Credential Manager / Secret Service) недоступно, поэтому
           пароли шифруются в файле ключом из мастер-пароля (Argon2id + XChaCha20-Poly1305).
-          <b className="text-fg"> Мастер-пароль нельзя восстановить</b> — при его потере сохранённые
-          пароли придётся ввести заново.
+          <b className="text-foreground"> Мастер-пароль нельзя восстановить</b> — при его потере
+          сохранённые пароли придётся ввести заново.
         </p>
       )}
       <Field label="Мастер-пароль" error={error}>

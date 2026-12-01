@@ -97,6 +97,7 @@ async fn requests_auth_single_instance_and_cleanup() {
                     title: None,
                     color: None,
                     pinned: false,
+                    kind: None,
                     root: LayoutNode::Leaf {
                         spec: PaneSpec::Local { shell_id: None },
                     },

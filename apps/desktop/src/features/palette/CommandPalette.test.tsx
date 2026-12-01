@@ -26,19 +26,23 @@ describe('command palette', () => {
   });
 
   it('finds an action by fuzzy text, shows its shortcut and runs it with Enter', async () => {
-    installFakeCore();
+    const core = installFakeCore();
     render(<CommandPalette />);
     useUi.getState().setPalette(true);
     const input = await screen.findByRole('combobox', { name: 'Палитра команд' });
     const user = userEvent.setup();
     await user.type(input, 'настр');
-    const [first, second] = screen.getAllByRole('option');
+    const [first] = screen.getAllByRole('option');
     expect(first).toHaveTextContent('Настройки');
     expect(first).toHaveTextContent('Ctrl+,');
-    expect(second).toHaveTextContent('Открыть раздел «Настройки»');
-    expect(second).toHaveTextContent('Ctrl+Shift+6');
-    await user.keyboard('{ArrowDown}{Enter}');
-    expect(useUi.getState().view).toBe('settings');
+    await user.keyboard('{Enter}');
+    // Settings open in their own window; the main window stays where it was.
+    await waitFor(() =>
+      expect(core.calls.find((c) => c.cmd === 'app_open_window')?.args).toMatchObject({
+        kind: 'settings',
+      }),
+    );
+    expect(useUi.getState().view).toBe('terminals');
     expect(useUi.getState().palette).toBe(false);
   });
 

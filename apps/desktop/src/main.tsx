@@ -1,26 +1,50 @@
 import './boot';
-import { StrictMode } from 'react';
+import { StrictMode, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
+import { getCurrentWindow } from '@tauri-apps/api/window';
 
-import { App } from './app/App';
 import { applyInitialAppearance } from './app/appearance';
+import { windowRole, type WindowRole } from './app/auxWindows';
 import { applyPlatformAttributes } from './app/platform';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import './styles/index.css';
 
 // Before the first frame: CSS keyed on `data-os`, `data-theme` and
 // `data-density` must not flicker. The theme and density come from the last
-// run (or the OS on a first start) until the settings arrive over IPC.
+// run (or the OS on a first start) until the settings arrive over IPC. The
+// same for every window: they share one WebView storage, so one cache.
 applyPlatformAttributes();
 applyInitialAppearance();
+
+/** This window's label (`main`, `settings`, `diagnostics`); `main` outside Tauri. */
+function currentLabel(): string {
+  try {
+    return getCurrentWindow().label;
+  } catch {
+    return 'main';
+  }
+}
+
+/**
+ * One bundle for every window; the label picks the root. Each root is its own
+ * chunk, so Settings does not load the terminal (and the main window's stores
+ * do not start) in a window that never shows it.
+ */
+const ROOTS: Record<WindowRole, () => Promise<ComponentType>> = {
+  main: () => import('./app/App').then((m) => m.App),
+  settings: () => import('./windows/SettingsWindow').then((m) => m.SettingsWindow),
+  diagnostics: () => import('./windows/DiagnosticsWindow').then((m) => m.DiagnosticsWindow),
+};
 
 const root = document.getElementById('root');
 if (!root) throw new Error('#root missing');
 
-createRoot(root).render(
-  <StrictMode>
-    <ErrorBoundary>
-      <App />
-    </ErrorBoundary>
-  </StrictMode>,
+void ROOTS[windowRole(currentLabel())]().then((Root) =>
+  createRoot(root).render(
+    <StrictMode>
+      <ErrorBoundary>
+        <Root />
+      </ErrorBoundary>
+    </StrictMode>,
+  ),
 );

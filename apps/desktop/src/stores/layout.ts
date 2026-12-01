@@ -1,10 +1,12 @@
 import { create } from 'zustand';
 import type { PaneSpec, SplitDirection, Workspace } from '@jafari-nexus/shared-types';
 
+import { confirmDestructive } from '../app/confirm';
 import * as L from '../features/workspace/layout';
 import { getTerm } from '../features/terminal/registry';
 import { api, type Credentials } from '../ipc/api';
 import { describeError } from '../ipc/errors';
+import { activeTransfers, useFiles } from './files';
 import { setFocusIfActive, setOnSessionClosed, useSessions } from './sessions';
 import { toast } from './toasts';
 
@@ -20,7 +22,18 @@ interface LayoutStore {
   /** Starts (or connects) a pane that has no session yet. */
   startPane: (paneId: L.PaneId) => Promise<void>;
   closePane: (paneId: L.PaneId) => Promise<void>;
+  /**
+   * Closes a tab: a terminal tab's sessions end; an SFTP tab closes its SFTP
+   * channel only (asking first when that cancels transfers).
+   */
   closeTab: (tabId: string) => Promise<void>;
+  /** Adds an SFTP tab (next to the active one by default); returns its id. */
+  addSftpTab: (
+    binding: L.SftpBinding,
+    opts?: { after?: string | null; activate?: boolean },
+  ) => string;
+  /** Points an SFTP tab at another SSH session, or at none. */
+  bindSftp: (tabId: string, sessionId: string | null) => void;
   focusPane: (paneId: L.PaneId) => void;
   focusDirection: (dir: L.Direction) => void;
   resizeActive: (delta: number) => void;
@@ -83,8 +96,34 @@ export const useLayout = create<LayoutStore>((set, get) => {
     closeTab: async (tabId) => {
       const tab = get().layout.tabs.find((t) => t.id === tabId);
       if (!tab) return;
-      await Promise.all(L.leaves(tab.root).map((p) => get().closePane(p)));
+      if (tab.kind === 'terminal') {
+        await Promise.all(L.leaves(tab.root).map((p) => get().closePane(p)));
+        return;
+      }
+      const files = useFiles.getState();
+      const running = activeTransfers(files.transfers, files.views[tabId]?.browser?.id).length;
+      if (running > 0) {
+        const ok = await confirmDestructive({
+          title: 'Закрыть вкладку SFTP?',
+          message: `Передачи этой вкладки (${running}) будут отменены. SSH-сессия останется открытой.`,
+          action: 'Закрыть',
+        }).catch((e: unknown) => {
+          toast.error(describeError(e));
+          return false;
+        });
+        if (!ok) return;
+      }
+      update((l) => L.removeTab(l, tabId));
+      await useFiles.getState().close(tabId, { forget: true });
     },
+
+    addSftpTab: (binding, opts = {}) => {
+      const id = L.newId('tab');
+      update((l) => L.addSftpTab(l, binding, { ...opts, id }));
+      return id;
+    },
+
+    bindSftp: (tabId, sessionId) => update((l) => L.bindSftp(l, tabId, sessionId)),
 
     focusPane: (paneId) => update((l) => L.focusPane(l, paneId)),
     focusDirection: (dir) => {
@@ -129,6 +168,12 @@ export const useLayout = create<LayoutStore>((set, get) => {
     onSessionClosed: (sessionId) => {
       const pane = paneBySession(sessionId);
       if (pane) update((l) => L.removePane(l, pane.id));
+      // SFTP tabs over that session stay, waiting for another one.
+      for (const tab of get().layout.tabs) {
+        if (tab.kind !== 'sftp' || tab.sessionId !== sessionId) continue;
+        get().bindSftp(tab.id, null);
+        void useFiles.getState().close(tab.id);
+      }
     },
   };
 

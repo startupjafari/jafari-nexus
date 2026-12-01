@@ -106,6 +106,7 @@
     "allow-app-take-startup-workspace",
     "allow-profile-probe",
     "allow-diagnostic-report",
-    "allow-diagnostic-report-export"
+    "allow-diagnostic-report-export",
+    "allow-app-open-window"
   ]
 }

@@ -741,6 +741,9 @@ fn every_command_survives_hostile_arguments() {
         "level",
         "message",
         "onOutput",
+        "kind",
+        "pane",
+        "dark",
     ];
     let mut errors = 0usize;
     for cmd in COMMANDS {
@@ -864,4 +867,182 @@ fn capability_grants_only_the_window_calls_the_ui_makes() {
             "core:window:allow-set-title",
         ]
     );
+}
+
+fn capability(name: &str) -> Value {
+    let path = format!("{}/capabilities/{name}.json", env!("CARGO_MANIFEST_DIR"));
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+fn permissions(cap: &Value) -> Vec<&str> {
+    let mut p: Vec<&str> = cap["permissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|p| p.as_str())
+        .collect();
+    p.sort_unstable();
+    p
+}
+
+/// Settings and Diagnostics get their own capability each (ADR-0001: one per
+/// window), with only what their screens call: nothing that opens sessions,
+/// runs commands on servers or touches files beyond the user's own choice.
+#[test]
+fn auxiliary_windows_have_their_own_minimal_capabilities() {
+    let settings = capability("settings");
+    assert_eq!(settings["windows"], json!(["settings"]));
+    assert_eq!(
+        permissions(&settings),
+        [
+            "allow-app-info",
+            "allow-known-host-delete",
+            "allow-known-hosts-import",
+            "allow-known-hosts-list",
+            "allow-local-home",
+            "allow-secrets-status",
+            "allow-session-log-delete",
+            "allow-session-log-export",
+            "allow-session-logs",
+            "allow-settings-get",
+            "allow-settings-save",
+            "allow-shells-list",
+            "allow-ui-log",
+            "allow-vault-create",
+            "allow-vault-lock",
+            "allow-vault-unlock",
+            // Row menus of the trusted-keys table: create, show, release.
+            "core:event:default",
+            "core:menu:allow-new",
+            "core:menu:allow-popup",
+            "core:resources:allow-close",
+            // ⌘W / Ctrl+W closes it; the title follows the pane (macOS).
+            "core:window:allow-close",
+            "core:window:allow-set-title",
+            "dialog:allow-message",
+            "dialog:allow-open",
+        ]
+    );
+    let diagnostics = capability("diagnostics");
+    assert_eq!(diagnostics["windows"], json!(["diagnostics"]));
+    assert_eq!(
+        permissions(&diagnostics),
+        [
+            "allow-app-info",
+            "allow-diagnostic-report",
+            "allow-diagnostic-report-export",
+            "allow-ipc-benchmark",
+            "allow-ipc-ping",
+            "allow-local-home",
+            "allow-profile-probe",
+            "allow-profiles-list",
+            "allow-settings-get",
+            "allow-stream-ack",
+            "allow-ui-log",
+            "core:event:default",
+            "core:window:allow-close",
+            "dialog:allow-open",
+        ]
+    );
+    // Every command they name exists (a typo would silently grant nothing).
+    for cap in [&settings, &diagnostics] {
+        for p in permissions(cap) {
+            if let Some(cmd) = p.strip_prefix("allow-") {
+                assert!(COMMANDS.contains(&cmd.replace('-', "_").as_str()), "{p}");
+            }
+        }
+    }
+}
+
+fn aux(app: &App<MockRuntime>, label: &str) -> WebviewWindow<MockRuntime> {
+    use tauri::Manager;
+    app.get_webview_window(label)
+        .unwrap_or_else(|| panic!("no {label} window"))
+}
+
+#[test]
+fn settings_and_diagnostics_open_once_with_their_own_rights() {
+    use tauri::Manager;
+    let (_dir, app, main) = app();
+    assert_eq!(
+        invoke(&main, "app_open_window", json!({"kind": "settings"})).unwrap(),
+        Value::Null
+    );
+    // A second request brings the same window forward (and may name a pane).
+    invoke(
+        &main,
+        "app_open_window",
+        json!({"kind": "settings", "pane": "hotkeys", "dark": false}),
+    )
+    .unwrap();
+    assert_eq!(app.webview_windows().len(), 2);
+    let settings = aux(&app, "settings");
+    assert_eq!(
+        invoke(&settings, "settings_get", json!({})).unwrap()["theme"],
+        "system"
+    );
+    assert!(
+        invoke(&settings, "known_hosts_list", json!({}))
+            .unwrap()
+            .is_array()
+    );
+    for cmd in ["sessions_list", "profiles_list", "app_open_window"] {
+        let err = invoke(&settings, cmd, json!({})).unwrap_err();
+        assert!(
+            err.as_str().unwrap_or_default().contains("not allowed"),
+            "{cmd}: {err}"
+        );
+    }
+
+    invoke(&main, "app_open_window", json!({"kind": "diagnostics"})).unwrap();
+    let diagnostics = aux(&app, "diagnostics");
+    assert!(
+        invoke(&diagnostics, "profiles_list", json!({}))
+            .unwrap()
+            .is_array()
+    );
+    assert_eq!(
+        invoke(&diagnostics, "ipc_ping", json!({"seq": 3})).unwrap(),
+        3
+    );
+    for cmd in ["settings_save", "known_hosts_list", "session_open_local"] {
+        let err = invoke(&diagnostics, cmd, json!({})).unwrap_err();
+        assert!(
+            err.as_str().unwrap_or_default().contains("not allowed"),
+            "{cmd}: {err}"
+        );
+    }
+    assert_eq!(app.webview_windows().len(), 3);
+}
+
+#[test]
+fn opening_a_window_refuses_unknown_kinds_and_odd_panes() {
+    let (_dir, app, main) = app();
+    let err = invoke(&main, "app_open_window", json!({"kind": "main"})).unwrap_err();
+    assert!(
+        err.as_str().unwrap_or_default().contains("unknown variant"),
+        "{err}"
+    );
+    for pane in ["Hotkeys", "a\"; alert(1); \"", "../x", &"x".repeat(33)] {
+        let err = invoke(
+            &main,
+            "app_open_window",
+            json!({"kind": "settings", "pane": pane}),
+        )
+        .unwrap_err();
+        assert_eq!(err["code"], "validation.invalid", "{pane}");
+    }
+    use tauri::Manager;
+    assert_eq!(app.webview_windows().len(), 1, "nothing was opened");
+}
+
+#[test]
+fn pane_names_are_plain_words() {
+    use crate::window::valid_pane;
+    assert!(valid_pane("hotkeys"));
+    assert!(valid_pane("known-hosts"));
+    assert!(!valid_pane(""));
+    assert!(!valid_pane("Вид"));
+    assert!(!valid_pane("a b"));
+    assert!(!valid_pane(&"a".repeat(33)));
 }

@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Globe, MoreHorizontal, Pin, Plus, SquareTerminal, Star, X } from 'lucide-react';
+import {
+  ArrowDownUp,
+  Globe,
+  MoreHorizontal,
+  Pin,
+  Plus,
+  SquareTerminal,
+  Star,
+  X,
+} from 'lucide-react';
 
 import { confirmDestructive } from '../../app/confirm';
 import {
@@ -19,10 +28,18 @@ import { useProfiles } from '../../stores/profiles';
 import { useSessions } from '../../stores/sessions';
 import { toast } from '../../stores/toasts';
 import { useUi } from '../../stores/ui';
-import { useFiles } from '../../stores/files';
+import { useFiles, type SftpView } from '../../stores/files';
 import { toggleLogging } from '../terminal/logging';
 import { GROUP_COLORS } from '../connections/GroupDialog';
-import { leaves, type TabState } from './layout';
+import { connectSftp, liveSessionsOf, openSftpTab } from '../files/openSftp';
+import {
+  isTerminal,
+  leaves,
+  tabPanes,
+  type SftpTab,
+  type TabState,
+  type TerminalTab,
+} from './layout';
 import { tabTitle } from './titles';
 import { WorkspaceMenu } from './WorkspaceMenu';
 
@@ -66,6 +83,8 @@ async function closeTabs(tabs: TabState[], title: string) {
   await Promise.all(tabs.map((t) => closeTab(t.id)));
 }
 
+type Store = ReturnType<typeof useLayout.getState>;
+
 /**
  * The tab's context menu (right click, Shift+F10, the Menu key, the «…» button),
  * built from the current state when it opens.
@@ -76,16 +95,8 @@ function tabMenu(tabId: string, startRename: (tabId: string) => void): CtxItem[]
   const index = layout.tabs.findIndex((t) => t.id === tabId);
   const tab = layout.tabs[index];
   if (!tab) return [];
-  const pane = layout.panes[tab.activePane];
-  const spec = pane?.spec;
-  const session = pane?.sessionId ? useSessions.getState().sessions[pane.sessionId] : undefined;
-  const ssh = session?.kind.type === 'ssh' ? session : undefined;
-  const others = layout.tabs.filter((t) => t.id !== tab.id);
-  const closableOthers = others.filter((t) => !t.pinned);
+  const closableOthers = layout.tabs.filter((t) => t.id !== tab.id && !t.pinned);
   const closableRight = layout.tabs.slice(index + 1).filter((t) => !t.pinned);
-  const canDuplicate =
-    spec?.type === 'local' ||
-    (spec?.type === 'ssh' && useProfiles.getState().profiles.some((p) => p.id === spec.profileId));
 
   return [
     { label: 'Переименовать', action: () => startRename(tab.id) },
@@ -99,6 +110,31 @@ function tabMenu(tabId: string, startRename: (tabId: string) => void): CtxItem[]
       })),
     },
     'separator',
+    ...(tab.kind === 'sftp' ? sftpItems(store, tab) : terminalItems(store, tab)),
+    'separator',
+    { label: 'Закрыть', action: () => store.closeTab(tab.id) },
+    closableOthers.length > 0 && {
+      label: 'Закрыть другие',
+      action: () => closeTabs(closableOthers, `Закрыть другие вкладки (${closableOthers.length})?`),
+    },
+    closableRight.length > 0 && {
+      label: 'Закрыть вкладки справа',
+      action: () => closeTabs(closableRight, `Закрыть вкладки справа (${closableRight.length})?`),
+    },
+  ];
+}
+
+function terminalItems(store: Store, tab: TerminalTab): CtxItem[] {
+  const { layout } = store;
+  const pane = layout.panes[tab.activePane];
+  const spec = pane?.spec;
+  const session = pane?.sessionId ? useSessions.getState().sessions[pane.sessionId] : undefined;
+  const ssh = session?.kind.type === 'ssh' ? session : undefined;
+  const targets = layout.tabs.filter((t): t is TerminalTab => isTerminal(t) && t.id !== tab.id);
+  const canDuplicate =
+    spec?.type === 'local' ||
+    (spec?.type === 'ssh' && useProfiles.getState().profiles.some((p) => p.id === spec.profileId));
+  return [
     canDuplicate && spec && { label: 'Дублировать', action: () => store.newTab(spec) },
     pane &&
       !pane.sessionId &&
@@ -113,10 +149,7 @@ function tabMenu(tabId: string, startRename: (tabId: string) => void): CtxItem[]
       },
     ssh?.state === 'connected' && {
       label: 'Открыть SFTP',
-      action: () => {
-        useUi.getState().setView('files');
-        return useFiles.getState().openFor(ssh.id);
-      },
+      action: () => openSftpTab({ sessionId: ssh.id }),
     },
     session && {
       label: session.logging ? 'Остановить запись лога' : 'Записывать лог сессии…',
@@ -126,24 +159,50 @@ function tabMenu(tabId: string, startRename: (tabId: string) => void): CtxItem[]
       label: 'Активную панель — в новую вкладку',
       action: () => store.movePaneToNewTab(tab.activePane),
     },
-    others.length > 0 && {
+    targets.length > 0 && {
       label: 'Активную панель — во вкладку',
-      items: others.map((o) => ({
+      items: targets.map((o) => ({
         label: `«${tabTitle(layout, o)}»`,
         action: () => store.movePaneToTab(tab.activePane, o.id),
       })),
     },
-    'separator',
-    { label: 'Закрыть', action: () => store.closeTab(tab.id) },
-    closableOthers.length > 0 && {
-      label: 'Закрыть другие',
-      action: () => closeTabs(closableOthers, `Закрыть другие вкладки (${closableOthers.length})?`),
-    },
-    closableRight.length > 0 && {
-      label: 'Закрыть вкладки справа',
-      action: () => closeTabs(closableRight, `Закрыть вкладки справа (${closableRight.length})?`),
-    },
   ];
+}
+
+function sftpItems(store: Store, tab: SftpTab): CtxItem[] {
+  const view = useFiles.getState().views[tab.id];
+  // The terminal pane running the SSH session this tab rides on.
+  const host = tab.sessionId
+    ? Object.values(store.layout.panes).find((p) => p.sessionId === tab.sessionId)
+    : undefined;
+  return [
+    {
+      label: 'Дублировать',
+      action: () => void store.addSftpTab({ profileId: tab.profileId, sessionId: tab.sessionId }),
+    },
+    !tab.sessionId &&
+      liveSessionsOf(tab.profileId).length === 0 && {
+        label: 'Подключить',
+        action: () => connectSftp(tab.profileId, tab.id),
+      },
+    view?.disconnected && {
+      label: 'Переоткрыть SFTP',
+      action: () => useFiles.getState().reopen(tab.id),
+    },
+    host && { label: 'Перейти к терминалу сервера', action: () => store.focusPane(host.id) },
+  ];
+}
+
+/** The tab's status dot: its session's state, or for SFTP the channel's. */
+function dotClass(tab: TabState, session: { state: string } | undefined, view?: SftpView): string {
+  if (tab.kind === 'sftp') {
+    if (view?.disconnected || view?.error) return 'bg-destructive';
+    if (view?.browser) return 'bg-success';
+    if (view?.opening) return 'bg-warning';
+  }
+  return session
+    ? (STATE_DOT[session.state] ?? 'bg-muted-foreground/50')
+    : 'bg-muted-foreground/50';
 }
 
 const TAB_KEYS = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
@@ -153,6 +212,7 @@ export function TabBar() {
   const store = useLayout();
   const sessions = useSessions((s) => s.sessions);
   useSessions((s) => s.remoteTitles); // re-render on title changes
+  const views = useFiles((s) => s.views);
   const profiles = useProfiles((s) => s.profiles);
   // Tooltips show the current shortcut bindings.
   useBindings();
@@ -197,7 +257,7 @@ export function TabBar() {
     {
       label: 'Все серверы…',
       icon: <Globe size={13} />,
-      onSelect: () => useUi.getState().setView('connections'),
+      onSelect: () => useUi.getState().setView('servers'),
     },
   ];
 
@@ -212,10 +272,11 @@ export function TabBar() {
       >
         {layout.tabs.map((tab, index) => {
           const active = tab.id === layout.activeTab;
-          const pane = layout.panes[tab.activePane];
-          const session = pane?.sessionId ? sessions[pane.sessionId] : undefined;
+          const pane = isTerminal(tab) ? layout.panes[tab.activePane] : undefined;
+          const sid = tab.kind === 'sftp' ? tab.sessionId : pane?.sessionId;
+          const session = sid ? sessions[sid] : undefined;
           const title = tabTitle(layout, tab);
-          const count = leaves(tab.root).length;
+          const ids = tabPanes(tab);
           return (
             <div
               key={tab.id}
@@ -285,13 +346,15 @@ export function TabBar() {
               {tab.pinned && (
                 <Pin size={11} className="shrink-0 text-primary" aria-label="Закреплена" />
               )}
-              {pane?.spec.type === 'ssh' ? (
+              {tab.kind === 'sftp' ? (
+                <ArrowDownUp size={14} className="shrink-0 text-primary" aria-hidden />
+              ) : pane?.spec.type === 'ssh' ? (
                 <Globe size={14} className="shrink-0 text-primary" aria-hidden />
               ) : (
                 <SquareTerminal size={14} className="shrink-0 text-muted-foreground" aria-hidden />
               )}
               <span
-                className={`size-1.5 shrink-0 rounded-full ${session ? (STATE_DOT[session.state] ?? 'bg-muted-foreground/50') : 'bg-muted-foreground/50'}`}
+                className={`size-1.5 shrink-0 rounded-full ${dotClass(tab, session, views[tab.id])}`}
               />
               {renaming === tab.id ? (
                 <RenameInput
@@ -306,9 +369,9 @@ export function TabBar() {
                   {title}
                 </span>
               )}
-              {leaves(tab.root).some((p) => {
-                const sid = layout.panes[p]?.sessionId;
-                return sid ? !!sessions[sid]?.logging : false;
+              {ids.some((p) => {
+                const paneSession = layout.panes[p]?.sessionId;
+                return paneSession ? !!sessions[paneSession]?.logging : false;
               }) && (
                 <span
                   role="img"
@@ -319,9 +382,9 @@ export function TabBar() {
                   REC
                 </span>
               )}
-              {count > 1 && (
+              {ids.length > 1 && (
                 <span className="rounded-sm bg-muted px-1 text-xs text-muted-foreground tabular-nums">
-                  {count}
+                  {ids.length}
                 </span>
               )}
               {/* Both buttons are for the mouse; the keyboard has Shift+F10 / the Menu key. */}

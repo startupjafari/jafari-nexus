@@ -2,6 +2,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 
 import { openPalette } from '../features/palette/mode';
 import { openShortcuts } from '../features/shortcuts/store';
+import { requestNewSnippet, toggleSnippetsPane } from '../features/snippets/paneStore';
 import { toggleLogging } from '../features/terminal/logging';
 import { getTerm } from '../features/terminal/registry';
 import { describeError } from '../ipc/errors';
@@ -11,7 +12,9 @@ import { pasteInto } from '../stores/sessions';
 import { useSettings } from '../stores/settings';
 import { toast } from '../stores/toasts';
 import { useUi } from '../stores/ui';
+import { useStatusBar } from '../layouts/statusBarStore';
 import { openAbout } from './About';
+import { openAuxWindow } from './auxWindows';
 import { isMac } from './platform';
 import type { ActionDef, AppAction } from './shortcuts';
 
@@ -93,7 +96,9 @@ export async function runAction(action: AppAction): Promise<void> {
       return;
     case 'closePane': {
       const tab = layout.layout.tabs.find((t) => t.id === layout.layout.activeTab);
-      if (inTerminals && tab) await layout.closePane(tab.activePane);
+      // An SFTP tab has no panes: the shortcut closes the tab (its channel).
+      if (inTerminals && tab)
+        await (tab.kind === 'sftp' ? layout.closeTab(tab.id) : layout.closePane(tab.activePane));
       return;
     }
     case 'nextTab':
@@ -162,7 +167,9 @@ export async function runAction(action: AppAction): Promise<void> {
       openShortcuts();
       return;
     case 'create':
-      useUi.getState().requestCreate(action.what);
+      // Snippets are made in their pane next to the terminal.
+      if (action.what === 'snippet') requestNewSnippet();
+      else useUi.getState().requestCreate(action.what);
       return;
     case 'search': {
       const sid = activeSessionId();
@@ -174,6 +181,9 @@ export async function runAction(action: AppAction): Promise<void> {
     case 'snippetPicker':
       useUi.getState().setSnippetPicker(true);
       return;
+    case 'toggleSnippetsPane':
+      toggleSnippetsPane();
+      return;
     case 'broadcast':
       useUi.getState().setView('terminals');
       useBroadcast.getState().setPicking(true);
@@ -184,11 +194,20 @@ export async function runAction(action: AppAction): Promise<void> {
       toggleLogging(sid);
       return;
     }
-    case 'history':
-      useUi.getState().openConnections('history');
+    case 'toggleSidebar':
+      useUi.getState().toggleSidebar();
       return;
+    case 'toggleInspector':
+      useUi.getState().toggleInspector();
+      return;
+    // Their own windows (focused if open); the core makes them (auxWindows.ts).
     case 'settings':
-      useUi.getState().setView('settings');
+    case 'diagnostics':
+      return openAuxWindow(action.type).catch((e: unknown) => {
+        toast.error(describeError(e));
+      });
+    case 'toggleStatusBar':
+      useStatusBar.getState().toggle();
       return;
     case 'fontZoom':
       return zoomFont(action.delta);

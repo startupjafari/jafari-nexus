@@ -254,6 +254,7 @@ async fn desktop_commands_through_the_control_channel() {
                     title: None,
                     color: None,
                     pinned: false,
+                    kind: None,
                     root: LayoutNode::Leaf {
                         spec: PaneSpec::Local { shell_id: None },
                     },

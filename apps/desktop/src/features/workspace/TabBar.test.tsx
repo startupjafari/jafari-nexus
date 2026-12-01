@@ -15,13 +15,15 @@ import {
   resetMenus,
   shownMenus,
 } from '../../test/nativeMenu';
-import type { LayoutState, Pane, TabState } from './layout';
+import { useFiles } from '../../stores/files';
+import type { LayoutState, Pane, SftpTab, TerminalTab } from './layout';
 import { TabBar } from './TabBar';
 
 vi.mock('@tauri-apps/api/menu', () => import('../../test/nativeMenu'));
 
-const tab = (id: string, paneId: string, extra: Partial<TabState> = {}): TabState => ({
+const tab = (id: string, paneId: string, extra: Partial<TerminalTab> = {}): TerminalTab => ({
   id,
+  kind: 'terminal',
   title: id.toUpperCase(),
   color: null,
   pinned: false,
@@ -90,6 +92,8 @@ function setup() {
 }
 
 const tabEl = (name: string) => screen.getByRole('tab', { name });
+
+const EMPTY = { path: '', entries: [], selected: [], cursor: null, loading: false, error: null };
 
 describe('tab bar', () => {
   beforeEach(() => {
@@ -188,6 +192,96 @@ describe('tab bar', () => {
     fireEvent.contextMenu(tabEl('C'));
     await new Promise((r) => setTimeout(r, 0));
     expect(shownMenus).toHaveLength(1);
+  });
+
+  it('opens SFTP for a connected SSH tab in a tab next to it', async () => {
+    setup();
+    act(() =>
+      useSessions.setState((s) => ({
+        sessions: { ...s.sessions, sc: { ...s.sessions.sc!, state: 'connected' } },
+      })),
+    );
+    fireEvent.contextMenu(tabEl('C'));
+    await waitFor(() => expect(menuLabels()).toContain('Открыть SFTP'));
+    chooseMenuItem('Открыть SFTP');
+    await waitFor(() => expect(useLayout.getState().layout.tabs).toHaveLength(4));
+    const { layout } = useLayout.getState();
+    const sftp = layout.tabs[3]!;
+    expect(sftp).toMatchObject({ kind: 'sftp', profileId: 'p1', sessionId: 'sc', title: null });
+    expect(layout.activeTab).toBe(sftp.id);
+    expect(tabEl('SFTP: web')).toHaveAttribute('aria-selected', 'true');
+
+    // Asked again, the same session focuses that tab instead of adding one.
+    useLayout.getState().activateTab('c');
+    resetMenus();
+    fireEvent.contextMenu(tabEl('C'));
+    await waitFor(() => expect(menuLabels()).toContain('Открыть SFTP'));
+    chooseMenuItem('Открыть SFTP');
+    await waitFor(() => expect(useLayout.getState().layout.activeTab).toBe(sftp.id));
+    expect(useLayout.getState().layout.tabs).toHaveLength(4);
+  });
+
+  it('an SFTP tab has its own menu; closing it closes the channel, not the session', async () => {
+    const calls: string[] = [];
+    mockIPC((cmd) => {
+      calls.push(cmd);
+      return cmd === 'shells_list' || cmd === 'workspaces_list' ? [] : null;
+    });
+    setup();
+    const sftp: SftpTab = {
+      id: 'f',
+      kind: 'sftp',
+      title: null,
+      color: null,
+      pinned: false,
+      profileId: 'p1',
+      sessionId: 'sc',
+    };
+    act(() => {
+      useLayout.setState((s) => ({ layout: { ...s.layout, tabs: [...s.layout.tabs, sftp] } }));
+      useFiles.setState({
+        views: {
+          f: {
+            sessionId: 'sc',
+            browser: { id: 'b9', sessionId: 'sc', home: '/' },
+            opening: false,
+            disconnected: true,
+            error: null,
+            local: EMPTY,
+            remote: EMPTY,
+          },
+        },
+        transfers: {},
+      });
+    });
+    fireEvent.contextMenu(tabEl('SFTP: web'));
+    await waitFor(() =>
+      expect(menuLabels()).toEqual([
+        'Переименовать',
+        'Закрепить',
+        'Цвет ▸',
+        '  ✓ Без цвета',
+        ...COLORS.map((c) => `  ☐ ${c}`),
+        '---',
+        'Дублировать',
+        'Переоткрыть SFTP',
+        'Перейти к терминалу сервера',
+        '---',
+        'Закрыть',
+        'Закрыть другие',
+      ]),
+    );
+    chooseMenuItem('Перейти к терминалу сервера');
+    await waitFor(() => expect(useLayout.getState().layout.activeTab).toBe('c'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть «SFTP: web»' }));
+    await waitFor(() =>
+      expect(useLayout.getState().layout.tabs.map((t) => t.id)).toEqual(['a', 'b', 'c']),
+    );
+    await waitFor(() => expect(calls).toContain('sftp_close'));
+    expect(calls).not.toContain('session_close');
+    expect(useFiles.getState().views.f).toBeUndefined();
+    expect(useSessions.getState().sessions.sc).toBeDefined();
   });
 
   it('keeps the close button visible on the active tab and follows rebinding', async () => {

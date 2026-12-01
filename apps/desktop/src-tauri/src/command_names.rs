@@ -89,4 +89,5 @@ pub const COMMANDS: &[&str] = &[
     "profile_probe",
     "diagnostic_report",
     "diagnostic_report_export",
+    "app_open_window",
 ];

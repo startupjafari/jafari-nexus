@@ -31,13 +31,11 @@ describe('shortcuts window: groups', () => {
     expect(keysOf(groups, 'newTerminal')).toEqual(['Ctrl+Shift+T']);
     // Alternates are shown too.
     expect(keysOf(groups, 'fontZoomIn')).toEqual(['Ctrl+=', 'Ctrl+Shift+=']);
-    // In two menus (Вид, Справка): listed once, under the first.
-    expect(ids(groups, 'Вид')).toContain('nav.diagnostics');
+    // Справка → Диагностика… opens its window and has no chord: left out.
     expect(ids(groups, 'Справка')).toEqual(['showShortcuts']);
     expect(keysOf(groups, 'showShortcuts')).toEqual(['Ctrl+Shift+/']);
     expect(ids(groups, OTHER_GROUP)).toEqual([
       'settings',
-      'nav.settings',
       'moveTab.left',
       'moveTab.right',
       'focusPane.left',
@@ -72,12 +70,26 @@ describe('shortcuts window: groups', () => {
     const groups = commandGroups('linux', {
       newTerminal: 'Ctrl+Alt+N',
       closePane: 'none',
-      history: 'Ctrl+Shift+H',
+      toggleLogging: 'Ctrl+Shift+H',
+      toggleSidebar: 'Ctrl+Alt+B',
     });
     expect(keysOf(groups, 'newTerminal')).toEqual(['Ctrl+Alt+N']);
     expect(keysOf(groups, 'closePane')).toBeUndefined();
     // Newly bound: under its menu.
-    expect(ids(groups, 'Сессия')).toContain('history');
+    expect(ids(groups, 'Сессия')).toContain('toggleLogging');
+    expect(ids(groups, 'Вид')).toContain('toggleSidebar');
+  });
+
+  it('lists the sections under Вид in sidebar order', () => {
+    const view = ids(commandGroups('linux', {}), 'Вид') ?? [];
+    expect(view.filter((id) => id.startsWith('nav.') || id === 'history')).toEqual([
+      'nav.terminals',
+      'nav.servers',
+      'nav.tunnels',
+      'history',
+    ]);
+    expect(keysOf(commandGroups('linux', {}), 'nav.tunnels')).toEqual(['Ctrl+Shift+3']);
+    expect(keysOf(commandGroups('macos', {}), 'history')).toEqual(['⌥⌘4']);
   });
 
   it('lists the fixed keys per OS', () => {
@@ -123,9 +135,10 @@ describe('shortcuts window: search', () => {
   it('finds by English keyword and keeps a whole group whose title matches', () => {
     expect(filterGroups(all, 'paste').flatMap((g) => g.rows.map((r) => r.id))).toEqual(['paste']);
     const sftp = filterGroups(all, 'sftp');
-    expect(titles(sftp)).toEqual(['Вид', 'Панель файлов (SFTP)']);
-    expect(ids(sftp, 'Вид')).toEqual(['nav.files']);
+    expect(titles(sftp)).toEqual(['Панель файлов (SFTP)']);
     expect(ids(sftp, 'Панель файлов (SFTP)')).toHaveLength(6);
+    // English keywords: «port forwarding» finds the Туннели section.
+    expect(ids(filterGroups(all, 'port forwarding'), 'Вид')).toEqual(['nav.tunnels']);
   });
 
   it('finds ⌘ chords spelled out on macOS', () => {

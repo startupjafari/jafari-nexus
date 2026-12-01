@@ -1,8 +1,10 @@
 /**
  * Tabs and split panes as plain data, with pure update functions (easy to
- * test, easy to save). A tab holds a tree of splits whose leaves are panes;
- * a pane runs one session — or waits for one (`sessionId: null`, e.g. an SSH
- * pane restored from a workspace that should not connect by itself).
+ * test, easy to save). A terminal tab holds a tree of splits whose leaves are
+ * panes; a pane runs one session — or waits for one (`sessionId: null`, e.g.
+ * an SSH pane restored from a workspace that should not connect by itself).
+ * An SFTP tab holds no panes: it browses files over an SSH session to a
+ * profile — or waits for one (`sessionId: null`).
  */
 import type {
   LayoutNode,
@@ -24,14 +26,32 @@ export type Node =
   | { type: 'leaf'; paneId: PaneId }
   | { type: 'split'; direction: SplitDirection; sizes: number[]; children: Node[] };
 
-export interface TabState {
+interface TabBase {
   id: string;
+  /** User-given title; `null` = derived (the active pane, «SFTP: <profile>»). */
   title: string | null;
   color: string | null;
   pinned: boolean;
+}
+
+export interface TerminalTab extends TabBase {
+  kind: 'terminal';
   root: Node;
   activePane: PaneId;
 }
+
+export interface SftpTab extends TabBase {
+  kind: 'sftp';
+  /** Server profile whose SSH connection carries the SFTP channel. */
+  profileId: string;
+  /** SSH session reused for SFTP; `null` until one is picked or connected. */
+  sessionId: string | null;
+}
+
+export type TabState = TerminalTab | SftpTab;
+
+/** Which SSH connection an SFTP tab rides on. */
+export type SftpBinding = Pick<SftpTab, 'profileId' | 'sessionId'>;
 
 export interface LayoutState {
   tabs: TabState[];
@@ -58,21 +78,38 @@ function depth(node: Node): number {
   return node.type === 'leaf' ? 0 : 1 + Math.max(...node.children.map(depth));
 }
 
-export function findTab(state: LayoutState, paneId: PaneId): TabState | undefined {
-  return state.tabs.find((t) => leaves(t.root).includes(paneId));
+export const isTerminal = (t: TabState | undefined): t is TerminalTab => t?.kind === 'terminal';
+export const isSftp = (t: TabState | undefined): t is SftpTab => t?.kind === 'sftp';
+
+/** The panes of a tab (an SFTP tab has none). */
+export function tabPanes(tab: TabState): PaneId[] {
+  return tab.kind === 'terminal' ? leaves(tab.root) : [];
+}
+
+export function findTab(state: LayoutState, paneId: PaneId): TerminalTab | undefined {
+  return state.tabs.find((t): t is TerminalTab => isTerminal(t) && leaves(t.root).includes(paneId));
 }
 
 export function activeTab(state: LayoutState): TabState | undefined {
   return state.tabs.find((t) => t.id === state.activeTab);
 }
 
+/** The focused pane of the active tab; none while an SFTP tab is shown. */
 export function activePane(state: LayoutState): Pane | undefined {
   const tab = activeTab(state);
-  return tab ? state.panes[tab.activePane] : undefined;
+  return isTerminal(tab) ? state.panes[tab.activePane] : undefined;
 }
 
 function updateTab(state: LayoutState, tabId: string, f: (t: TabState) => TabState): LayoutState {
   return { ...state, tabs: state.tabs.map((t) => (t.id === tabId ? f(t) : t)) };
+}
+
+function updateTerminal(
+  state: LayoutState,
+  tabId: string,
+  f: (t: TerminalTab) => TerminalTab,
+): LayoutState {
+  return updateTab(state, tabId, (t) => (isTerminal(t) ? f(t) : t));
 }
 
 /** Pinned tabs always stay in front of unpinned ones. */
@@ -80,16 +117,19 @@ function orderPinned(tabs: TabState[]): TabState[] {
   return [...tabs.filter((t) => t.pinned), ...tabs.filter((t) => !t.pinned)];
 }
 
-export function addTab(
-  state: LayoutState,
-  pane: Pane,
-  opts: Partial<Omit<TabState, 'id' | 'root' | 'activePane'>> = {},
-): LayoutState {
-  const tab: TabState = {
-    id: newId('tab'),
-    title: opts.title ?? null,
-    color: opts.color ?? null,
-    pinned: opts.pinned ?? false,
+type TabOpts = Partial<Pick<TabState, 'title' | 'color' | 'pinned'>>;
+
+const base = (opts: TabOpts): TabBase => ({
+  id: newId('tab'),
+  title: opts.title ?? null,
+  color: opts.color ?? null,
+  pinned: opts.pinned ?? false,
+});
+
+export function addTab(state: LayoutState, pane: Pane, opts: TabOpts = {}): LayoutState {
+  const tab: TerminalTab = {
+    ...base(opts),
+    kind: 'terminal',
     root: { type: 'leaf', paneId: pane.id },
     activePane: pane.id,
   };
@@ -98,6 +138,53 @@ export function addTab(
     activeTab: tab.id,
     panes: { ...state.panes, [pane.id]: pane },
   };
+}
+
+/**
+ * Adds an SFTP tab right after `after` (the active tab by default) and,
+ * unless told otherwise, shows it.
+ */
+export function addSftpTab(
+  state: LayoutState,
+  binding: SftpBinding,
+  opts: TabOpts & { id?: string; after?: string | null; activate?: boolean } = {},
+): LayoutState {
+  const tab: SftpTab = {
+    ...base(opts),
+    ...(opts.id ? { id: opts.id } : {}),
+    kind: 'sftp',
+    ...binding,
+  };
+  const anchor = state.tabs.findIndex((t) => t.id === (opts.after ?? state.activeTab));
+  const tabs = [...state.tabs];
+  tabs.splice(anchor < 0 ? tabs.length : anchor + 1, 0, tab);
+  return {
+    ...state,
+    tabs: orderPinned(tabs),
+    activeTab: (opts.activate ?? true) ? tab.id : (state.activeTab ?? tab.id),
+  };
+}
+
+/** Points an SFTP tab at another SSH session (or none). */
+export function bindSftp(state: LayoutState, tabId: string, sessionId: string | null): LayoutState {
+  return updateTab(state, tabId, (t) =>
+    isSftp(t) && t.sessionId !== sessionId ? { ...t, sessionId } : t,
+  );
+}
+
+/** Drops a tab with its panes; the neighbour on the same spot becomes active. */
+export function removeTab(state: LayoutState, tabId: string): LayoutState {
+  const idx = state.tabs.findIndex((t) => t.id === tabId);
+  if (idx < 0) return state;
+  const tab = state.tabs[idx]!;
+  const panes = { ...state.panes };
+  tabPanes(tab).forEach((p) => delete panes[p]);
+  const tabs = state.tabs.filter((t) => t.id !== tabId);
+  const activeTabId =
+    state.activeTab === tabId
+      ? (tabs[Math.min(idx, tabs.length - 1)]?.id ?? null)
+      : state.activeTab;
+  return { tabs, activeTab: activeTabId, panes };
 }
 
 /** Splits `paneId` and puts `pane` after it (right of it for `row`, below for `column`). */
@@ -131,7 +218,7 @@ export function splitPane(
   const root = insert(tab.root, 0);
   if (depth(root) > MAX_DEPTH) return state;
   return {
-    ...updateTab(state, tab.id, (t) => ({ ...t, root, activePane: pane.id })),
+    ...updateTerminal(state, tab.id, (t) => ({ ...t, root, activePane: pane.id })),
     panes: { ...state.panes, [pane.id]: pane },
     activeTab: tab.id,
   };
@@ -156,15 +243,7 @@ export function removePane(state: LayoutState, paneId: PaneId): LayoutState {
     return { ...node, children: kept.map((k) => k.child), sizes: kept.map((k) => k.size / total) };
   };
   const root = prune(tab.root);
-  if (!root) {
-    const idx = state.tabs.findIndex((t) => t.id === tab.id);
-    const tabs = state.tabs.filter((t) => t.id !== tab.id);
-    const activeTabId =
-      state.activeTab === tab.id
-        ? (tabs[Math.min(idx, tabs.length - 1)]?.id ?? null)
-        : state.activeTab;
-    return { tabs, activeTab: activeTabId, panes };
-  }
+  if (!root) return removeTab(state, tab.id);
   const order = leaves(tab.root);
   const remaining = leaves(root);
   let nextActive = tab.activePane;
@@ -172,13 +251,19 @@ export function removePane(state: LayoutState, paneId: PaneId): LayoutState {
     const i = order.indexOf(paneId);
     nextActive = remaining[Math.min(i, remaining.length - 1)] ?? remaining[0]!;
   }
-  return { ...updateTab(state, tab.id, (t) => ({ ...t, root, activePane: nextActive })), panes };
+  return {
+    ...updateTerminal(state, tab.id, (t) => ({ ...t, root, activePane: nextActive })),
+    panes,
+  };
 }
 
 export function focusPane(state: LayoutState, paneId: PaneId): LayoutState {
   const tab = findTab(state, paneId);
   if (!tab) return state;
-  return { ...updateTab(state, tab.id, (t) => ({ ...t, activePane: paneId })), activeTab: tab.id };
+  return {
+    ...updateTerminal(state, tab.id, (t) => ({ ...t, activePane: paneId })),
+    activeTab: tab.id,
+  };
 }
 
 export function setActiveTab(state: LayoutState, tabId: string): LayoutState {
@@ -235,10 +320,10 @@ export function movePaneToTab(state: LayoutState, paneId: PaneId, tabId: string)
   const pane = state.panes[paneId];
   const target = state.tabs.find((t) => t.id === tabId);
   const source = findTab(state, paneId);
-  if (!pane || !target || !source || source.id === target.id) return state;
+  if (!pane || !isTerminal(target) || !source || source.id === target.id) return state;
   const removed = removePane(state, paneId);
   const t = removed.tabs.find((x) => x.id === tabId);
-  if (!t) return state;
+  if (!isTerminal(t)) return state;
   return splitPane(removed, t.activePane, 'row', pane);
 }
 
@@ -257,7 +342,7 @@ export function setSizes(
     const [head, ...rest] = p;
     return { ...node, children: node.children.map((c, i) => (i === head ? walk(c, rest) : c)) };
   };
-  return updateTab(state, tabId, (t) => ({ ...t, root: walk(t.root, path) }));
+  return updateTerminal(state, tabId, (t) => ({ ...t, root: walk(t.root, path) }));
 }
 
 export interface Rect {
@@ -338,6 +423,11 @@ export function resizePane(state: LayoutState, paneId: PaneId, delta: number): L
 }
 
 // ---- persistence -----------------------------------------------------------
+//
+// An SFTP tab is saved as `kind: 'sftp'` with a root that is one SSH leaf for
+// its profile; no live session ids are saved. Terminal tabs carry no `kind`,
+// exactly as layouts did before SFTP tabs, and a layout without `kind` (or
+// with one this version does not know) restores as terminal tabs.
 
 export function toWorkspaceLayout(state: LayoutState): WorkspaceLayout {
   const toNode = (node: Node): LayoutNode =>
@@ -349,18 +439,30 @@ export function toWorkspaceLayout(state: LayoutState): WorkspaceLayout {
           sizes: node.sizes,
           children: node.children.map(toNode),
         };
-  const tabs: TabLayout[] = state.tabs.map((t) => ({
-    title: t.title,
-    color: t.color,
-    pinned: t.pinned,
-    root: toNode(t.root),
-    activePane: Math.max(0, leaves(t.root).indexOf(t.activePane)),
-  }));
+  const tabs: TabLayout[] = state.tabs.map((t) => {
+    const common = { title: t.title, color: t.color, pinned: t.pinned };
+    if (t.kind === 'sftp') {
+      return {
+        ...common,
+        kind: 'sftp',
+        root: { type: 'leaf', spec: { type: 'ssh', profileId: t.profileId } },
+        activePane: 0,
+      };
+    }
+    return {
+      ...common,
+      root: toNode(t.root),
+      activePane: Math.max(0, leaves(t.root).indexOf(t.activePane)),
+    };
+  });
   const active = state.tabs.findIndex((t) => t.id === state.activeTab);
   return { version: LAYOUT_VERSION, tabs, activeTab: Math.max(0, active) };
 }
 
-/** Rebuilds tabs from a saved layout; every pane starts without a session. */
+/**
+ * Rebuilds tabs from a saved layout; every pane starts without a session and
+ * every SFTP tab without a channel (it opens one when shown).
+ */
 export function fromWorkspaceLayout(layout: WorkspaceLayout): LayoutState {
   const panes: Record<PaneId, Pane> = {};
   const toNode = (node: LayoutNode): Node => {
@@ -376,17 +478,14 @@ export function fromWorkspaceLayout(layout: WorkspaceLayout): LayoutState {
       children: node.children.map(toNode),
     };
   };
-  const tabs: TabState[] = layout.tabs.map((t) => {
+  const tabs: TabState[] = layout.tabs.map((t): TabState => {
+    const common = { id: newId('tab'), title: t.title, color: t.color, pinned: t.pinned };
+    if (t.kind === 'sftp' && t.root.type === 'leaf' && t.root.spec.type === 'ssh') {
+      return { ...common, kind: 'sftp', profileId: t.root.spec.profileId, sessionId: null };
+    }
     const root = toNode(t.root);
     const ids = leaves(root);
-    return {
-      id: newId('tab'),
-      title: t.title,
-      color: t.color,
-      pinned: t.pinned,
-      root,
-      activePane: ids[t.activePane] ?? ids[0]!,
-    };
+    return { ...common, kind: 'terminal', root, activePane: ids[t.activePane] ?? ids[0]! };
   });
   return {
     tabs: orderPinned(tabs),

@@ -8,6 +8,8 @@ import {
 } from '@tauri-apps/api/menu';
 
 import { reportToCore } from '../boot';
+import { useSnippetsPane } from '../features/snippets/paneStore';
+import { useStatusBar } from '../layouts/statusBarStore';
 import { getTerm } from '../features/terminal/registry';
 import { api } from '../ipc/api';
 import { describeError } from '../ipc/errors';
@@ -124,6 +126,8 @@ export function menuContext(): MenuContext {
     tabs: useLayout.getState().layout.tabs.length,
     session: sid !== null,
     logging: sid !== null && !!useSessions.getState().sessions[sid]?.logging,
+    snippetsPane: useUi.getState().view === 'terminals' && useSnippetsPane.getState().open,
+    statusBar: useStatusBar.getState().visible,
   };
 }
 
@@ -336,6 +340,8 @@ export function startNativeMenu(): () => void {
     useLayout.subscribe(onState),
     useUi.subscribe(onState),
     useSessions.subscribe(onState),
+    useSnippetsPane.subscribe(onState),
+    useStatusBar.subscribe(onState),
     enableTerminalCopy(),
   ];
   onState();

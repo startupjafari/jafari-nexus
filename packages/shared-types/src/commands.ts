@@ -88,6 +88,7 @@ export const COMMANDS = [
   'profile_probe',
   'diagnostic_report',
   'diagnostic_report_export',
+  'app_open_window',
 ] as const;
 
 export type CommandName = (typeof COMMANDS)[number];

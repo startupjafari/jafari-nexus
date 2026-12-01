@@ -38,7 +38,7 @@ export function SnippetRunDialog() {
           />
         }
       >
-        <div className="flex flex-col gap-3 text-[13px]">
+        <div className="flex flex-col gap-3 text-sm">
           <p className="flex items-start gap-2">
             <TriangleAlert size={16} className="mt-0.5 shrink-0 text-destructive" />
             <span>

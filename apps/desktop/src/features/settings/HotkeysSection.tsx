@@ -59,7 +59,7 @@ export function HotkeysSection({
         title="Горячие клавиши"
         subtitle="Любое действие можно переназначить; конфликты подсвечиваются"
       >
-        <div className="flex items-center justify-between gap-4 px-5 py-3">
+        <div className="flex items-center justify-between gap-4 px-4 py-3">
           <p className="text-xs text-muted-foreground">
             {isMac
               ? 'Нажмите «Изменить», затем сочетание. Лучше всего с ⌘: он никогда не уходит в терминал. Без ⌘ нужен ⌃⇧, ⌃⌥ или ⌥ (не с буквой).'
@@ -70,10 +70,8 @@ export function HotkeysSection({
           </Button>
         </div>
         {groups.map((g) => (
-          <div key={g} className="px-5 py-3">
-            <p className="mb-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground/70 uppercase">
-              {g}
-            </p>
+          <div key={g} className="px-4 py-3">
+            <p className="mb-1.5 text-xs font-semibold text-muted-foreground">{g}</p>
             <ul className="flex flex-col" aria-label={g}>
               {ACTIONS.filter((a) => a.group === g).map((a) => {
                 const chords = chordsOf(a, value);
@@ -91,7 +89,8 @@ export function HotkeysSection({
                         readOnly
                         aria-label={`Новое сочетание для «${a.label}»`}
                         placeholder="Нажмите сочетание… (Esc — отмена)"
-                        className="h-8 w-60 rounded-lg border border-ring bg-background px-2.5 text-xs ring-4 ring-ring/15 outline-none dark:bg-input/30"
+                        // Desktop focus: the field's own 2 px ring (styles/desktop.css), no halo.
+                        className="h-(--control-md) w-60 rounded-md border border-ring bg-background px-2 text-xs dark:bg-input/30"
                         onBlur={() => setCapturing(null)}
                         onKeyDown={(e) => {
                           e.preventDefault();
@@ -127,7 +126,7 @@ export function HotkeysSection({
                           (text) => (
                             <kbd
                               key={text}
-                              className={`rounded-md px-2 py-0.5 font-sans text-[11px] font-medium ring-1 ${custom ? 'bg-primary/10 text-primary ring-primary/30' : 'bg-muted text-muted-foreground ring-foreground/10'}`}
+                              className={`rounded-md px-1.5 py-0.5 font-sans text-xs font-medium ring-1 ${custom ? 'bg-primary/10 text-primary ring-primary/30' : 'bg-muted text-muted-foreground ring-foreground/10'}`}
                             >
                               {text}
                             </kbd>

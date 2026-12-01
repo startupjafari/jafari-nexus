@@ -52,6 +52,19 @@ pub enum LayoutNode {
     },
 }
 
+/// What a tab shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum TabKind {
+    /// Terminal panes in a split tree.
+    #[default]
+    Terminal,
+    /// A file browser over SFTP. Its `root` is one SSH leaf: the profile
+    /// whose connection carries the SFTP channel.
+    Sftp,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -61,9 +74,20 @@ pub struct TabLayout {
     /// Colour label `#rrggbb`.
     pub color: Option<String>,
     pub pinned: bool,
+    /// `None` = a terminal tab: layouts saved before SFTP tabs have no
+    /// `kind`, and terminal tabs are still saved without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub kind: Option<TabKind>,
     pub root: LayoutNode,
     /// Index of the focused pane in depth-first leaf order.
     pub active_pane: u32,
+}
+
+impl TabLayout {
+    pub fn kind(&self) -> TabKind {
+        self.kind.unwrap_or_default()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
@@ -163,6 +187,16 @@ impl WorkspaceLayout {
             {
                 return Err(StorageError::invalid("color", "expected #rrggbb"));
             }
+            if tab.kind() == TabKind::Sftp
+                && !matches!(
+                    tab.root,
+                    LayoutNode::Leaf {
+                        spec: PaneSpec::Ssh { .. }
+                    }
+                )
+            {
+                return Err(invalid("an SFTP tab needs one SSH leaf"));
+            }
             let before = panes;
             check_node(&tab.root, 0, &mut panes)?;
             if tab.active_pane as usize >= panes - before {
@@ -172,7 +206,7 @@ impl WorkspaceLayout {
         Ok(())
     }
 
-    /// Profiles referenced by SSH panes.
+    /// Profiles referenced by SSH panes and SFTP tabs.
     pub fn profile_ids(&self) -> Vec<String> {
         fn walk(n: &LayoutNode, out: &mut Vec<String>) {
             match n {
@@ -360,6 +394,7 @@ mod tests {
                     title: Some("Логи".into()),
                     color: Some("#22d3ee".into()),
                     pinned: true,
+                    kind: None,
                     root: leaf_local(),
                     active_pane: 0,
                 },
@@ -367,6 +402,7 @@ mod tests {
                     title: None,
                     color: None,
                     pinned: false,
+                    kind: None,
                     root: LayoutNode::Split {
                         direction: SplitDirection::Row,
                         sizes: vec![0.6, 0.4],
@@ -464,6 +500,7 @@ mod tests {
                 title: None,
                 color: None,
                 pinned: false,
+                kind: None,
                 root: node,
                 active_pane: 0,
             }],
@@ -480,5 +517,50 @@ mod tests {
             active_tab: 0,
         };
         s.put_autosave(&empty).unwrap();
+    }
+
+    #[test]
+    fn sftp_tabs_round_trip_and_old_layouts_stay_terminal_tabs() {
+        let s = Storage::open_in_memory().unwrap();
+        let mut l = layout();
+        l.tabs.push(TabLayout {
+            title: None,
+            color: None,
+            pinned: false,
+            kind: Some(TabKind::Sftp),
+            root: leaf_ssh("p3"),
+            active_pane: 0,
+        });
+        let w = s.save_workspace("sftp", &l, false).unwrap();
+        assert_eq!(w.layout, l);
+        assert_eq!(w.layout.tabs[2].kind(), TabKind::Sftp);
+        assert_eq!(w.layout.profile_ids(), ["p1", "p2", "p3"]);
+
+        // Terminal tabs are written without `kind`, as before SFTP tabs.
+        let json = serde_json::to_value(&w.layout).unwrap();
+        assert!(json["tabs"][0].get("kind").is_none());
+        assert_eq!(json["tabs"][2]["kind"], "sftp");
+
+        // A layout saved by an older version (no `kind`) reads as terminal tabs.
+        let old: WorkspaceLayout = serde_json::from_str(
+            r#"{"version":1,"activeTab":0,"tabs":[{"title":null,"color":null,"pinned":false,
+                "root":{"type":"leaf","spec":{"type":"local","shellId":null}},"activePane":0}]}"#,
+        )
+        .unwrap();
+        assert_eq!(old.tabs[0].kind, None);
+        assert_eq!(old.tabs[0].kind(), TabKind::Terminal);
+        s.put_autosave(&old).unwrap();
+
+        // An SFTP tab is one SSH leaf: no local shell, no splits.
+        let mut bad = l.clone();
+        bad.tabs[2].root = leaf_local();
+        assert!(s.save_workspace("x", &bad, false).is_err());
+        let mut bad = l;
+        bad.tabs[2].root = LayoutNode::Split {
+            direction: SplitDirection::Row,
+            sizes: vec![0.5, 0.5],
+            children: vec![leaf_ssh("p3"), leaf_ssh("p3")],
+        };
+        assert!(s.save_workspace("x", &bad, false).is_err());
     }
 }

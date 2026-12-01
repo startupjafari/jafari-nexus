@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useProfiles } from '../../stores/profiles';
 import { useToasts } from '../../stores/toasts';
 import { chooseMenuItem, menuLabels, resetMenus } from '../../test/nativeMenu';
-import { KnownHostsPanel } from './KnownHostsPanel';
+import { KnownHostsSection } from './KnownHostsSection';
 
 vi.mock('@tauri-apps/api/menu', () => import('../../test/nativeMenu'));
 
@@ -53,7 +53,7 @@ describe('known_hosts import', () => {
 
   it('«Выбрать…» opens the file dialog at ~/.ssh/known_hosts; importing stays explicit', async () => {
     const calls = core(() => '/backup/old_known_hosts');
-    render(<KnownHostsPanel />);
+    render(<KnownHostsSection />);
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Выбрать…' }));
     const input = screen.getByLabelText('Путь к known_hosts');
@@ -80,7 +80,7 @@ describe('known_hosts import', () => {
     const calls = core(() => {
       throw 'dialog.open not allowed';
     });
-    render(<KnownHostsPanel />);
+    render(<KnownHostsSection />);
     const user = userEvent.setup();
     const input = screen.getByLabelText('Путь к known_hosts');
     await user.type(input, '/etc/ssh/ssh_known_hosts');
@@ -113,7 +113,7 @@ describe('known host delete', () => {
     ['Удалить', true],
   ])('asks with a native alert first; «%s» deletes: %s', async (pressed, deleted) => {
     const calls = core(() => null, [key], pressed);
-    render(<KnownHostsPanel />);
+    render(<KnownHostsSection />);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Удалить ключ web' }));
     await waitFor(() =>
@@ -155,7 +155,7 @@ describe('known hosts table', () => {
       [host('k1', 'web'), host('k2', 'db'), host('k3', 'api', 2222)],
       'Удалить',
     );
-    render(<KnownHostsPanel />);
+    render(<KnownHostsSection />);
     const grid = await screen.findByRole('grid', { name: 'Доверенные ключи' });
     const rows = () => within(grid).getAllByRole('row').slice(1);
     expect(rows().map((r) => r.dataset.rowId)).toEqual(['k3', 'k2', 'k1']);
@@ -183,7 +183,7 @@ describe('known hosts table', () => {
     core(() => null, [host('k1', 'web', 2222)]);
     const writeText = vi.fn(async () => {});
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-    render(<KnownHostsPanel />);
+    render(<KnownHostsSection />);
     const grid = await screen.findByRole('grid', { name: 'Доверенные ключи' });
     fireEvent.contextMenu(within(grid).getAllByRole('row')[1]!);
     await waitFor(() =>

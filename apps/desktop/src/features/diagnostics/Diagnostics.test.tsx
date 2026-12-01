@@ -4,8 +4,11 @@ import { mockIPC } from '@tauri-apps/api/mocks';
 import { describe, expect, it } from 'vitest';
 import type { ProbeReport } from '@jafari-nexus/shared-types';
 
+import { DiagnosticsWindow } from '../../windows/DiagnosticsWindow';
 import { useProfiles } from '../../stores/profiles';
+import { useUi } from '../../stores/ui';
 import { ConnectionCheck, probeSteps } from './ConnectionCheck';
+import { DiagnosticsContent, DiagnosticsView } from './DiagnosticsView';
 import { ReportSection } from './ReportSection';
 
 const base: ProbeReport = {
@@ -143,5 +146,74 @@ describe('diagnostics UI', () => {
         options: { mask: true },
       }),
     );
+  });
+});
+
+const INFO = {
+  name: 'Jafari Nexus',
+  version: '0.1.0',
+  debugBuild: false,
+  os: 'linux',
+  arch: 'x86_64',
+  sqliteVersion: '3.50',
+  schemaVersion: 12,
+  softwareGl: false,
+  portable: false,
+  database: '/home/u/.local/share/nexus/nexus.db',
+  logDir: '/home/u/.local/share/nexus/logs',
+};
+
+describe('diagnostics window', () => {
+  it('shows the build, the check and the report; IPC benchmarks only in dev builds', async () => {
+    mockIPC((cmd) => {
+      if (cmd === 'app_info') return INFO;
+      if (cmd === 'profiles_list') return [];
+      return null;
+    });
+    const { unmount } = render(<DiagnosticsContent benchmarks={false} />);
+    expect(await screen.findByText('/home/u/.local/share/nexus/nexus.db')).toBeInTheDocument();
+    expect(screen.getByText('Проверка подключения')).toBeInTheDocument();
+    expect(screen.getByText('Отчёт диагностики')).toBeInTheDocument();
+    expect(screen.queryByText('IPC: задержка команды')).toBeNull();
+    unmount();
+    render(<DiagnosticsContent benchmarks />);
+    expect(await screen.findByText('IPC: задержка команды')).toBeInTheDocument();
+    expect(screen.getByText('IPC: пропускная способность канала')).toBeInTheDocument();
+  });
+
+  it('is a window of its own: the settings theme, the content, toasts', async () => {
+    const calls: string[] = [];
+    mockIPC(
+      (cmd) => {
+        calls.push(cmd);
+        if (cmd === 'app_info') return INFO;
+        if (cmd === 'profiles_list') return [];
+        if (cmd === 'settings_get') return { theme: 'light', uiDensity: 'comfortable' };
+        return null;
+      },
+      { shouldMockEvents: true },
+    );
+    render(<DiagnosticsWindow />);
+    expect(await screen.findByText('Приложение')).toBeInTheDocument();
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe('light'));
+    expect(document.documentElement.dataset.density).toBe('comfortable');
+    expect(calls).toContain('settings_get');
+    delete document.documentElement.dataset.density;
+  });
+
+  it('the former section opens the window instead', async () => {
+    const calls: { cmd: string; args: unknown }[] = [];
+    mockIPC((cmd, args) => {
+      calls.push({ cmd, args });
+      return null;
+    });
+    useUi.setState({ view: 'diagnostics' });
+    render(<DiagnosticsView />);
+    await waitFor(() =>
+      expect(calls.find((c) => c.cmd === 'app_open_window')?.args).toMatchObject({
+        kind: 'diagnostics',
+      }),
+    );
+    expect(useUi.getState().view).toBe('terminals');
   });
 });

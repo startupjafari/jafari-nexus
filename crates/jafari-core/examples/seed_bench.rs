@@ -56,6 +56,7 @@ async fn main() {
                 title: None,
                 color: None,
                 pinned: false,
+                kind: None,
                 root: LayoutNode::Leaf {
                     spec: PaneSpec::Ssh {
                         profile_id: profile.id.clone(),

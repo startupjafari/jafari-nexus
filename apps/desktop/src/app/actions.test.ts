@@ -3,7 +3,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { usePaletteMode } from '../features/palette/mode';
 import { useShortcuts } from '../features/shortcuts/store';
+import { useSnippetsPane } from '../features/snippets/paneStore';
+import { useStatusBar } from '../layouts/statusBarStore';
 import { useSettings } from '../stores/settings';
+import { useToasts } from '../stores/toasts';
 import { useUi } from '../stores/ui';
 import { installFakeCore } from '../test/fakeCore';
 import { useAbout } from './About';
@@ -38,9 +41,37 @@ describe('actions', () => {
     expect(core.settings().terminal.fontSize).toBe(FONT_SIZE_DEFAULT);
   });
 
-  it('opens settings', async () => {
+  it('opens Settings and Diagnostics in their own windows; the main view stays', async () => {
+    const calls: { cmd: string; args: unknown }[] = [];
+    mockIPC((cmd, args) => {
+      calls.push({ cmd, args });
+      return null;
+    });
     await runAction({ type: 'settings' });
-    expect(useUi.getState().view).toBe('settings');
+    await runAction({ type: 'diagnostics' });
+    expect(calls.map((c) => c.args)).toEqual([
+      { kind: 'settings', pane: null, dark: true },
+      { kind: 'diagnostics', pane: null, dark: true },
+    ]);
+    expect(calls.every((c) => c.cmd === 'app_open_window')).toBe(true);
+    expect(useUi.getState().view).toBe('terminals');
+  });
+
+  it('reports a window that cannot be opened', async () => {
+    useToasts.setState({ toasts: [] });
+    mockIPC(() => {
+      throw { code: 'internal', message: 'cannot open the window' };
+    });
+    await runAction({ type: 'settings' });
+    expect(useToasts.getState().toasts.map((t) => t.kind)).toEqual(['error']);
+  });
+
+  it('shows and hides the status bar', async () => {
+    const before = useStatusBar.getState().visible;
+    await runAction({ type: 'toggleStatusBar' });
+    expect(useStatusBar.getState().visible).toBe(!before);
+    await runAction({ type: 'toggleStatusBar' });
+    expect(useStatusBar.getState().visible).toBe(before);
   });
 
   it('opens the palette narrowed for Подключиться… and Открыть workspace…', async () => {
@@ -92,5 +123,58 @@ describe('actions', () => {
     useUi.setState({ view: 'settings', renameRequest: 0 });
     await runAction({ type: 'renameTab' });
     expect(useUi.getState()).toMatchObject({ view: 'terminals', renameRequest: 1 });
+  });
+
+  it('shows and hides the snippets pane next to the terminals', async () => {
+    useSnippetsPane.setState({ open: false, pendingNew: false });
+    await runAction({ type: 'toggleSnippetsPane' });
+    expect(useSnippetsPane.getState().open).toBe(true);
+    await runAction({ type: 'toggleSnippetsPane' });
+    expect(useSnippetsPane.getState().open).toBe(false);
+    // «Новый сниппет» opens the pane's form, not a section.
+    useUi.setState({ view: 'settings', pendingCreate: null });
+    await runAction({ type: 'create', what: 'snippet' });
+    expect(useUi.getState()).toMatchObject({ view: 'terminals', pendingCreate: null });
+    expect(useSnippetsPane.getState()).toMatchObject({ open: true, pendingNew: true });
+  });
+
+  it('opens sections; the old Connections name opens the servers', async () => {
+    await runAction({ type: 'nav', view: 'tunnels' });
+    expect(useUi.getState().view).toBe('tunnels');
+    await runAction({ type: 'nav', view: 'history' });
+    expect(useUi.getState().view).toBe('history');
+    useUi.getState().setView('connections');
+    expect(useUi.getState().view).toBe('servers');
+  });
+
+  it('folds the sidebar, or opens it over the content on a narrow window', async () => {
+    useUi.setState({ sidebarHidden: false, narrow: false, sidebarOverlay: false });
+    await runAction({ type: 'toggleSidebar' });
+    expect(useUi.getState().sidebarHidden).toBe(true);
+    expect(localStorage.getItem('nexus.sidebar.collapsed')).toBe('1');
+    await runAction({ type: 'toggleSidebar' });
+    expect(useUi.getState().sidebarHidden).toBe(false);
+    useUi.setState({ narrow: true });
+    await runAction({ type: 'toggleSidebar' });
+    expect(useUi.getState()).toMatchObject({ sidebarHidden: false, sidebarOverlay: true });
+    await runAction({ type: 'toggleSidebar' });
+    expect(useUi.getState().sidebarOverlay).toBe(false);
+    useUi.setState({ narrow: false });
+  });
+
+  it('toggles the inspector; from another view it shows the servers with it', async () => {
+    useUi.setState({ view: 'servers', inspector: true });
+    await runAction({ type: 'toggleInspector' });
+    expect(useUi.getState().inspector).toBe(false);
+    useUi.setState({ view: 'terminals' });
+    await runAction({ type: 'toggleInspector' });
+    expect(useUi.getState()).toMatchObject({ view: 'servers', inspector: true });
+  });
+
+  it('asks for the server, tunnel and group dialogs without leaving the view', async () => {
+    useUi.setState({ view: 'terminals', pendingCreate: null });
+    await runAction({ type: 'create', what: 'server' });
+    expect(useUi.getState()).toMatchObject({ view: 'terminals', pendingCreate: 'server' });
+    useUi.setState({ pendingCreate: null });
   });
 });

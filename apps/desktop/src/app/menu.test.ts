@@ -167,13 +167,23 @@ describe('macOS menu bar', () => {
 
   it('runs the registry action when an item is chosen', async () => {
     setOsForTesting('macos');
-    shell();
+    const opened: unknown[] = [];
+    mockIPC((cmd, args) => {
+      if (cmd === 'app_info') return { name: 'Jafari Nexus', version: '9.8.7' };
+      if (cmd === 'app_open_window') opened.push(args);
+      return null;
+    });
     const stop = startNativeMenu();
-    await settleNativeMenu();
-    (find(['Jafari Nexus', 'Настройки…']).opts.action as () => void)();
-    await settleNativeMenu();
-    expect(useUi.getState().view).toBe('settings');
-    stop();
+    try {
+      await settleNativeMenu();
+      (find(['Jafari Nexus', 'Настройки…']).opts.action as () => void)();
+      await settleNativeMenu();
+      // Settings is its own window; the main window stays where it was.
+      await vi.waitFor(() => expect(opened).toMatchObject([{ kind: 'settings' }]));
+      expect(useUi.getState().view).toBe('terminals');
+    } finally {
+      stop();
+    }
   });
 
   it('follows rebinding with a new menu and releases the old one', async () => {
@@ -205,6 +215,7 @@ describe('macOS menu bar', () => {
         tabs: [
           {
             id: 't1',
+            kind: 'terminal',
             title: null,
             color: null,
             pinned: false,

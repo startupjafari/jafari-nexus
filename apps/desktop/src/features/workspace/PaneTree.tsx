@@ -18,7 +18,7 @@ import { SearchBar } from '../terminal/SearchBar';
 import { getTerm } from '../terminal/registry';
 import { useBroadcast } from '../../stores/broadcast';
 import { useUi } from '../../stores/ui';
-import { leaves, type Node, type TabState } from './layout';
+import { leaves, type Node, type TerminalTab } from './layout';
 import { specLabel } from './titles';
 
 /**
@@ -119,7 +119,7 @@ function programWantsMouse(paneId: string): boolean {
 }
 
 /** Renders one tab's split tree. */
-export function PaneTree({ tab }: { tab: TabState }) {
+export function PaneTree({ tab }: { tab: TerminalTab }) {
   const multi = leaves(tab.root).length > 1;
   return <NodeView tab={tab} node={tab.root} path={[]} multi={multi} />;
 }
@@ -130,7 +130,7 @@ function NodeView({
   path,
   multi,
 }: {
-  tab: TabState;
+  tab: TerminalTab;
   node: Node;
   path: number[];
   multi: boolean;
@@ -159,7 +159,7 @@ function Splitter({
   sizes,
   row,
 }: {
-  tab: TabState;
+  tab: TerminalTab;
   path: number[];
   index: number;
   sizes: number[];
@@ -203,7 +203,7 @@ function Splitter({
   );
 }
 
-function PaneView({ tab, paneId, multi }: { tab: TabState; paneId: string; multi: boolean }) {
+function PaneView({ tab, paneId, multi }: { tab: TerminalTab; paneId: string; multi: boolean }) {
   const pane = useLayout((s) => s.layout.panes[paneId]);
   const isActiveTab = useLayout((s) => s.layout.activeTab === tab.id);
   const starting = useLayout((s) => !!s.starting[paneId]);

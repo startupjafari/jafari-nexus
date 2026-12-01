@@ -1,0 +1,245 @@
+import { useState } from 'react';
+import type { TunnelInput, TunnelProfile, TunnelType } from '@jafari-nexus/shared-types';
+
+import { Button } from '../../components/Button';
+import { Choice } from '../../components/Choice';
+import { Dialog, DialogActions } from '../../components/Dialog';
+import { Field, TextInput } from '../../components/Field';
+import { api } from '../../ipc/api';
+import { describeError, toIpcError } from '../../ipc/errors';
+import { Checkbox } from '../../shared/ui/checkbox';
+import { useProfiles } from '../../stores/profiles';
+import { toast } from '../../stores/toasts';
+
+const isLoopback = (h: string) => h === 'localhost' || h === '::1' || /^127\./.test(h);
+
+/** Create or edit a tunnel (opened through `editTunnel`, features/connections/editors). */
+export function TunnelDialog({
+  open,
+  initial,
+  onClose,
+}: {
+  open: boolean;
+  initial: TunnelProfile | null;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog
+      open={open}
+      title={initial ? `Туннель «${initial.name}»` : 'Новый туннель'}
+      onClose={onClose}
+      width={560}
+    >
+      {open && <TunnelForm key={initial?.id ?? 'new'} initial={initial} onDone={onClose} />}
+    </Dialog>
+  );
+}
+
+function TunnelForm({ initial, onDone }: { initial: TunnelProfile | null; onDone: () => void }) {
+  const profiles = useProfiles((s) => s.profiles);
+  const [v, setV] = useState<TunnelInput>(
+    initial
+      ? { ...initial }
+      : {
+          name: '',
+          profileId: profiles[0]?.id ?? '',
+          kind: 'local',
+          bindHost: '127.0.0.1',
+          bindPort: 0,
+          targetHost: '127.0.0.1',
+          targetPort: 0,
+          autoStart: false,
+        },
+  );
+  const [error, setError] = useState<{ field?: string; text: string } | null>(null);
+  const [portFree, setPortFree] = useState<boolean | null>(null);
+  const set = <K extends keyof TunnelInput>(k: K, val: TunnelInput[K]) => {
+    setV((o) => ({ ...o, [k]: val }));
+    if (k === 'bindPort' || k === 'bindHost') setPortFree(null);
+  };
+  const fieldError = (f: string) => (error?.field === f ? error.text : null);
+  const localListen = v.kind !== 'remote';
+
+  return (
+    <form
+      noValidate
+      className="grid grid-cols-6 gap-x-3 gap-y-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setError(null);
+        try {
+          if (initial) await api.tunnelUpdate(initial.id, v);
+          else await api.tunnelCreate(v);
+          onDone();
+        } catch (err) {
+          const ipc = toIpcError(err);
+          setError({
+            field: typeof ipc.details?.field === 'string' ? ipc.details.field : undefined,
+            text: describeError(err),
+          });
+        }
+      }}
+    >
+      <div className="col-span-3">
+        <Field label="Название" error={fieldError('name')}>
+          {(id) => (
+            <TextInput
+              id={id}
+              className="w-full"
+              value={v.name}
+              onChange={(e) => set('name', e.target.value)}
+            />
+          )}
+        </Field>
+      </div>
+      <div className="col-span-3">
+        <Field label="SSH-сервер" error={fieldError('profileId')}>
+          {(id) => (
+            <Choice
+              id={id}
+              value={v.profileId}
+              onChange={(pid) => set('profileId', pid)}
+              options={profiles.map((p) => ({ value: p.id, label: p.name }))}
+            />
+          )}
+        </Field>
+      </div>
+      <div className="col-span-6">
+        <Field label="Тип">
+          {(id) => (
+            <Choice<TunnelType>
+              id={id}
+              value={v.kind}
+              onChange={(k) => set('kind', k)}
+              options={[
+                { value: 'local', label: 'Local — порт здесь ведёт к адресу, доступному серверу' },
+                {
+                  value: 'remote',
+                  label: 'Remote — порт на сервере ведёт к адресу на этом компьютере',
+                },
+                { value: 'dynamic', label: 'SOCKS5 — прокси через сервер' },
+              ]}
+            />
+          )}
+        </Field>
+      </div>
+      <div className="col-span-3">
+        <Field
+          label={localListen ? 'Слушать (этот компьютер)' : 'Слушать (на сервере)'}
+          error={fieldError('bindHost')}
+        >
+          {(id) => (
+            <TextInput
+              id={id}
+              className="w-full font-mono"
+              value={v.bindHost}
+              onChange={(e) => set('bindHost', e.target.value)}
+            />
+          )}
+        </Field>
+      </div>
+      <div className="col-span-3">
+        <Field
+          label="Порт"
+          hint={
+            v.kind === 'remote'
+              ? '0 — выберет сервер'
+              : portFree === null
+                ? undefined
+                : portFree
+                  ? 'свободен'
+                  : 'занят'
+          }
+          error={fieldError('bindPort')}
+        >
+          {(id) => (
+            <div className="flex gap-1">
+              <TextInput
+                id={id}
+                type="number"
+                className="w-full"
+                value={v.bindPort}
+                onChange={(e) => set('bindPort', Number(e.target.value))}
+              />
+              {localListen && (
+                <Button
+                  size="sm"
+                  onClick={async () => {
+                    try {
+                      setPortFree(await api.tunnelCheckPort(v.bindHost, v.bindPort));
+                    } catch (e) {
+                      toast.error(describeError(e));
+                    }
+                  }}
+                >
+                  Проверить
+                </Button>
+              )}
+            </div>
+          )}
+        </Field>
+      </div>
+      {v.kind !== 'dynamic' && (
+        <>
+          <div className="col-span-4">
+            <Field
+              label={
+                v.kind === 'local' ? 'Цель (как её видит сервер)' : 'Цель (на этом компьютере)'
+              }
+              error={fieldError('targetHost')}
+            >
+              {(id) => (
+                <TextInput
+                  id={id}
+                  className="w-full font-mono"
+                  value={v.targetHost}
+                  onChange={(e) => set('targetHost', e.target.value)}
+                />
+              )}
+            </Field>
+          </div>
+          <div className="col-span-2">
+            <Field label="Порт цели" error={fieldError('targetPort')}>
+              {(id) => (
+                <TextInput
+                  id={id}
+                  type="number"
+                  className="w-full"
+                  value={v.targetPort}
+                  onChange={(e) => set('targetPort', Number(e.target.value))}
+                />
+              )}
+            </Field>
+          </div>
+        </>
+      )}
+      {!isLoopback(v.bindHost) && (
+        <p
+          role="alert"
+          className="col-span-6 rounded-xl bg-warning/10 px-3 py-2.5 text-warning-foreground dark:text-foreground text-xs"
+        >
+          Адрес {v.bindHost} не loopback: туннель будет доступен{' '}
+          {localListen
+            ? 'другим устройствам в сети'
+            : 'с других машин, если сервер это разрешает (GatewayPorts)'}
+          .{v.kind === 'dynamic' && ' Открытый SOCKS-прокси без пароля опасен.'}
+        </p>
+      )}
+      <label className="col-span-6 flex items-center gap-2 text-sm">
+        <Checkbox checked={v.autoStart} onCheckedChange={(c) => set('autoStart', c === true)} />
+        Запускать вместе с приложением (нужен сохранённый пароль, агент или ключ без парольной
+        фразы)
+      </label>
+      {error && !error.field && (
+        <p role="alert" className="col-span-6 text-xs text-destructive">
+          {error.text}
+        </p>
+      )}
+      <DialogActions
+        className="col-span-6"
+        primary={{ label: initial ? 'Сохранить' : 'Создать', submit: true }}
+        cancel={onDone}
+      />
+    </form>
+  );
+}

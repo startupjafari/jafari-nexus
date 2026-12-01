@@ -1,13 +1,18 @@
 import { create } from 'zustand';
 
-import { useUi } from '../../stores/ui';
+import { openAuxWindow } from '../../app/auxWindows';
+import { describeError } from '../../ipc/errors';
+import { toast } from '../../stores/toasts';
 
 interface ShortcutsState {
   /** The «Сочетания клавиш» window is open. */
   open: boolean;
-  /** «Изменить сочетания…» was chosen: Settings → Горячие клавиши opens once the window is gone. */
+  /** «Изменить сочетания…» was chosen: Settings → Клавиши opens once the window is gone. */
   editAfterClose: boolean;
-  /** The hotkeys section of Settings should come into view (`HotkeysSection` takes it). */
+  /**
+   * The hotkeys section should come into view (`HotkeysSection` takes it).
+   * Set in the Settings window when it is asked for the `hotkeys` pane.
+   */
   revealHotkeys: boolean;
 }
 
@@ -33,10 +38,10 @@ export function closeShortcuts() {
 const EDIT_FALLBACK_MS = 600;
 
 /**
- * «Изменить сочетания…»: closes the window, then opens Settings → Горячие
- * клавиши. Settings open only once the window is gone (`shortcutsClosed`):
- * a closing modal puts focus back where it was opened from, which would take
- * it away from the hotkeys row.
+ * «Изменить сочетания…»: closes the window, then opens Settings → Клавиши.
+ * Settings open only once the window is gone (`shortcutsClosed`): a closing
+ * modal puts focus back where it was opened from, and the Settings window
+ * should be the one left in front.
  */
 export function editShortcuts() {
   useShortcuts.setState({ open: false, editAfterClose: true });
@@ -51,10 +56,13 @@ export function shortcutsClosed() {
   showHotkeysSettings();
 }
 
-/** Settings with the hotkeys section scrolled into view and its first row focused. */
+/**
+ * The Settings window on its Клавиши pane, the first row focused: the window
+ * hears the `hotkeys` pane request and sets `revealHotkeys` there
+ * (`windows/SettingsWindow.tsx`).
+ */
 export function showHotkeysSettings() {
-  useShortcuts.setState({ revealHotkeys: true });
-  useUi.getState().setView('settings');
+  openAuxWindow('settings', 'hotkeys').catch((e) => toast.error(describeError(e)));
 }
 
 /** For `HotkeysSection`: true once per `showHotkeysSettings`. */

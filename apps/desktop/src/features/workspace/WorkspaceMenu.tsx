@@ -86,9 +86,9 @@ export function WorkspaceMenu() {
         label="Workspaces"
         items={items}
         align="right"
-        className="flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-expanded:bg-muted"
+        className="flex h-(--control-md) items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-expanded:bg-muted"
       >
-        <LayoutGrid size={15} /> Workspace
+        <LayoutGrid size={14} /> Workspace
       </MenuButton>
       <SaveWorkspaceDialog
         open={saving}
@@ -159,7 +159,7 @@ function SaveForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => 
           />
         )}
       </Field>
-      <label className="flex items-start gap-2 text-[13px]">
+      <label className="flex items-start gap-2 text-sm">
         <Checkbox
           checked={autoConnect}
           onCheckedChange={(c) => setAutoConnect(c === true)}

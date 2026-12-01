@@ -56,10 +56,12 @@ describe('appShortcut', () => {
     });
     expect(key('KeyC')).toEqual({ type: 'copy' });
     expect(key('KeyV')).toEqual({ type: 'paste' });
+    // Sections in sidebar order: Терминалы, Серверы, Туннели, История.
     expect(key('Digit1')).toEqual({ type: 'nav', view: 'terminals' });
-    expect(key('Digit3')).toEqual({ type: 'nav', view: 'files' });
-    expect(key('Digit4')).toEqual({ type: 'nav', view: 'snippets' });
-    expect(key('Digit6')).toEqual({ type: 'nav', view: 'settings' });
+    expect(key('Digit2')).toEqual({ type: 'nav', view: 'servers' });
+    expect(key('Digit3')).toEqual({ type: 'nav', view: 'tunnels' });
+    expect(key('Digit4')).toEqual({ type: 'nav', view: 'history' });
+    expect(key('Digit5')).toBeNull();
     expect(key('KeyP')).toEqual({ type: 'palette' });
     expect(key('KeyF')).toEqual({ type: 'search' });
     expect(key('KeyB')).toEqual({ type: 'broadcast' });
@@ -188,7 +190,11 @@ describe('appShortcut', () => {
     expect(cmd('KeyB', { shiftKey: true })).toEqual({ type: 'broadcast' });
     expect(cmd('KeyR', { shiftKey: true })).toEqual({ type: 'renameTab' });
     expect(cmd('KeyS', { shiftKey: true })).toEqual({ type: 'saveWorkspace' });
-    expect(cmd('Digit6', { altKey: true })).toEqual({ type: 'nav', view: 'settings' });
+    expect(cmd('Digit2', { altKey: true })).toEqual({ type: 'nav', view: 'servers' });
+    expect(cmd('Digit4', { altKey: true })).toEqual({ type: 'nav', view: 'history' });
+    // ⌃⌘S: Show/Hide Sidebar; ⌥⌘I: the inspector (as in Apple's apps).
+    expect(cmd('KeyS', { ctrlKey: true })).toEqual({ type: 'toggleSidebar' });
+    expect(cmd('KeyI', { altKey: true })).toEqual({ type: 'toggleInspector' });
     expect(cmd('Comma')).toEqual({ type: 'settings' });
     expect(cmd('Equal')).toEqual({ type: 'fontZoom', delta: 1 });
     expect(cmd('Minus')).toEqual({ type: 'fontZoom', delta: -1 });
@@ -222,6 +228,22 @@ describe('appShortcut', () => {
           seen.set(c, a.id);
         }
     }
+  });
+
+  it('leaves the sidebar and inspector unbound on Windows/Linux (Ctrl+Shift+B is Broadcast)', () => {
+    for (const os of ['windows', 'linux'] as const) {
+      setOsForTesting(os);
+      expect(chordFor('toggleSidebar'), os).toBeNull();
+      expect(chordFor('toggleInspector'), os).toBeNull();
+      expect(key('KeyB')).toEqual({ type: 'broadcast' });
+      // A chord of the user's own works.
+      setCustomBindings({ toggleSidebar: 'Ctrl+Alt+B' });
+      expect(key('KeyB', { shiftKey: false, altKey: true })).toEqual({ type: 'toggleSidebar' });
+      setCustomBindings({});
+    }
+    setOsForTesting('macos');
+    expect(chordLabel('toggleSidebar')).toBe('⌃⌘S');
+    expect(chordLabel('toggleInspector')).toBe('⌥⌘I');
   });
 
   it('falls back to the OS default for a binding saved on another OS', () => {
@@ -295,5 +317,20 @@ describe('appShortcut', () => {
     expect(at(input, 'KeyV', pc)).toBeNull();
     expect(at(input, 'KeyT', pc)).toEqual({ type: 'newTerminal' });
     expect(at(helper, 'KeyV', pc)).toEqual({ type: 'paste' });
+  });
+
+  it('toggles the snippets pane; the quick picker keeps its chord', () => {
+    const pane = { type: 'toggleSnippetsPane' };
+    for (const os of ['linux', 'windows'] as const) {
+      setOsForTesting(os);
+      expect(key('KeyY'), os).toEqual(pane);
+      expect(key('KeyL'), os).toEqual({ type: 'snippetPicker' });
+      expect(chordLabel('toggleSnippetsPane'), os).toBe('Ctrl+Shift+Y');
+    }
+    setOsForTesting('macos');
+    expect(cmd('KeyL', { ctrlKey: true })).toEqual(pane);
+    expect(cmd('KeyL', { shiftKey: true })).toEqual({ type: 'snippetPicker' });
+    expect(chordLabel('toggleSnippetsPane')).toBe('⌃⌘L');
+    expect(validateChord('Ctrl+Meta+L')).toBeNull();
   });
 });

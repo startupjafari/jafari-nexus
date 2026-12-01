@@ -725,3 +725,27 @@ pub fn app_take_startup_workspace(
 ) -> Option<String> {
     startup.take()
 }
+
+// ---- windows -----------------------------------------------------------------
+
+use crate::window::AuxWindow;
+
+/// Opens Settings or Diagnostics, or brings the open one forward. `pane`:
+/// the Settings pane to show; `dark`: the theme the caller shows now (the
+/// new window's background until its page paints).
+#[tauri::command]
+pub async fn app_open_window<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    kind: AuxWindow,
+    pane: Option<String>,
+    dark: Option<bool>,
+) -> CmdResult<()> {
+    let pane = pane.filter(|p| !p.is_empty());
+    if let Some(p) = &pane
+        && !crate::window::valid_pane(p)
+    {
+        return Err(CoreError::invalid("pane", "lowercase letters and dashes").payload());
+    }
+    crate::window::open_aux(&app, kind, pane.as_deref(), dark.unwrap_or(true))
+        .map_err(|e| CoreError::Internal(format!("cannot open the window: {e}")).payload())
+}

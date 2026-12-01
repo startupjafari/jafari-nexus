@@ -60,7 +60,7 @@ export function ReportSection() {
       {text !== null && (
         <div className="flex flex-col gap-2 px-4 py-3">
           <pre
-            className="max-h-80 overflow-auto rounded-xl bg-muted p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap"
+            className="max-h-80 overflow-auto rounded-xl bg-muted p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap"
             data-testid="report-preview"
             data-selectable
           >

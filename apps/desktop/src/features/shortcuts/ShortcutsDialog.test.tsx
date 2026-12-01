@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { runAction } from '../../app/actions';
@@ -107,34 +108,36 @@ describe('shortcuts window', () => {
     expect(useShortcuts.getState().revealHotkeys).toBe(false);
   });
 
-  it('«Изменить сочетания…» opens Settings → Горячие клавиши once the window is gone', async () => {
-    function Harness() {
-      const view = useUi((s) => s.view);
-      return (
-        <>
-          <button type="button">Где был фокус</button>
-          <ShortcutsDialog />
-          {view === 'settings' && <HotkeysSection value={{}} onChange={() => {}} />}
-        </>
-      );
-    }
-    render(<Harness />);
-    // Opened from a focused control: closing the window puts focus back there first.
-    screen.getByRole('button', { name: 'Где был фокус' }).focus();
+  it('«Изменить сочетания…» opens the Settings window on Клавиши once this one is gone', async () => {
+    const opened: { args: unknown; dialogOpen: boolean }[] = [];
+    mockIPC((cmd, args) => {
+      if (cmd === 'app_open_window')
+        opened.push({ args, dialogOpen: screen.queryByRole('dialog') !== null });
+      return null;
+    });
+    render(<ShortcutsDialog />);
     await openWindow();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Изменить сочетания…' }));
-    await waitFor(() => expect(useUi.getState().view).toBe('settings'));
-    expect(screen.queryByRole('dialog')).toBeNull();
-    const first = document.querySelector('#hotkeys [data-rebind]');
-    expect(first).not.toBeNull();
-    await waitFor(() => expect(document.activeElement).toBe(first));
+    await waitFor(() => expect(opened).toHaveLength(1));
+    // Asked for after the window closed; the Settings window focuses the
+    // first hotkeys row itself (it hears the `hotkeys` pane).
+    expect(opened[0]).toEqual({
+      args: { kind: 'settings', pane: 'hotkeys', dark: true },
+      dialogOpen: false,
+    });
     expect(useShortcuts.getState()).toMatchObject({
       open: false,
       editAfterClose: false,
       revealHotkeys: false,
     });
-    // Still there once Radix's focus return has run.
-    await act(() => new Promise((r) => setTimeout(r, 10)));
-    expect(document.activeElement).toBe(first);
+    expect(useUi.getState().view).toBe('terminals');
+  });
+
+  it('the Settings window takes the hotkeys reveal: its first row gets the focus', async () => {
+    useShortcuts.setState({ revealHotkeys: true });
+    render(<HotkeysSection value={{}} onChange={() => {}} />);
+    const first = document.querySelector('#hotkeys [data-rebind]');
+    await waitFor(() => expect(document.activeElement).toBe(first));
+    expect(useShortcuts.getState().revealHotkeys).toBe(false);
   });
 });

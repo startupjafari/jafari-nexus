@@ -7,6 +7,7 @@ import { useLayout } from '../../stores/layout';
 import { useProfiles } from '../../stores/profiles';
 import { installFakeCore } from '../../test/fakeCore';
 import { chooseMenuItem, menuLabels, resetMenus, shownMenus } from '../../test/nativeMenu';
+import { useHistory } from './history';
 import { HistoryPanel, formatDuration } from './HistoryPanel';
 
 vi.mock('@tauri-apps/api/menu', () => import('../../test/nativeMenu'));
@@ -28,6 +29,7 @@ const row = (id: string, extra: object) => ({
 describe('connection history', () => {
   beforeEach(() => {
     useProfiles.setState({ profiles: [{ id: 'p1', name: 'prod' } as never] });
+    useHistory.setState({ rows: null, loadedAt: 0 });
     resetMenus();
   });
   afterEach(() => setConfirmHandlerForTesting(null));
@@ -92,6 +94,7 @@ describe('connection history', () => {
 describe('connection history table', () => {
   beforeEach(() => {
     localStorage.clear();
+    useHistory.setState({ rows: null, loadedAt: 0 });
     useProfiles.setState({
       profiles: [{ id: 'p1', name: 'prod' } as never, { id: 'p2', name: 'stage' } as never],
     });

@@ -23,6 +23,7 @@ import {
   togglePin,
   type LayoutState,
   type Pane,
+  type TerminalTab,
 } from './layout';
 
 const local = (id: string): Pane => ({
@@ -35,6 +36,13 @@ const ssh = (id: string, profileId = 'p1'): Pane => ({
   spec: { type: 'ssh', profileId },
   sessionId: null,
 });
+
+/** The `i`-th tab, which the test expects to be a terminal tab. */
+function term(s: LayoutState, i = 0): TerminalTab {
+  const t = s.tabs[i];
+  if (t?.kind !== 'terminal') throw new Error(`tab ${i} is not a terminal tab`);
+  return t;
+}
 
 function threeTabs(): LayoutState {
   let s = addTab(EMPTY, local('a'));
@@ -82,7 +90,7 @@ describe('split panes', () => {
     let s = addTab(EMPTY, local('a'));
     s = splitPane(s, 'a', 'row', local('b'));
     s = splitPane(s, 'b', 'row', local('c'));
-    const root = s.tabs[0]!.root;
+    const root = term(s).root;
     expect(root.type).toBe('split');
     if (root.type === 'split') {
       expect(root.children).toHaveLength(3);
@@ -90,7 +98,7 @@ describe('split panes', () => {
     }
     expect(activePane(s)?.id).toBe('c');
     s = splitPane(s, 'c', 'column', local('d'));
-    expect(leaves(s.tabs[0]!.root)).toEqual(['a', 'b', 'c', 'd']);
+    expect(leaves(term(s).root)).toEqual(['a', 'b', 'c', 'd']);
   });
 
   it('refuses splits deeper than the limit', () => {
@@ -98,7 +106,7 @@ describe('split panes', () => {
     for (let i = 1; i <= 6; i++) {
       s = splitPane(s, `p${i - 1}`, i % 2 ? 'row' : 'column', local(`p${i}`));
     }
-    expect(leaves(s.tabs[0]!.root).length).toBeLessThanOrEqual(5);
+    expect(leaves(term(s).root).length).toBeLessThanOrEqual(5);
   });
 
   it('removing panes collapses splits and closes the empty tab', () => {
@@ -106,10 +114,10 @@ describe('split panes', () => {
     s = splitPane(s, 'a', 'row', local('b'));
     s = splitPane(s, 'b', 'column', local('c'));
     s = removePane(s, 'b');
-    expect(leaves(s.tabs[0]!.root)).toEqual(['a', 'c']);
+    expect(leaves(term(s).root)).toEqual(['a', 'c']);
     expect(s.panes.b).toBeUndefined();
     s = removePane(s, 'a');
-    expect(s.tabs[0]!.root).toEqual({ type: 'leaf', paneId: 'c' });
+    expect(term(s).root).toEqual({ type: 'leaf', paneId: 'c' });
     s = removePane(s, 'c');
     expect(s.tabs).toHaveLength(0);
     expect(s.activeTab).toBeNull();
@@ -132,10 +140,10 @@ describe('split panes', () => {
     let s = addTab(EMPTY, local('a'));
     s = splitPane(s, 'a', 'row', local('b'));
     s = resizePane(s, 'a', 0.2);
-    const root = s.tabs[0]!.root;
+    const root = term(s).root;
     expect(root.type === 'split' && root.sizes.map((x) => +x.toFixed(2))).toEqual([0.7, 0.3]);
     expect(resizePane(s, 'a', 0.3)).toBe(s); // would leave b below the minimum
-    expect(setSizes(s, s.tabs[0]!.id, [], [1, 3]).tabs[0]!.root).toMatchObject({
+    expect(term(setSizes(s, s.tabs[0]!.id, [], [1, 3])).root).toMatchObject({
       sizes: [0.25, 0.75],
     });
   });
@@ -146,8 +154,8 @@ describe('split panes', () => {
     s = addTab(s, local('x'));
     const xTab = s.tabs[1]!.id;
     const moved = movePaneToTab(s, 'b', xTab);
-    expect(leaves(moved.tabs[0]!.root)).toEqual(['a']);
-    expect(leaves(moved.tabs[1]!.root)).toEqual(['x', 'b']);
+    expect(leaves(term(moved).root)).toEqual(['a']);
+    expect(leaves(term(moved, 1).root)).toEqual(['x', 'b']);
     const own = movePaneToNewTab(s, 'b');
     expect(own.tabs).toHaveLength(3);
     expect(own.panes.b?.sessionId).toBe('s-b'); // the live session moves with it

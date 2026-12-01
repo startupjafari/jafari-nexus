@@ -8,7 +8,7 @@ import { useSessions } from '../../stores/sessions';
 import { useUi } from '../../stores/ui';
 import { chooseMenuItem, menuLabels, resetMenus, shownMenus } from '../../test/nativeMenu';
 import { getTerm, type TermHandle } from '../terminal/registry';
-import type { LayoutState, Pane } from './layout';
+import type { LayoutState, Pane, TerminalTab } from './layout';
 import { PaneTree, paneMenu } from './PaneTree';
 
 vi.mock('@tauri-apps/api/menu', () => import('../../test/nativeMenu'));
@@ -61,23 +61,19 @@ const session = (state: SessionInfo['state']): SessionInfo => ({
   logging: null,
 });
 
-function setLayout(pane: Pane) {
-  const layout: LayoutState = {
-    tabs: [
-      {
-        id: 't1',
-        title: null,
-        color: null,
-        pinned: false,
-        root: { type: 'leaf', paneId: pane.id },
-        activePane: pane.id,
-      },
-    ],
-    activeTab: 't1',
-    panes: { [pane.id]: pane },
+function setLayout(pane: Pane): TerminalTab {
+  const tab: TerminalTab = {
+    id: 't1',
+    kind: 'terminal',
+    title: null,
+    color: null,
+    pinned: false,
+    root: { type: 'leaf', paneId: pane.id },
+    activePane: pane.id,
   };
+  const layout: LayoutState = { tabs: [tab], activeTab: 't1', panes: { [pane.id]: pane } };
   useLayout.setState({ layout, starting: {} });
-  return layout.tabs[0]!;
+  return tab;
 }
 
 const SPLIT_CLOSE = ['Разделить вправо', 'Разделить вниз', 'Закрыть панель'];

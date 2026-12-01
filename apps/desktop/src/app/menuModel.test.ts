@@ -94,7 +94,7 @@ describe('menu model', () => {
       '[bringAllToFront] Все окна — на передний план',
     ]);
     expect(submenu(m, 'help').nsRole).toBe('help');
-    expect(outline(submenu(m, 'help').items)).toEqual(['Сочетания клавиш', 'Диагностика']);
+    expect(outline(submenu(m, 'help').items)).toEqual(['Сочетания клавиш', 'Диагностика…']);
   });
 
   it('Windows/Linux: the same menus, then Настройки and Выход; no system items', () => {
@@ -121,7 +121,7 @@ describe('menu model', () => {
       ]);
       expect(outline(submenu(m, 'help').items)).toEqual([
         'Сочетания клавиш',
-        'Диагностика',
+        'Диагностика…',
         '---',
         'О программе',
       ]);
@@ -153,11 +153,15 @@ describe('menu model', () => {
     expect(outline(submenu(m, 'view').items)).toEqual([
       'Палитра команд',
       '---',
+      'Скрыть/показать боковую панель',
+      'Скрыть/показать инспектор',
+      'Панель сниппетов',
+      'Строка состояния',
+      '---',
       'Терминалы',
-      'Подключения',
-      'Файлы',
-      'Сниппеты',
-      'Диагностика',
+      'Серверы',
+      'Туннели',
+      'История подключений',
       '---',
       'Разделить вправо',
       'Разделить вниз',
@@ -173,8 +177,6 @@ describe('menu model', () => {
       'Сниппеты…',
       'Broadcast…',
       'Запись журнала',
-      '---',
-      'История подключений',
     ]);
     // macOS: full screen is the system's item.
     const mac = buildMenuModel('macos', {}, BUSY);
@@ -197,10 +199,6 @@ describe('menu model', () => {
       const json = JSON.stringify(m);
       for (const a of ACTIONS) {
         if (keyboardOnly.test(a.id) || ids.has(a.id)) continue;
-        if (a.id === 'nav.settings') {
-          expect(ids.has('settings'), os).toBe(true);
-          continue;
-        }
         expect(os === 'macos' && json.includes(`"role":"${asRole[a.id]}"`), `${os}: ${a.id}`).toBe(
           true,
         );
@@ -250,6 +248,58 @@ describe('menu model', () => {
     expect(item(on, 'toggleLogging')).toMatchObject({ checked: true, enabled: true });
     const none = buildMenuModel('macos', {}, IDLE_CONTEXT);
     expect(item(none, 'toggleLogging')).toMatchObject({ checked: false, enabled: false });
+  });
+
+  it('shows the snippets pane as an on/off item in the View menu', () => {
+    for (const os of ['macos', 'windows', 'linux'] as const) {
+      const view = submenu(buildMenuModel(os, {}, { ...BUSY, snippetsPane: true }), 'view');
+      expect(
+        actionEntries(view.items).find((e) => e.id === 'toggleSnippetsPane'),
+        os,
+      ).toMatchObject({ label: 'Панель сниппетов', checked: true, enabled: true });
+    }
+    const hidden = buildMenuModel('linux', {}, IDLE_CONTEXT);
+    expect(item(hidden, 'toggleSnippetsPane')).toMatchObject({
+      checked: false,
+      enabled: true,
+      chord: 'Ctrl+Shift+Y',
+    });
+    expect(item(buildMenuModel('macos', {}, BUSY), 'toggleSnippetsPane').chord).toBe('Ctrl+Meta+L');
+  });
+
+  it('opens Diagnostics from Справка and Settings from the app menu / the root', () => {
+    for (const os of ['macos', 'windows', 'linux'] as const) {
+      const m = buildMenuModel(os, {}, IDLE_CONTEXT);
+      const help = actionEntries(submenu(m, 'help').items);
+      expect(
+        help.find((e) => e.id === 'diagnostics'),
+        os,
+      ).toMatchObject({
+        label: 'Диагностика…',
+        enabled: true,
+        chord: null,
+      });
+      // Not a main-window section any more.
+      expect(
+        actionEntries(submenu(m, 'view').items).map((e) => e.id),
+        os,
+      ).not.toContain('diagnostics');
+      expect(item(m, 'settings').enabled, os).toBe(true);
+    }
+  });
+
+  it('shows the status bar as an on/off item in the View menu', () => {
+    for (const os of ['macos', 'windows', 'linux'] as const) {
+      const shown = buildMenuModel(os, {}, { ...BUSY, statusBar: true });
+      expect(
+        actionEntries(submenu(shown, 'view').items).find((e) => e.id === 'toggleStatusBar'),
+        os,
+      ).toMatchObject({ label: 'Строка состояния', checked: true, enabled: true });
+    }
+    expect(item(buildMenuModel('linux', {}, IDLE_CONTEXT), 'toggleStatusBar')).toMatchObject({
+      checked: false,
+      chord: null,
+    });
   });
 
   it('is plain data', () => {

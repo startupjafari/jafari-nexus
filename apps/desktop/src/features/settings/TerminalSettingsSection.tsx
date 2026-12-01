@@ -5,7 +5,6 @@ import type { ShellSpec, TerminalRenderer, TerminalSettings } from '@jafari-nexu
 import { TextInput } from '../../components/Field';
 import { ToggleSwitch } from '../../shared/ui/toggle-switch';
 import { api } from '../../ipc/api';
-import { softwareGl } from '../terminal/registry';
 import { Row, Section } from './SettingsView';
 import { Choice } from '../../components/Choice';
 
@@ -21,9 +20,19 @@ export function TerminalSettingsSection({
 }) {
   const [shells, setShells] = useState<ShellSpec[]>([]);
   const [fontFamily, setFontFamily] = useState(value.fontFamily);
+  // Whether «Авто» means WebGL here: the core knows if GL is software (the
+  // WebView masks the GPU). Asked here rather than from the terminal
+  // registry, so the Settings window does not load the terminal.
+  const [softwareGl, setSoftwareGl] = useState<boolean | null>(null);
   useEffect(() => {
     api.shellsList().then(setShells, () => setShells([]));
+    api.appInfo().then(
+      (info) => setSoftwareGl(info.softwareGl),
+      () => setSoftwareGl(null),
+    );
   }, []);
+  const glNow =
+    softwareGl === null ? '' : softwareGl ? ' (сейчас: программный GL — DOM)' : ' (сейчас: WebGL)';
 
   return (
     <Section title="Терминал" subtitle="Шрифт, прокрутка, отрисовка и вставка">
@@ -71,10 +80,7 @@ export function TerminalSettingsSection({
           onCommit={(scrollback) => onChange({ scrollback })}
         />
       </Row>
-      <Row
-        label="Отрисовка"
-        hint={`Авто: WebGL, если есть видеоускорение (сейчас: ${softwareGl() ? 'программный GL — DOM' : 'WebGL'})`}
-      >
+      <Row label="Отрисовка" hint={`Авто: WebGL, если есть видеоускорение${glNow}`}>
         <Choice<TerminalRenderer>
           label="Отрисовка"
           className="min-w-40"
@@ -140,14 +146,16 @@ export function NumberInput({
     if (next !== value) onCommit(next);
   };
   return (
-    <div className="flex h-9 items-center rounded-xl border border-input bg-background transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-4 focus-within:ring-ring/15 hover:border-ring/50 dark:bg-input/30">
+    // A form field's height (`--control-lg`); focus is one 2 px ring around the
+    // whole stepper (its input draws none), as the desktop fields have.
+    <div className="flex h-(--control-lg) items-center rounded-xl border border-input bg-background transition-colors focus-within:border-ring focus-within:outline-2 focus-within:-outline-offset-1 focus-within:outline-ring hover:border-ring/50 dark:bg-input/30">
       <button
         type="button"
         tabIndex={-1}
         aria-label={`${label}: меньше`}
         disabled={value <= min}
         onClick={() => stepBy(-1)}
-        className="flex h-full w-8 items-center justify-center rounded-l-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
+        className="flex h-full w-7 items-center justify-center rounded-l-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
       >
         <Minus size={14} />
       </button>
@@ -176,7 +184,7 @@ export function NumberInput({
         aria-label={`${label}: больше`}
         disabled={value >= max}
         onClick={() => stepBy(1)}
-        className="flex h-full w-8 items-center justify-center rounded-r-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
+        className="flex h-full w-7 items-center justify-center rounded-r-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
       >
         <Plus size={14} />
       </button>

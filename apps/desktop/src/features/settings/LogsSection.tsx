@@ -46,7 +46,7 @@ export function LogsSection({
       title="Логи сессий"
       subtitle="Запись вывода терминала в файл — только по вашему выбору"
     >
-      <p className="px-5 py-3 text-xs text-muted-foreground">
+      <p className="px-4 py-3 text-xs text-muted-foreground">
         Пишется только вывод сессии (не ввод с клавиатуры). Включается для вкладки в её меню,
         палитрой команд или для всех новых сессий ниже. Если команда сама печатает секрет, он
         попадёт в лог.
@@ -81,7 +81,7 @@ export function LogsSection({
           onCommit={(keepFiles) => onChange({ keepFiles })}
         />
       </Row>
-      <div className="px-5 py-3">
+      <div className="px-4 py-3">
         <div className="mb-2 flex items-center justify-between">
           <p className="text-sm font-medium">Файлы логов</p>
           <Button size="sm" onClick={() => void refresh()}>

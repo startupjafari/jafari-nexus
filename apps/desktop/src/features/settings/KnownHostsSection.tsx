@@ -14,6 +14,14 @@ import { useProfiles } from '../../stores/profiles';
 import { toast } from '../../stores/toasts';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { Badge } from '../../shared/ui/badge';
+import { Section } from './SettingsView';
+
+/**
+ * Trusted host keys (ADR-0003): Settings → Безопасность. A new key is never
+ * accepted on its own; a changed key blocks the connection until the old one
+ * is removed here. Moved from Connections: it is a security setting, not a
+ * place to connect from.
+ */
 
 const hostId = (k: KnownHost) => k.id;
 /** `host`, or `host:port` off the default port. */
@@ -49,11 +57,15 @@ function copy(text: string) {
     .catch((e: unknown) => toast.error(describeError(e)));
 }
 
+/**
+ * The table's columns. Algorithm and source start hidden (the header's menu
+ * shows them), so host and fingerprint fit the Settings window.
+ */
 const COLUMNS: DataTableColumn<KnownHost>[] = [
   {
     id: 'host',
     header: 'Хост',
-    width: 200,
+    width: 160,
     minWidth: 80,
     grow: true,
     selectable: true,
@@ -65,6 +77,8 @@ const COLUMNS: DataTableColumn<KnownHost>[] = [
     id: 'algorithm',
     header: 'Алгоритм',
     width: 130,
+    optional: true,
+    defaultHidden: true,
     className: 'text-xs text-muted-foreground',
     sortValue: (k) => k.algorithm,
     cell: (k) => k.algorithm,
@@ -72,7 +86,7 @@ const COLUMNS: DataTableColumn<KnownHost>[] = [
   {
     id: 'fingerprint',
     header: 'Отпечаток SHA256',
-    width: 320,
+    width: 280,
     selectable: true,
     className: 'font-mono text-xs',
     sortValue: (k) => k.fingerprint,
@@ -83,12 +97,11 @@ const COLUMNS: DataTableColumn<KnownHost>[] = [
     id: 'source',
     header: 'Источник',
     width: 110,
+    optional: true,
+    defaultHidden: true,
     sortValue: (k) => k.source,
     cell: (k) => (
-      <Badge
-        variant={k.source === 'imported' ? 'secondary' : 'success'}
-        className="py-0 text-[11px]"
-      >
+      <Badge variant={k.source === 'imported' ? 'secondary' : 'success'} className="py-0 text-xs">
         {k.source === 'imported' ? 'импорт' : 'подтверждён'}
       </Badge>
     ),
@@ -125,7 +138,8 @@ function keysMenu(keys: KnownHost[]): CtxItem[] {
   ];
 }
 
-export function KnownHostsPanel() {
+/** The key list and the known_hosts import. */
+function useKnownHosts() {
   const { knownHosts, loadKnownHosts } = useProfiles();
   const [path, setPath] = useState('');
   const [busy, setBusy] = useState(false);
@@ -170,16 +184,24 @@ export function KnownHostsPanel() {
     }
   }
 
+  return { knownHosts, path, setPath, busy, picking, browse, importFile };
+}
+
+const EMPTY_TEXT =
+  'Ключ сервера попадает сюда, когда вы подтверждаете его отпечаток при первом подключении, или импортом из ~/.ssh/known_hosts.';
+
+/** Settings → Безопасность: import on top, the keys below in a fixed-height table. */
+export function KnownHostsSection() {
+  const { knownHosts, path, setPath, busy, picking, browse, importFile } = useKnownHosts();
   return (
-    <div className="flex h-full min-h-0 max-w-5xl flex-col gap-4">
-      <p className="shrink-0 text-xs text-muted-foreground">
-        Ключи серверов, которым вы доверяете. Новый ключ никогда не принимается автоматически; при
-        смене ключа подключение блокируется, пока старый ключ не удалён здесь.
-      </p>
-      <div className="flex shrink-0 items-center gap-2">
+    <Section
+      title="Доверенные ключи хостов"
+      subtitle="Новый ключ не принимается сам; при смене ключа подключение блокируется, пока старый не удалён здесь"
+    >
+      <div className="flex items-center gap-2 px-4 py-3">
         <TextInput
           aria-label="Путь к known_hosts"
-          className="w-96 font-mono"
+          className="min-w-0 flex-1 font-mono"
           placeholder="~/.ssh/known_hosts (по умолчанию)"
           value={path}
           onChange={(e) => setPath(e.target.value)}
@@ -198,15 +220,16 @@ export function KnownHostsPanel() {
       </div>
       {knownHosts.length === 0 ? (
         <EmptyState
-          icon={<ShieldCheck size={22} />}
+          icon={<ShieldCheck size={20} />}
           title="Доверенных ключей пока нет"
-          description="Ключ сервера попадает сюда, когда вы подтверждаете его отпечаток при первом подключении, или импортом из ~/.ssh/known_hosts."
+          description={EMPTY_TEXT}
+          className="m-3 p-6"
         />
       ) : (
-        <div className="flex min-h-0 flex-col overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
+        <div className="flex h-64 min-h-0 flex-col overflow-hidden">
           <DataTable
             label="Доверенные ключи"
-            tableId="known-hosts"
+            tableId="settings-known-hosts"
             rows={knownHosts}
             columns={COLUMNS}
             getRowId={hostId}
@@ -217,6 +240,6 @@ export function KnownHostsPanel() {
           />
         </div>
       )}
-    </div>
+    </Section>
   );
 }

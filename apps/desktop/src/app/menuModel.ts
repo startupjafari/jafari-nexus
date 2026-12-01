@@ -81,6 +81,10 @@ export interface MenuContext {
   session: boolean;
   /** The active session is being logged. */
   logging: boolean;
+  /** The snippets pane is shown next to the terminal. */
+  snippetsPane?: boolean;
+  /** The main window shows its status bar (`layouts/statusBarStore.ts`). */
+  statusBar?: boolean;
 }
 
 export const IDLE_CONTEXT: MenuContext = {
@@ -209,11 +213,15 @@ export function buildMenuModel(
   const view = sub('view', 'Вид', [
     act('palette', 'Палитра команд'),
     sep,
+    act('toggleSidebar', 'Скрыть/показать боковую панель'),
+    act('toggleInspector', 'Скрыть/показать инспектор'),
+    act('toggleSnippetsPane', 'Панель сниппетов', { checked: ctx.snippetsPane === true }),
+    act('toggleStatusBar', 'Строка состояния', { checked: ctx.statusBar === true }),
+    sep,
     act('nav.terminals', 'Терминалы'),
-    act('nav.connections', 'Подключения'),
-    act('nav.files', 'Файлы'),
-    act('nav.snippets', 'Сниппеты'),
-    act('nav.diagnostics', 'Диагностика'),
+    act('nav.servers', 'Серверы'),
+    act('nav.tunnels', 'Туннели'),
+    act('history', 'История подключений'),
     sep,
     act('split.right', 'Разделить вправо'),
     act('split.down', 'Разделить вниз'),
@@ -231,8 +239,6 @@ export function buildMenuModel(
     act('snippetPicker', 'Сниппеты…'),
     act('broadcast', 'Broadcast…'),
     act('toggleLogging', 'Запись журнала', { checked: ctx.session && ctx.logging }),
-    sep,
-    act('history', 'История подключений'),
   ]);
 
   const tabs = sub(
@@ -269,7 +275,8 @@ export function buildMenuModel(
     'Справка',
     [
       act('showShortcuts', 'Сочетания клавиш'),
-      act('nav.diagnostics', 'Диагностика'),
+      // Its own window (`openAuxWindow`).
+      act('diagnostics', 'Диагностика…'),
       ...(mac ? [] : [sep, act('about', 'О программе')]),
     ],
     'help',

@@ -1,13 +1,19 @@
-//! Main-window hygiene: where it opens (window-state plugin + an on-screen
-//! check) and what happens when the user closes it with sessions still live.
+//! Window hygiene: where windows open (window-state plugin + an on-screen
+//! check), what happens when the user closes the main one with sessions
+//! still live, and the auxiliary windows (Settings, Diagnostics).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use jafari_core::{Core, Paths, SessionState};
+use serde::Deserialize;
 use tauri::plugin::TauriPlugin;
-use tauri::{CloseRequestApi, Emitter, Manager, PhysicalPosition, PhysicalSize, Runtime};
+use tauri::webview::Color;
+use tauri::{
+    AppHandle, CloseRequestApi, Emitter, Manager, PhysicalPosition, PhysicalSize, Runtime,
+    WebviewUrl, WebviewWindowBuilder,
+};
 use tauri_plugin_window_state::StateFlags;
 
 /// Asks the UI to confirm closing the main window while sessions are live;
@@ -21,7 +27,7 @@ pub const CLOSE_ACK_EVENT: &str = "nexus://close-ack";
 pub const WINDOW_STATE_FILE: &str = "window-state.json";
 
 /// What the plugin restores: size, position (and with it the monitor) and
-/// maximized. Visibility is ours ([`show_main`]), decorations follow the
+/// maximized. Visibility is ours ([`show_restored`]), decorations follow the
 /// config, and the app never starts in fullscreen.
 const WINDOW_STATE: StateFlags = StateFlags::SIZE
     .union(StateFlags::POSITION)
@@ -41,10 +47,11 @@ pub fn window_state_plugin<R: Runtime>(paths: &Paths) -> Option<TauriPlugin<R>> 
     }
 }
 
-/// Shows the main window, built hidden: the window-state plugin restores it
-/// synchronously while it is created (its `on_window_ready` hook runs on the
-/// main thread inside `build()`), so it appears in place, without a jump.
-pub fn show_main<R: Runtime>(window: &tauri::WebviewWindow<R>) -> tauri::Result<()> {
+/// Shows a window built hidden (the main one, Settings, Diagnostics): the
+/// window-state plugin restores it synchronously while it is created (its
+/// `on_window_ready` hook runs on the main thread inside `build()`), so it
+/// appears in place, without a jump.
+pub fn show_restored<R: Runtime>(window: &tauri::WebviewWindow<R>) -> tauri::Result<()> {
     if let Err(e) = keep_on_screen(window) {
         tracing::warn!(error = %e, "cannot check the window placement");
     }
@@ -156,6 +163,139 @@ fn grips(win: Rect, area: Rect) -> bool {
 fn fits(win: Rect, full: Rect) -> bool {
     i64::from(win.w) <= i64::from(full.w) + FIT_SLACK
         && i64::from(win.h) <= i64::from(full.h) + FIT_SLACK
+}
+
+// ---- auxiliary windows --------------------------------------------------
+
+/// Where WebViews keep their storage: the OS profile (`None`), or next to the
+/// data in Portable Mode (T23). Every window uses the same directory, so they
+/// share one WebView context — and its localStorage (theme cache, last pane).
+#[derive(Debug, Default)]
+pub struct WebviewDataDir(pub Option<PathBuf>);
+
+/// Asks an open auxiliary window to show a pane; payload: the pane id.
+/// Must match `AUX_PANE_EVENT` in `app/auxWindows.ts`.
+pub const AUX_PANE_EVENT: &str = "nexus://aux-pane";
+
+/// Global the page reads on start for the pane asked when the window was
+/// created. Must match `app/auxWindows.ts`.
+const AUX_PANE_GLOBAL: &str = "__NEXUS_AUX_PANE__";
+
+/// Light and dark `--background` (styles/index.css): painted before the page.
+const BACKGROUND_DARK: Color = Color(0x0f, 0x11, 0x15, 0xff);
+const BACKGROUND_LIGHT: Color = Color(0xff, 0xff, 0xff, 0xff);
+
+/// Windows besides the main one; the label is the window's own name. Each
+/// has its own capability (`capabilities/<label>.json`) with only the
+/// commands its screens call (ADR-0001).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AuxWindow {
+    Settings,
+    Diagnostics,
+}
+
+impl AuxWindow {
+    pub const ALL: [AuxWindow; 2] = [AuxWindow::Settings, AuxWindow::Diagnostics];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Settings => "settings",
+            Self::Diagnostics => "diagnostics",
+        }
+    }
+
+    /// The title until the page sets its own (Settings: the pane on macOS).
+    fn title(self) -> &'static str {
+        match self {
+            Self::Settings => "Настройки",
+            Self::Diagnostics => "Диагностика",
+        }
+    }
+
+    /// Default and minimum inner size, logical pixels.
+    fn size(self) -> ((f64, f64), (f64, f64)) {
+        match self {
+            Self::Settings => ((760.0, 560.0), (640.0, 480.0)),
+            Self::Diagnostics => ((720.0, 560.0), (560.0, 420.0)),
+        }
+    }
+}
+
+/// A pane id: lowercase ASCII letters and dashes, as the Settings page names
+/// its panes. Anything else is refused before it reaches a script.
+pub(crate) fn valid_pane(pane: &str) -> bool {
+    (1..=32).contains(&pane.len()) && pane.bytes().all(|b| b.is_ascii_lowercase() || b == b'-')
+}
+
+/// Brings an auxiliary window forward, creating it if it is not open; `pane`
+/// is shown in Settings (a running window hears [`AUX_PANE_EVENT`], a new one
+/// finds it in [`AUX_PANE_GLOBAL`]). `dark` picks the background painted
+/// before the page, so the window does not flash the other theme.
+///
+/// One bundle, one WebView context: the page picks its root by the window
+/// label (`main.tsx`), and the window uses the main window's data directory
+/// ([`WebviewDataDir`]) — in Portable Mode nothing lands in the OS profile.
+/// Closing it is not guarded (only the main window ends sessions).
+pub fn open_aux<R: Runtime>(
+    app: &AppHandle<R>,
+    kind: AuxWindow,
+    pane: Option<&str>,
+    dark: bool,
+) -> tauri::Result<()> {
+    let label = kind.label();
+    if let Some(w) = app.get_webview_window(label) {
+        if let Some(pane) = pane {
+            w.emit_to(label, AUX_PANE_EVENT, pane)?;
+        }
+        let _ = w.unminimize();
+        w.show()?;
+        let _ = w.set_focus();
+        return Ok(());
+    }
+    let ((width, height), (min_width, min_height)) = kind.size();
+    let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
+        .title(kind.title())
+        .inner_size(width, height)
+        .min_inner_size(min_width, min_height)
+        .center()
+        .background_color(if dark {
+            BACKGROUND_DARK
+        } else {
+            BACKGROUND_LIGHT
+        })
+        .visible(false);
+    // Apple HIG: a settings window has its minimize and zoom buttons dimmed.
+    if cfg!(target_os = "macos") && kind == AuxWindow::Settings {
+        builder = builder.minimizable(false).maximizable(false);
+    }
+    // Windows: owned by the main window (stays above it, goes with it);
+    // Linux: transient for it, as GNOME's preferences windows are. macOS
+    // would make it a child window that moves with the main one — not there.
+    // The mock runtime of the tests has no native window to attach to.
+    #[cfg(not(any(target_os = "macos", test)))]
+    if let Some(main) = app.get_webview_window("main") {
+        builder = builder.parent(&main)?;
+    }
+    if let Some(dir) = app.try_state::<WebviewDataDir>().and_then(|d| d.0.clone()) {
+        builder = builder.data_directory(dir);
+    }
+    if let Some(pane) = pane {
+        let literal = serde_json::to_string(pane).map_err(tauri::Error::Json)?;
+        builder = builder.initialization_script(format!("window.{AUX_PANE_GLOBAL} = {literal};"));
+    }
+    show_restored(&builder.build()?)
+}
+
+/// The main window is gone: the app is quitting (closing it quits), so the
+/// auxiliary windows go too — otherwise a lone Settings window would keep
+/// the process alive.
+pub fn close_aux_windows<R: Runtime>(app: &AppHandle<R>) {
+    for kind in AuxWindow::ALL {
+        if let Some(w) = app.get_webview_window(kind.label()) {
+            let _ = w.destroy();
+        }
+    }
 }
 
 // ---- close confirmation -------------------------------------------------

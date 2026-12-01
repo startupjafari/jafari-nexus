@@ -129,7 +129,7 @@ function ChmodForm({
           />
         )}
       </Field>
-      <table className="text-[13px]">
+      <table className="text-sm">
         <tbody>
           {WHO.map((who, wi) => (
             <tr key={who}>

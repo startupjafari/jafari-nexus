@@ -50,6 +50,7 @@ export type { SplitDirection } from './generated/SplitDirection';
 export type { SshProfile } from './generated/SshProfile';
 export type { SshProfileInput } from './generated/SshProfileInput';
 export type { StatsSnapshot } from './generated/StatsSnapshot';
+export type { TabKind } from './generated/TabKind';
 export type { TabLayout } from './generated/TabLayout';
 export type { TerminalRenderer } from './generated/TerminalRenderer';
 export type { TerminalSettings } from './generated/TerminalSettings';

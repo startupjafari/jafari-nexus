@@ -34,10 +34,20 @@ export type AppAction =
   | { type: 'palette' }
   | { type: 'search' }
   | { type: 'snippetPicker' }
+  /** Show/hide the snippets pane next to the terminal. */
+  | { type: 'toggleSnippetsPane' }
   | { type: 'broadcast' }
   | { type: 'toggleLogging' }
-  | { type: 'history' }
+  /** The Settings window (⌘, / Ctrl+,). */
   | { type: 'settings' }
+  /** The Diagnostics window (Справка). */
+  | { type: 'diagnostics' }
+  /** Show/hide the main window's status bar (Вид). */
+  | { type: 'toggleStatusBar' }
+  /** Fold the sidebar to its rail / unfold it (Вид). */
+  | { type: 'toggleSidebar' }
+  /** The servers view's inspector pane (Вид). */
+  | { type: 'toggleInspector' }
   /** Terminal font size: +1 / −1 point, 0 = back to the default. */
   | { type: 'fontZoom'; delta: 1 | -1 | 0 }
   | { type: 'create'; what: 'server' | 'tunnel' | 'snippet' | 'group' }
@@ -55,24 +65,38 @@ export type AppAction =
   /** The «Сочетания клавиш» window (Справка). */
   | { type: 'showShortcuts' };
 
-/** Sections in rail order; Ctrl+Shift+<n> (⌥⌘<n> on macOS) opens the n-th. */
-export const SECTIONS: View[] = [
-  'terminals',
-  'connections',
-  'files',
-  'snippets',
-  'diagnostics',
-  'settings',
-];
+/**
+ * Main-area sections in sidebar/rail order; Ctrl+Shift+<n> (⌥⌘<n> on macOS)
+ * opens the n-th.
+ */
+export const SECTIONS: View[] = ['terminals', 'servers', 'tunnels', 'history'];
+// Former sections have new homes: SFTP is a tab (`openSftpTab`), snippets a
+// pane next to the terminal (`toggleSnippetsPane`), Settings and Diagnostics
+// their own windows (`settings`, `diagnostics`).
 
 export const VIEW_LABELS: Record<View, string> = {
   terminals: 'Терминалы',
-  connections: 'Подключения',
-  files: 'Файлы (SFTP)',
-  snippets: 'Сниппеты',
+  servers: 'Серверы',
+  tunnels: 'Туннели',
+  history: 'История подключений',
+  connections: 'Серверы',
   diagnostics: 'Диагностика',
   settings: 'Настройки',
 };
+
+const SECTION_KEYWORDS: Partial<Record<View, string>> = {
+  servers: 'servers hosts ssh profiles groups',
+  tunnels: 'tunnels port forwarding socks',
+  history: 'history recent connections',
+};
+
+/**
+ * The registry id of a section's action: `nav.<view>`; History keeps the id
+ * it had as a palette command (`history`), so its custom binding survives.
+ */
+export function sectionActionId(view: View): string {
+  return view === 'history' ? 'history' : `nav.${view}`;
+}
 
 export interface ActionDef {
   /** Stable id, also the key in `settings.keybindings`. */
@@ -160,23 +184,14 @@ const SPECS: Spec[] = [
     action: { type: 'settings' },
   },
   ...SECTIONS.map((view, i): Spec => ({
-    id: `nav.${view}`,
+    id: sectionActionId(view),
     label: `Открыть раздел «${VIEW_LABELS[view]}»`,
     group: 'Разделы',
     pc: `Ctrl+Shift+${i + 1}`,
     mac: `Alt+Meta+${i + 1}`,
-    keywords: `open section ${view}`,
+    keywords: `open section ${view} ${SECTION_KEYWORDS[view] ?? ''}`.trim(),
     action: { type: 'nav', view },
   })),
-  {
-    id: 'history',
-    label: 'История подключений',
-    group: 'Разделы',
-    pc: null,
-    mac: null,
-    keywords: 'history recent connections',
-    action: { type: 'history' },
-  },
   {
     id: 'create.server',
     label: 'Добавить сервер',
@@ -466,6 +481,27 @@ const SPECS: Spec[] = [
     action: { type: 'toggleFullscreen' },
   },
   {
+    id: 'toggleSidebar',
+    label: 'Скрыть/показать боковую панель',
+    group: 'Окно',
+    // ⌃⌘S: macOS's Show/Hide Sidebar. Windows' Ctrl+Shift+B is Broadcast here,
+    // so it is unbound there (Settings → Горячие клавиши can bind it).
+    pc: null,
+    mac: 'Ctrl+Meta+S',
+    keywords: 'sidebar toggle show hide panel navigation source list',
+    action: { type: 'toggleSidebar' },
+  },
+  {
+    id: 'toggleInspector',
+    label: 'Скрыть/показать инспектор',
+    group: 'Окно',
+    // ⌥⌘I: macOS's Show/Hide Inspector; Ctrl+Shift+I is the WebView's dev tools elsewhere.
+    pc: null,
+    mac: 'Alt+Meta+I',
+    keywords: 'inspector toggle show hide details properties server',
+    action: { type: 'toggleInspector' },
+  },
+  {
     id: 'quit',
     label: 'Выйти из Jafari Nexus',
     group: 'Окно',
@@ -486,6 +522,24 @@ const SPECS: Spec[] = [
     action: { type: 'showShortcuts' },
   },
   {
+    id: 'diagnostics',
+    label: 'Диагностика',
+    group: 'Справка',
+    pc: null,
+    mac: null,
+    keywords: 'diagnostics report check connection probe version support',
+    action: { type: 'diagnostics' },
+  },
+  {
+    id: 'toggleStatusBar',
+    label: 'Строка состояния',
+    group: 'Окно',
+    pc: null,
+    mac: null,
+    keywords: 'status bar statusbar show hide footer',
+    action: { type: 'toggleStatusBar' },
+  },
+  {
     id: 'about',
     label: 'О программе',
     group: 'Справка',
@@ -493,6 +547,16 @@ const SPECS: Spec[] = [
     mac: null,
     keywords: 'about version licence license',
     action: { type: 'about' },
+  },
+  {
+    id: 'toggleSnippetsPane',
+    label: 'Панель сниппетов',
+    group: 'Терминал',
+    // Ctrl+Shift+L / ⇧⌘L stay with the quick picker.
+    pc: 'Ctrl+Shift+Y',
+    mac: 'Ctrl+Meta+L',
+    keywords: 'snippets pane panel show hide toggle',
+    action: { type: 'toggleSnippetsPane' },
   },
 ];
 

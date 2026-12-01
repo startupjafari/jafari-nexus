@@ -103,8 +103,8 @@ describe('main menu («≡»)', () => {
     const user = userEvent.setup();
     render(<MainMenu />);
     const root = await openMenu(user);
-    await user.click(row(root, 'Настройки'));
-    await waitFor(() => expect(useUi.getState().view).toBe('settings'));
+    await user.click(row(await openSub(user, root, 'Вид'), 'Серверы'));
+    await waitFor(() => expect(useUi.getState().view).toBe('servers'));
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
 
     const again = await openMenu(user);

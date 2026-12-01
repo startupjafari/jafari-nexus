@@ -619,7 +619,7 @@ export function DataTable<T>({
       onContextMenu={handleContextMenu}
       onScroll={(e) => setFirstRow(Math.floor(e.currentTarget.scrollTop / rh))}
       className={cn(
-        'group/grid relative min-h-0 overflow-auto text-[13px] outline-none',
+        'group/grid relative min-h-0 overflow-auto text-sm outline-none',
         'data-[empty]:focus-visible:ring-2 data-[empty]:focus-visible:ring-ring/40 data-[empty]:focus-visible:ring-inset',
         resizing && 'cursor-col-resize',
         className,
@@ -629,7 +629,7 @@ export function DataTable<T>({
         <div
           role="row"
           aria-rowindex={1}
-          className="flex border-b border-border bg-card/95 text-[11px] font-medium text-muted-foreground backdrop-blur"
+          className="flex border-b border-border bg-card/95 text-xs font-medium text-muted-foreground backdrop-blur"
           style={{ height: headerHeight }}
         >
           {shown.map((c, ci) => {

@@ -119,6 +119,7 @@ nexus_commands![
     profile_probe,
     diagnostic_report,
     diagnostic_report_export,
+    app_open_window,
 ];
 
 /// A workspace for the UI to open as soon as it listens: `--workspace <id>`
@@ -193,12 +194,16 @@ pub fn build<R: Runtime>(builder: tauri::Builder<R>, core: Arc<Core>) -> tauri::
         .manage(StartupWorkspace::default())
         .manage(Control::default())
         .manage(CloseGuard::default())
-        // Closing the main window with live sessions asks first.
+        // Closing the main window with live sessions asks first; Settings and
+        // Diagnostics close without asking and go when the main window goes.
         .on_window_event(|w, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event
-                && w.label() == "main"
-            {
-                window::guard_close(w, api);
+            if w.label() != "main" {
+                return;
+            }
+            match event {
+                tauri::WindowEvent::CloseRequested { api, .. } => window::guard_close(w, api),
+                tauri::WindowEvent::Destroyed => window::close_aux_windows(w.app_handle()),
+                _ => {}
             }
         })
         .setup(|app| {
@@ -259,7 +264,7 @@ fn forward_core_events<R: Runtime>(app: AppHandle<R>) {
 /// The main window from `tauri.conf.json` (`create: false` there). In
 /// Portable Mode its WebView storage lives next to the data, not in the OS
 /// profile (threat model T23). Built hidden, so the window-state plugin can
-/// put it back where it was before it is shown ([`window::show_main`]).
+/// put it back where it was before it is shown ([`window::show_restored`]).
 fn main_window<R: Runtime>(
     app: &tauri::App<R>,
     webview_dir: Option<std::path::PathBuf>,
@@ -279,7 +284,7 @@ fn main_window<R: Runtime>(
     if let Some(dir) = webview_dir {
         builder = builder.data_directory(dir);
     }
-    window::show_main(&builder.build()?)
+    window::show_restored(&builder.build()?)
 }
 
 fn bring_to_front<R: Runtime>(app: &AppHandle<R>) {
@@ -337,6 +342,8 @@ pub fn run() {
         .app_config_dir()
         .ok()
         .filter(|dir| portable && !dir.exists());
+    // Settings and Diagnostics open later with the same WebView storage.
+    app.manage(window::WebviewDataDir(webview_dir.clone()));
     if let Err(e) = main_window(&app, webview_dir) {
         fatal(&format!("cannot open the window: {e}"));
     }

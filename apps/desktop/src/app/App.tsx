@@ -4,15 +4,15 @@ import { reportToCore } from '../boot';
 import { api } from '../ipc/api';
 
 import { Toasts } from '../components/Toasts';
-import { ConnectionsView } from '../features/connections/ConnectionsView';
-import { DiagnosticsView } from '../features/diagnostics/DiagnosticsView';
-import { FilesView } from '../features/files/FilesView';
+import { ConnectionEditors } from '../features/connections/editors';
+import { HistoryPanel } from '../features/connections/HistoryPanel';
+import { TunnelsView } from '../features/connections/TunnelsView';
+import { ServersView } from '../features/servers/ServersView';
 import { BroadcastDialog } from '../features/broadcast/Broadcast';
 import { CommandPalette } from '../features/palette/CommandPalette';
 import { ShortcutsDialog } from '../features/shortcuts/ShortcutsDialog';
 import { SnippetPicker } from '../features/snippets/SnippetPicker';
 import { SnippetRunDialog } from '../features/snippets/SnippetRunDialog';
-import { SnippetsView } from '../features/snippets/SnippetsView';
 import { LogConfirm } from '../features/terminal/LogConfirm';
 import {
   setInputRouter,
@@ -23,7 +23,6 @@ import { routeInput, useBroadcast } from '../stores/broadcast';
 import { useSnippets } from '../stores/snippets';
 import { useFiles } from '../stores/files';
 import { useTunnels } from '../stores/tunnels';
-import { SettingsView } from '../features/settings/SettingsView';
 import { allTerms } from '../features/terminal/registry';
 import { TERMINAL_THEMES, DEFAULT_FONT_STACK } from '../features/terminal/theme';
 import { TerminalView } from '../features/terminal/TerminalView';
@@ -183,12 +182,11 @@ export function App() {
       <div className={view === 'terminals' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
         <TerminalView />
       </div>
-      {view === 'connections' && <ConnectionsView />}
-      {view === 'files' && <FilesView />}
-      {view === 'snippets' && <SnippetsView />}
-      {view === 'diagnostics' && <DiagnosticsView />}
-      {view === 'settings' && <SettingsView />}
+      {view === 'servers' && <ServersView />}
+      {view === 'tunnels' && <TunnelsView />}
+      {view === 'history' && <HistoryPanel />}
       <CommandPalette />
+      <ConnectionEditors />
       <SnippetPicker />
       <SnippetRunDialog />
       <BroadcastDialog />

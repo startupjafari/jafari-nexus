@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FileEntry } from '@jafari-nexus/shared-types';
 
 import { setConfirmHandlerForTesting, type ConfirmRequest } from '../../app/confirm';
-import { useFiles, type PanelState } from '../../stores/files';
+import { useFiles, type PanelState, type SftpView } from '../../stores/files';
 import { chooseMenuItem, menuLabels, resetMenus, shownMenus } from '../../test/nativeMenu';
 import { FilePanel } from './FilePanel';
 
@@ -32,6 +32,30 @@ const panel = (p: Partial<PanelState> = {}): PanelState => ({
 
 const ENTRIES = [entry('docs', 'dir'), entry('a.txt'), entry('b.txt')];
 
+/** The SFTP tab the panels belong to. */
+const T = 'tab-1';
+const v = () => useFiles.getState().views[T]!;
+/** Replaces the tab's browser state (`reset`) or merges into it. */
+const setView = (p: Partial<SftpView>, reset = false) =>
+  useFiles.setState((s) => ({
+    views: {
+      [T]: {
+        ...(reset || !s.views[T]
+          ? {
+              sessionId: null,
+              browser: null,
+              opening: false,
+              disconnected: false,
+              error: null,
+              local: panel(),
+              remote: panel(),
+            }
+          : s.views[T]),
+        ...p,
+      },
+    },
+  }));
+
 describe('file panel context menu', () => {
   let calls: { cmd: string; args: Record<string, unknown> }[] = [];
   const asked: ConfirmRequest[] = [];
@@ -52,19 +76,13 @@ describe('file panel context menu', () => {
       asked.push(req);
       return answer;
     });
-    useFiles.setState({
-      browser: null,
-      disconnected: false,
-      transfers: {},
-      policy: 'ask',
-      local: panel({ path: '/home/me', entries: ENTRIES }),
-      remote: panel(),
-    });
+    useFiles.setState({ transfers: {}, policy: 'ask' });
+    setView({ local: panel({ path: '/home/me', entries: ENTRIES }) }, true);
   });
   afterEach(() => setConfirmHandlerForTesting(null));
 
   const renderLocal = () => {
-    render(<FilePanel side="local" title="Этот компьютер" />);
+    render(<FilePanel tabId={T} side="local" title="Этот компьютер" />);
     return screen.getByRole('grid', { name: 'Файлы: Этот компьютер' });
   };
   const option = (list: HTMLElement, name: string) =>
@@ -75,13 +93,13 @@ describe('file panel context menu', () => {
   it('right click selects the row; items follow what it is', async () => {
     const list = renderLocal();
     fireEvent.contextMenu(option(list, 'a.txt'));
-    expect(useFiles.getState().local.selected).toEqual(['/home/me/a.txt']);
+    expect(v().local.selected).toEqual(['/home/me/a.txt']);
     // No SFTP open: nothing to upload to.
     await waitFor(() =>
       expect(menuLabels()).toEqual(['Переименовать…', 'Новая папка…', 'Права…', '---', 'Удалить']),
     );
 
-    useFiles.setState({ browser: { id: 'b1', sessionId: 's1', home: '/srv' } });
+    setView({ browser: { id: 'b1', sessionId: 's1', home: '/srv' } });
     resetMenus();
     fireEvent.contextMenu(option(list, 'docs'));
     await waitFor(() =>
@@ -101,15 +119,15 @@ describe('file panel context menu', () => {
   });
 
   it('acts on the whole multi-selection; delete asks natively first', async () => {
-    useFiles.setState({ browser: { id: 'b1', sessionId: 's1', home: '/srv' } });
+    setView({ browser: { id: 'b1', sessionId: 's1', home: '/srv' } });
     const list = renderLocal();
     // The panel renders the store's selection before the click (as in the app).
     act(() => {
-      useFiles.getState().select('local', '/home/me/a.txt', 'single');
-      useFiles.getState().select('local', '/home/me/b.txt', 'toggle');
+      useFiles.getState().select(T, 'local', '/home/me/a.txt', 'single');
+      useFiles.getState().select(T, 'local', '/home/me/b.txt', 'toggle');
     });
     fireEvent.contextMenu(option(list, 'b.txt'));
-    expect(useFiles.getState().local.selected).toHaveLength(2);
+    expect(v().local.selected).toHaveLength(2);
     await waitFor(() =>
       expect(menuLabels()).toEqual([
         'Загрузить на сервер',
@@ -149,7 +167,7 @@ describe('file panel context menu', () => {
     await waitFor(() => expect(menuLabels()).toEqual(['Новая папка…', 'Обновить']));
 
     resetMenus();
-    act(() => useFiles.getState().select('local', '/home/me/docs', 'single'));
+    act(() => useFiles.getState().select(T, 'local', '/home/me/docs', 'single'));
     fireEvent.keyDown(list, { key: 'F10', shiftKey: true });
     await waitFor(() => expect(menuLabels()[0]).toBe('Открыть'));
 
@@ -160,7 +178,7 @@ describe('file panel context menu', () => {
   });
 
   it('a closed remote panel has no menu', async () => {
-    render(<FilePanel side="remote" title="Сервер" disabled />);
+    render(<FilePanel tabId={T} side="remote" title="Сервер" disabled />);
     fireEvent.contextMenu(screen.getByRole('grid', { name: 'Файлы: Сервер' }));
     await new Promise((r) => setTimeout(r, 0));
     expect(shownMenus).toHaveLength(0);
@@ -185,19 +203,16 @@ describe('file panel table', () => {
       if (cmd === 'transfer_upload') return [];
       return null;
     });
-    useFiles.setState({
-      browser: null,
-      disconnected: false,
-      transfers: {},
-      policy: 'ask',
-      local: panel({ path: '/home/me', entries: ENTRIES, cursor: '/home/me/docs' }),
-      remote: panel(),
-    });
+    useFiles.setState({ transfers: {}, policy: 'ask' });
+    setView(
+      { local: panel({ path: '/home/me', entries: ENTRIES, cursor: '/home/me/docs' }) },
+      true,
+    );
   });
 
   const grid = () => screen.getByRole('grid', { name: 'Файлы: Этот компьютер' });
   const renderLocal = () => {
-    render(<FilePanel side="local" title="Этот компьютер" />);
+    render(<FilePanel tabId={T} side="local" title="Этот компьютер" />);
     act(() => grid().focus());
   };
   const dataRows = () => within(grid()).getAllByRole('row').slice(1);
@@ -212,18 +227,18 @@ describe('file panel table', () => {
     expect(names()).toEqual(['..', 'docs', 'a.txt', 'b.txt']);
     key('Home');
     // `..` takes the cursor but never the selection.
-    expect(useFiles.getState().local.selected).toEqual([]);
+    expect(v().local.selected).toEqual([]);
     key('Enter');
-    await waitFor(() => expect(useFiles.getState().local.path).toBe('/home'));
-    await waitFor(() => expect(useFiles.getState().local.cursor).toBe('/home/me'));
+    await waitFor(() => expect(v().local.path).toBe('/home'));
+    await waitFor(() => expect(v().local.cursor).toBe('/home/me'));
     expect(calls.find((c) => c.cmd === 'local_list')?.args).toEqual({ path: '/home' });
   });
 
   it('Backspace goes up too; the root has no `..`', async () => {
     renderLocal();
     key('Backspace');
-    await waitFor(() => expect(useFiles.getState().local.cursor).toBe('/home/me'));
-    act(() => useFiles.setState({ local: panel({ path: '/', entries: ENTRIES }) }));
+    await waitFor(() => expect(v().local.cursor).toBe('/home/me'));
+    act(() => setView({ local: panel({ path: '/', entries: ENTRIES }) }));
     expect(names()).toEqual(['docs', 'a.txt', 'b.txt']);
   });
 
@@ -243,7 +258,7 @@ describe('file panel table', () => {
       { ...entry('a-small.txt'), size: 10 },
       { ...entry('b-big.bin'), size: 5000 },
     ];
-    useFiles.setState({ local: panel({ path: '/', entries: files }) });
+    setView({ local: panel({ path: '/', entries: files }) });
     renderLocal();
     expect(names()).toEqual(['docs', 'zeta', 'a-small.txt', 'b-big.bin']);
     const header = (name: string) =>
@@ -264,15 +279,11 @@ describe('file panel table', () => {
   });
 
   it('Shift+arrows grow the selection from the anchor; F5 copies it', async () => {
-    useFiles.setState({ browser });
+    setView({ browser });
     renderLocal();
     key('ArrowDown', { shiftKey: true });
     key('ArrowDown', { shiftKey: true });
-    expect(useFiles.getState().local.selected).toEqual([
-      '/home/me/docs',
-      '/home/me/a.txt',
-      '/home/me/b.txt',
-    ]);
+    expect(v().local.selected).toEqual(['/home/me/docs', '/home/me/a.txt', '/home/me/b.txt']);
     key('F5');
     await waitFor(() =>
       expect(calls.find((c) => c.cmd === 'transfer_upload')?.args).toMatchObject({
@@ -286,8 +297,8 @@ describe('file panel table', () => {
   it('drags the selection with the panel MIME type; `..` does not drag', () => {
     renderLocal();
     act(() => {
-      useFiles.getState().select('local', '/home/me/a.txt', 'single');
-      useFiles.getState().select('local', '/home/me/b.txt', 'toggle');
+      useFiles.getState().select(T, 'local', '/home/me/a.txt', 'single');
+      useFiles.getState().select(T, 'local', '/home/me/b.txt', 'toggle');
     });
     const data: Record<string, string> = {};
     const dataTransfer = {
@@ -297,6 +308,7 @@ describe('file panel table', () => {
     fireEvent.dragStart(rowNamed('b.txt'), { dataTransfer });
     expect(JSON.parse(data['application/x-nexus-files']!)).toEqual({
       from: 'local',
+      tabId: T,
       paths: ['/home/me/a.txt', '/home/me/b.txt'],
     });
     // An unselected row drags alone.
@@ -306,8 +318,8 @@ describe('file panel table', () => {
   });
 
   it('a drop from the other panel copies there', async () => {
-    useFiles.setState({ browser, remote: panel({ path: '/srv' }) });
-    render(<FilePanel side="remote" title="Сервер" />);
+    setView({ browser, remote: panel({ path: '/srv' }) });
+    render(<FilePanel tabId={T} side="remote" title="Сервер" />);
     const payload = JSON.stringify({ from: 'local', paths: ['/home/me/a.txt'] });
     fireEvent.drop(screen.getByRole('region', { name: 'Сервер' }), {
       dataTransfer: { getData: () => payload, types: ['application/x-nexus-files'] },
@@ -318,5 +330,29 @@ describe('file panel table', () => {
         remoteDir: '/srv',
       }),
     );
+  });
+
+  it('rows dragged from another SFTP tab are not copied here', async () => {
+    setView({ browser, remote: panel({ path: '/srv' }) });
+    render(<FilePanel tabId={T} side="local" title="Этот компьютер" />);
+    const payload = JSON.stringify({ from: 'remote', tabId: 'other-tab', paths: ['/srv/x'] });
+    fireEvent.drop(screen.getByRole('region', { name: 'Этот компьютер' }), {
+      dataTransfer: { getData: () => payload, types: ['application/x-nexus-files'] },
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(calls.some((c) => c.cmd === 'transfer_download')).toBe(false);
+  });
+
+  it('a disabled panel shows the placeholder it was given', () => {
+    render(
+      <FilePanel
+        tabId={T}
+        side="remote"
+        title="Сервер"
+        disabled
+        placeholder={<p>Подключение…</p>}
+      />,
+    );
+    expect(screen.getByText('Подключение…')).toBeInTheDocument();
   });
 });

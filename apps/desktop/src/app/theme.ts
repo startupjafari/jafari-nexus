@@ -5,14 +5,22 @@ export function resolveTheme(theme: Theme, prefersDark: boolean): 'dark' | 'ligh
   return theme;
 }
 
-/** Applies the theme to <html> and follows the OS while "system" is selected. */
-export function applyTheme(theme: Theme): () => void {
+/**
+ * Applies the theme to <html> and follows the OS while "system" is selected
+ * (the default): `onApplied` runs after every switch, the OS-driven ones
+ * included, so things painted outside CSS (xterm) can follow too.
+ */
+export function applyTheme(
+  theme: Theme,
+  onApplied: (resolved: 'dark' | 'light') => void = () => {},
+): () => void {
   const media = window.matchMedia?.('(prefers-color-scheme: dark)');
   const set = () => {
     const resolved = resolveTheme(theme, media?.matches ?? true);
     document.documentElement.dataset.theme = resolved;
     // StudentHub tokens switch on the `.dark` class (Tailwind `dark:` variant too).
     document.documentElement.classList.toggle('dark', resolved === 'dark');
+    onApplied(resolved);
   };
   set();
   if (theme !== 'system' || !media) return () => {};

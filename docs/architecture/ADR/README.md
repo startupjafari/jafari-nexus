@@ -26,6 +26,7 @@
 | [0015](0015-terminal-rendering-software-gl.md) | Отрисовка терминалов и композитинг WebView без GPU | Accepted |
 | [0016](0016-release-update-portable.md) | Версии, сборки, обновления и Portable Mode | Accepted |
 | [0017](0017-ui-studenthub-design-system.md) | Интерфейс на дизайн-системе StudentHub | Accepted |
+| [0018](0018-desktop-shell-plugins.md) | Плагины Tauri для оболочки: window-state, single-instance, dialog (без прав `fs`), notification | Accepted |
 
 ## Шаблон
 

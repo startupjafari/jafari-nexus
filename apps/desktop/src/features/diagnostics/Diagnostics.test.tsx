@@ -108,4 +108,40 @@ describe('diagnostics UI', () => {
       }),
     );
   });
+
+  it('picks the destination folder with the native dialog', async () => {
+    const calls: { cmd: string; args: unknown }[] = [];
+    mockIPC((cmd, args) => {
+      calls.push({ cmd, args });
+      if (cmd === 'diagnostic_report') return 'masked report';
+      if (cmd === 'local_home') return '/home/u';
+      if (cmd === 'plugin:dialog|open') return '/home/u/support';
+      if (cmd === 'diagnostic_report_export') return '/home/u/support/report.md';
+      throw new Error(`unexpected ${cmd}`);
+    });
+    render(<ReportSection />);
+    await userEvent.click(screen.getByRole('button', { name: /Сформировать/ }));
+    await userEvent.click(await screen.findByRole('button', { name: /Сохранить в файл/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Сохранить отчёт' });
+    const input = within(dialog).getByLabelText(/Папка назначения/);
+    await waitFor(() => expect(input).toHaveValue('/home/u'));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Выбрать…' }));
+    await waitFor(() => expect(input).toHaveValue('/home/u/support'));
+    expect(calls.find((c) => c.cmd === 'plugin:dialog|open')?.args).toEqual({
+      options: {
+        title: 'Папка для отчёта диагностики',
+        defaultPath: '/home/u',
+        multiple: false,
+        directory: true,
+        canCreateDirectories: true,
+      },
+    });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.cmd === 'diagnostic_report_export')?.args).toEqual({
+        destDir: '/home/u/support',
+        options: { mask: true },
+      }),
+    );
+  });
 });

@@ -717,10 +717,11 @@ pub async fn diagnostic_report_export(
         .map_err(err)
 }
 
-/// The workspace the app was started with (`--workspace <id>`), once.
+/// The workspace the app was started with (`--workspace <id>`) or asked for
+/// before the UI was up, once; later requests arrive as core events.
 #[tauri::command]
 pub fn app_take_startup_workspace(
     startup: tauri::State<'_, crate::StartupWorkspace>,
 ) -> Option<String> {
-    startup.0.lock().unwrap_or_else(|p| p.into_inner()).take()
+    startup.take()
 }

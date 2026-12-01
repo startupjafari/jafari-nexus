@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { mockIPC } from '@tauri-apps/api/mocks';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Snippet } from '@jafari-nexus/shared-types';
 
@@ -114,5 +115,91 @@ describe('snippets', () => {
     startSnippet(snippet('rm -rf /tmp/build'), false);
     await waitFor(() => expect(writes(core)).toBe('rm -rf /tmp/build'));
     expect(core.calls.some((c) => c.cmd === 'command_assess')).toBe(false);
+  });
+});
+
+describe('snippets import/export with native dialogs', () => {
+  const JSON_FILTER = [{ name: 'Сниппеты Nexus (JSON)', extensions: ['json'] }];
+
+  function core(answers: Record<string, unknown>) {
+    const calls: { cmd: string; args: unknown }[] = [];
+    mockIPC((cmd, args) => {
+      calls.push({ cmd, args });
+      if (cmd === 'local_home') return '/home/u';
+      if (cmd in answers) return answers[cmd];
+      throw new Error(`unexpected ${cmd}`);
+    });
+    return calls;
+  }
+
+  beforeEach(() => {
+    useSnippets.setState({ snippets: [], loaded: false });
+  });
+
+  it('import: «Выбрать…» opens the file dialog, the chosen path goes to the core', async () => {
+    const calls = core({
+      snippets_list: [],
+      'plugin:dialog|open': '/media/usb/team.json',
+      snippets_import: 3,
+    });
+    render(<SnippetsView />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Импорт' }));
+    const dialog = screen.getByRole('dialog', { name: 'Импорт сниппетов' });
+    const input = within(dialog).getByLabelText('Файл (полный путь)');
+    await waitFor(() => expect(input).toHaveValue('/home/u/nexus-snippets.json'));
+    await user.click(within(dialog).getByRole('button', { name: 'Выбрать…' }));
+    await waitFor(() => expect(input).toHaveValue('/media/usb/team.json'));
+    expect(calls.find((c) => c.cmd === 'plugin:dialog|open')?.args).toEqual({
+      options: {
+        title: 'Импорт сниппетов',
+        defaultPath: '/home/u/nexus-snippets.json',
+        filters: JSON_FILTER,
+        multiple: false,
+        directory: false,
+      },
+    });
+    await user.click(within(dialog).getByRole('button', { name: 'Импортировать' }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.cmd === 'snippets_import')?.args).toEqual({
+        path: '/media/usb/team.json',
+      }),
+    );
+  });
+
+  it('export: the save dialog fills the path; cancel keeps the typed one', async () => {
+    const calls = core({
+      snippets_list: [snippet('df -h', 'Диск')],
+      'plugin:dialog|save': null,
+      snippets_export: 1,
+    });
+    render(<SnippetsView />);
+    const user = userEvent.setup();
+    await screen.findByRole('listitem', { name: 'Диск' });
+    await user.click(screen.getByRole('button', { name: 'Экспорт' }));
+    const dialog = screen.getByRole('dialog', { name: 'Экспорт сниппетов' });
+    const input = within(dialog).getByLabelText('Файл (полный путь)');
+    await waitFor(() => expect(input).toHaveValue('/home/u/nexus-snippets.json'));
+    await user.clear(input);
+    await user.type(input, '/srv/backup/s.json');
+    await user.click(within(dialog).getByRole('button', { name: 'Выбрать…' }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.cmd === 'plugin:dialog|save')?.args).toEqual({
+        options: {
+          title: 'Экспорт сниппетов',
+          defaultPath: '/srv/backup/s.json',
+          filters: JSON_FILTER,
+          canCreateDirectories: true,
+        },
+      }),
+    );
+    // Cancelled: the power user's typed path stays.
+    expect(input).toHaveValue('/srv/backup/s.json');
+    await user.click(within(dialog).getByRole('button', { name: 'Экспортировать' }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.cmd === 'snippets_export')?.args).toEqual({
+        path: '/srv/backup/s.json',
+      }),
+    );
   });
 });

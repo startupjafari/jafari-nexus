@@ -63,12 +63,18 @@ export function SettingsView() {
                 </div>
               </Row>
             </Section>
-            <Section title="Запуск" subtitle="Что Nexus делает при открытии">
+            <Section title="Запуск" subtitle="Что Nexus делает при открытии и закрытии">
               <Toggle
                 label="Восстанавливать вкладки и панели"
                 hint="Локальные терминалы запускаются заново; SSH-панели ждут нажатия «Подключить»"
                 checked={settings.restoreOnStartup}
                 onChange={(restoreOnStartup) => apply({ restoreOnStartup })}
+              />
+              <Toggle
+                label="Спрашивать перед закрытием с активными сессиями"
+                hint="Закрытие окна завершает локальные терминалы и SSH-подключения"
+                checked={settings.confirmCloseWithSessions}
+                onChange={(confirmCloseWithSessions) => apply({ confirmCloseWithSessions })}
               />
             </Section>
             <TerminalSettingsSection

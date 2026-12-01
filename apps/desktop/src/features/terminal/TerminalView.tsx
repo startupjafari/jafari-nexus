@@ -1,6 +1,6 @@
 import { Network, Plus, SquareTerminal } from 'lucide-react';
 
-import { SHORTCUT_LABELS } from '../../app/shortcuts';
+import { SHORTCUT_LABELS, useBindings } from '../../app/shortcuts';
 import { Button } from '../../components/Button';
 import { activeTab } from '../workspace/layout';
 import { PaneTree } from '../workspace/PaneTree';
@@ -14,6 +14,8 @@ export function TerminalView() {
   const layout = useLayout((s) => s.layout);
   const newTab = useLayout((s) => s.newTab);
   const tab = activeTab(layout);
+  // The hints below show the current bindings.
+  useBindings();
 
   return (
     <div className="flex h-full min-h-0 flex-col">

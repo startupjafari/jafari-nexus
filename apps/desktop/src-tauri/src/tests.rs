@@ -794,7 +794,8 @@ fn startup_workspace_argument() {
 fn startup_workspace_is_taken_once() {
     use tauri::Manager;
     let (_dir, app, w) = app();
-    *app.state::<crate::StartupWorkspace>().0.lock().unwrap() = Some("w9".into());
+    let startup = app.state::<crate::StartupWorkspace>();
+    assert!(startup.hold("w9"), "the UI has not asked yet: held");
     assert_eq!(
         invoke(&w, "app_take_startup_workspace", json!({})).unwrap(),
         "w9"
@@ -802,5 +803,56 @@ fn startup_workspace_is_taken_once() {
     assert_eq!(
         invoke(&w, "app_take_startup_workspace", json!({})).unwrap(),
         Value::Null
+    );
+    // The UI listens now: later requests go to it as events.
+    assert!(!startup.hold("w10"));
+    assert_eq!(
+        invoke(&w, "app_take_startup_workspace", json!({})).unwrap(),
+        Value::Null
+    );
+}
+
+#[test]
+fn second_launch_with_a_workspace_asks_this_instance_to_open_it() {
+    use jafari_core::CoreEvent;
+    use tauri::Manager;
+    let (_dir, app, _w) = app();
+    let mut events = app.state::<Arc<Core>>().events().subscribe();
+    let argv = |a: &[&str]| a.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    // A plain second launch only focuses the window.
+    crate::on_second_instance(app.handle(), argv(&["jafari-nexus"]));
+    // `args[0]` is the program, never an option.
+    crate::on_second_instance(app.handle(), argv(&["--workspace", "x"]));
+    assert!(events.try_recv().is_err(), "nothing to open");
+    crate::on_second_instance(
+        app.handle(),
+        argv(&["/opt/nexus/jafari-nexus", "--workspace", "w7"]),
+    );
+    assert_eq!(
+        events.try_recv().unwrap(),
+        CoreEvent::WorkspaceOpenRequested { id: "w7".into() }
+    );
+}
+
+#[test]
+fn capability_grants_only_the_window_calls_the_ui_makes() {
+    let raw = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/capabilities/default.json"
+    ))
+    .unwrap();
+    let cap: Value = serde_json::from_str(&raw).unwrap();
+    let mut window: Vec<&str> = cap["permissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|p| p.as_str())
+        .filter(|p| p.starts_with("core:window:"))
+        .collect();
+    window.sort_unstable();
+    // Title follows the active tab; destroy = close confirmed by the user.
+    assert_eq!(
+        window,
+        ["core:window:allow-destroy", "core:window:allow-set-title"]
     );
 }

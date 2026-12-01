@@ -4,13 +4,15 @@
 
 use std::sync::Arc;
 
-use jafari_core::{Core, Paths, logging};
-use tauri::{AppHandle, Emitter, Manager, Runtime};
+use jafari_core::{Core, CoreEvent, Paths, logging};
+use tauri::{AppHandle, Emitter, Listener, Manager, Runtime};
 
 mod command_names;
 pub mod commands;
+pub mod window;
 
 pub use command_names::COMMANDS;
+use window::CloseGuard;
 
 /// Name of the Tauri event carrying [`jafari_core::CoreEvent`]s to the UI.
 pub const CORE_EVENT: &str = "nexus://core-event";
@@ -119,10 +121,38 @@ nexus_commands![
     diagnostic_report_export,
 ];
 
-/// A workspace to open once the window is up (`jafari workspace open` when
-/// the Desktop was not running: `jafari-nexus --workspace <id>`).
+/// A workspace for the UI to open as soon as it listens: `--workspace <id>`
+/// at launch (`jafari workspace open` when the Desktop was not running), or
+/// an open request (CLI, second launch) that came before the UI was up.
 #[derive(Debug, Default)]
-pub struct StartupWorkspace(pub std::sync::Mutex<Option<String>>);
+pub struct StartupWorkspace(std::sync::Mutex<StartupSlot>);
+
+#[derive(Debug, Default)]
+struct StartupSlot {
+    id: Option<String>,
+    /// The UI took the slot: it hears core events from then on.
+    taken: bool,
+}
+
+impl StartupWorkspace {
+    /// Keeps `id` for the UI if it has not taken the slot yet; `false` means
+    /// it is listening already — deliver the request as an event.
+    pub fn hold(&self, id: &str) -> bool {
+        let mut slot = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        if slot.taken {
+            return false;
+        }
+        slot.id = Some(id.to_owned());
+        true
+    }
+
+    /// What the UI should open now, once; later requests arrive as events.
+    pub fn take(&self) -> Option<String> {
+        let mut slot = self.0.lock().unwrap_or_else(|p| p.into_inner());
+        slot.taken = true;
+        slot.id.take()
+    }
+}
 
 /// The CLI control channel (ADR-0010); dropped (socket and token removed)
 /// when the app exits.
@@ -143,14 +173,40 @@ pub fn startup_workspace_arg(args: impl IntoIterator<Item = String>) -> Option<S
     None
 }
 
+/// Another launch of the app (single-instance plugin; `args[0]` is the
+/// program): focus this window, and for `--workspace <id>` open it here,
+/// exactly as `jafari workspace open` asks over the control channel.
+pub fn on_second_instance<R: Runtime>(app: &AppHandle<R>, args: Vec<String>) {
+    bring_to_front(app);
+    if let Some(id) = startup_workspace_arg(args.into_iter().skip(1)) {
+        tracing::info!(%id, "second launch asked for a workspace");
+        app.state::<Arc<Core>>()
+            .events()
+            .publish(CoreEvent::WorkspaceOpenRequested { id });
+    }
+}
+
 /// Adds the core, the IPC handler and the event bridge to a builder.
 pub fn build<R: Runtime>(builder: tauri::Builder<R>, core: Arc<Core>) -> tauri::Builder<R> {
     builder
         .manage(core)
         .manage(StartupWorkspace::default())
         .manage(Control::default())
+        .manage(CloseGuard::default())
+        // Closing the main window with live sessions asks first.
+        .on_window_event(|w, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event
+                && w.label() == "main"
+            {
+                window::guard_close(w, api);
+            }
+        })
         .setup(|app| {
             forward_core_events(app.handle().clone());
+            let handle = app.handle().clone();
+            app.listen(window::CLOSE_ACK_EVENT, move |_| {
+                handle.state::<CloseGuard>().ack();
+            });
             let core = app.state::<Arc<Core>>().inner().clone();
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -182,8 +238,12 @@ fn forward_core_events<R: Runtime>(app: AppHandle<R>) {
         loop {
             match rx.recv().await {
                 Ok(event) => {
-                    if let jafari_core::CoreEvent::WorkspaceOpenRequested { .. } = &event {
+                    if let CoreEvent::WorkspaceOpenRequested { id } = &event {
                         bring_to_front(&app);
+                        // Too early for the UI: it takes the request on start.
+                        if app.state::<StartupWorkspace>().hold(id) {
+                            continue;
+                        }
                     }
                     if let Err(e) = app.emit(CORE_EVENT, &event) {
                         tracing::warn!(error = %e, "cannot emit core event");
@@ -198,7 +258,8 @@ fn forward_core_events<R: Runtime>(app: AppHandle<R>) {
 
 /// The main window from `tauri.conf.json` (`create: false` there). In
 /// Portable Mode its WebView storage lives next to the data, not in the OS
-/// profile (threat model T23).
+/// profile (threat model T23). Built hidden, so the window-state plugin can
+/// put it back where it was before it is shown ([`window::show_main`]).
 fn main_window<R: Runtime>(
     app: &tauri::App<R>,
     webview_dir: Option<std::path::PathBuf>,
@@ -213,12 +274,12 @@ fn main_window<R: Runtime>(
     else {
         return Err(tauri::Error::WindowNotFound);
     };
-    let mut builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?;
+    let mut builder =
+        tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?.visible(false);
     if let Some(dir) = webview_dir {
         builder = builder.data_directory(dir);
     }
-    builder.build()?;
-    Ok(())
+    window::show_main(&builder.build()?)
 }
 
 fn bring_to_front<R: Runtime>(app: &AppHandle<R>) {
@@ -246,23 +307,41 @@ pub fn run() {
     };
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "Jafari Nexus starting");
     let webview_dir = paths.webview_dir();
+    let portable = paths.portable;
+    let window_state = window::window_state_plugin(&paths);
     let core = match Core::open(paths) {
         Ok(c) => c,
         Err(e) => fatal(&format!("cannot open the database: {e}")),
     };
-    let app = match build(tauri::Builder::default(), core.clone()).build(tauri::generate_context!())
-    {
+    // single-instance goes first: a second launch only focuses this window
+    // (and passes on `--workspace`).
+    let mut shell =
+        tauri::Builder::default().plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            on_second_instance(app, args)
+        }));
+    if let Some(plugin) = window_state {
+        shell = shell.plugin(plugin);
+    }
+    let shell = shell
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init());
+    let app = match build(shell, core.clone()).build(tauri::generate_context!()) {
         Ok(app) => app,
         Err(e) => fatal(&format!("cannot start the window: {e}")),
     };
+    // The window-state plugin creates the OS config directory whenever it
+    // saves, even with its file elsewhere: in Portable Mode a directory this
+    // run made is removed again on exit (T23).
+    let stray_config_dir = app
+        .path()
+        .app_config_dir()
+        .ok()
+        .filter(|dir| portable && !dir.exists());
     if let Err(e) = main_window(&app, webview_dir) {
         fatal(&format!("cannot open the window: {e}"));
     }
     if let Some(id) = startup_workspace_arg(std::env::args().skip(1)) {
-        *app.state::<StartupWorkspace>()
-            .0
-            .lock()
-            .unwrap_or_else(|p| p.into_inner()) = Some(id);
+        app.state::<StartupWorkspace>().hold(&id);
     }
     app.run(move |_app, event| {
         if let tauri::RunEvent::Exit = event {
@@ -283,6 +362,11 @@ pub fn run() {
                 unconfirmed,
                 "Jafari Nexus stopped"
             );
+            // Plugins handle `Exit` before this callback: the state is saved.
+            if let Some(dir) = &stray_config_dir {
+                // Only an empty directory is removed; anything else stays.
+                let _ = std::fs::remove_dir(dir);
+            }
         }
     });
 }

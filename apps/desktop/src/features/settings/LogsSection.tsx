@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Download, Trash2 } from 'lucide-react';
+import { Download, FolderOpen, Trash2 } from 'lucide-react';
 import type { LogFileInfo, SessionLogSettings } from '@jafari-nexus/shared-types';
 
 import { Button, IconButton } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
 import { Field, TextInput } from '../../components/Field';
 import { api } from '../../ipc/api';
+import { openDirectory } from '../../ipc/dialog';
 import { describeError } from '../../ipc/errors';
 import { toast } from '../../stores/toasts';
 import { formatSize } from '../files/format';
@@ -114,12 +115,33 @@ export function LogsSection({
 function ExportForm({ name, onDone }: { name: string; onDone: () => void }) {
   const [dir, setDir] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
   useEffect(() => {
     api.localHome().then(
       (h) => setDir((d) => d || h),
       () => {},
     );
   }, []);
+
+  // The native dialog only returns a folder; the core copies the log there.
+  async function browse() {
+    setPicking(true);
+    try {
+      const picked = await openDirectory({
+        title: 'Папка для копии лога',
+        defaultPath: dir.trim(),
+      });
+      if (picked) {
+        setDir(picked);
+        setError(null);
+      }
+    } catch (err) {
+      setError(describeError(err));
+    } finally {
+      setPicking(false);
+    }
+  }
+
   return (
     <form
       className="flex flex-col gap-3"
@@ -141,12 +163,22 @@ function ExportForm({ name, onDone }: { name: string; onDone: () => void }) {
         hint="Существующий файл не перезаписывается"
       >
         {(id) => (
-          <TextInput
-            id={id}
-            className="w-full font-mono"
-            value={dir}
-            onChange={(e) => setDir(e.target.value)}
-          />
+          <div className="flex gap-2">
+            <TextInput
+              id={id}
+              className="min-w-0 flex-1 font-mono"
+              value={dir}
+              onChange={(e) => setDir(e.target.value)}
+            />
+            <Button
+              icon={<FolderOpen size={14} />}
+              busy={picking}
+              title="Выбрать папку"
+              onClick={() => void browse()}
+            >
+              Выбрать…
+            </Button>
+          </div>
         )}
       </Field>
       <div className="flex justify-end gap-2">

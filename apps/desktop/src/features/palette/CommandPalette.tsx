@@ -10,7 +10,8 @@ import {
 import type { HistoryEntry, Workspace } from '@jafari-nexus/shared-types';
 
 import { runAction } from '../../app/actions';
-import { ACTIONS, chordFor } from '../../app/shortcuts';
+import { formatChord, isMac } from '../../app/platform';
+import { ACTIONS, chordLabel, useBindings } from '../../app/shortcuts';
 import { api } from '../../ipc/api';
 import { describeError } from '../../ipc/errors';
 import { useLayout } from '../../stores/layout';
@@ -29,7 +30,7 @@ export function connectProfile(profileId: string) {
   void useLayout.getState().newTab({ type: 'ssh', profileId });
 }
 
-/** Ctrl+Shift+P: every action, server, snippet, tunnel and workspace in one list. */
+/** Ctrl+Shift+P / ⇧⌘P: every action, server, snippet, tunnel and workspace in one list. */
 export function CommandPalette() {
   const open = useUi((s) => s.palette);
   const setOpen = useUi((s) => s.setPalette);
@@ -38,6 +39,8 @@ export function CommandPalette() {
   const { tunnels, statuses } = useTunnels();
   const [recent, setRecent] = useState<HistoryEntry[]>([]);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  // Rows show the current bindings; rebuilt when they change.
+  const bindings = useBindings();
 
   useEffect(() => {
     if (!open) return;
@@ -72,7 +75,7 @@ export function CommandPalette() {
         id: `action:${a.id}`,
         label: a.label,
         group: a.group,
-        hint: chordFor(a.id),
+        hint: chordLabel(a.id),
         keywords: a.keywords,
         icon: <Command size={14} />,
         run: () => void runAction(a.action),
@@ -131,7 +134,9 @@ export function CommandPalette() {
       });
     }
     return out;
-  }, [recent, profiles, snippets, tunnels, statuses, workspaces]);
+    // `bindings` is not read: it changes when the chords behind `chordLabel` do.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recent, profiles, snippets, tunnels, statuses, workspaces, bindings]);
 
   return (
     <QuickPick
@@ -140,7 +145,7 @@ export function CommandPalette() {
       placeholder="Команда, сервер, сниппет, туннель…"
       items={items}
       onClose={() => setOpen(false)}
-      footer="↑↓ — выбор · Enter — выполнить · Ctrl+Enter — сниппет сразу выполнить · Esc — закрыть"
+      footer={`↑↓ — выбор · ${isMac ? '↩' : 'Enter'} — выполнить · ${formatChord(isMac ? 'Meta+Enter' : 'Ctrl+Enter')} — сниппет сразу выполнить · ${isMac ? '⎋' : 'Esc'} — закрыть`}
     />
   );
 }

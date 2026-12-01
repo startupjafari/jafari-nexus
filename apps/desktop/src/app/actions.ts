@@ -1,11 +1,43 @@
 import { toggleLogging } from '../features/terminal/logging';
 import { getTerm } from '../features/terminal/registry';
+import { describeError } from '../ipc/errors';
 import { useBroadcast } from '../stores/broadcast';
 import { activeSessionId, useLayout } from '../stores/layout';
 import { pasteInto } from '../stores/sessions';
+import { useSettings } from '../stores/settings';
 import { toast } from '../stores/toasts';
 import { useUi } from '../stores/ui';
+import { isMac } from './platform';
 import type { AppAction } from './shortcuts';
+
+/** Terminal font size bounds, as the core validates them (`terminal.fontSize`). */
+export const FONT_SIZE_MIN = 8;
+export const FONT_SIZE_MAX = 32;
+export const FONT_SIZE_DEFAULT = 13;
+
+export function zoomedFontSize(current: number, delta: 1 | -1 | 0): number {
+  if (delta === 0) return FONT_SIZE_DEFAULT;
+  return Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, Math.round(current) + delta));
+}
+
+// One save at a time: a held ⌘= / Ctrl+= steps from the saved size each time.
+let zoomQueue: Promise<void> = Promise.resolve();
+
+function zoomFont(delta: 1 | -1 | 0): Promise<void> {
+  zoomQueue = zoomQueue.then(async () => {
+    const settings = useSettings.getState().settings;
+    if (!settings) return;
+    const fontSize = zoomedFontSize(settings.terminal.fontSize, delta);
+    if (fontSize === settings.terminal.fontSize) return;
+    try {
+      // Open terminals follow the saved settings (App's live-apply effect).
+      await useSettings.getState().save({ terminal: { ...settings.terminal, fontSize } });
+    } catch (e) {
+      toast.error(describeError(e));
+    }
+  });
+  return zoomQueue;
+}
 
 /** Executes an application action (from a shortcut or the Command Palette). */
 export async function runAction(action: AppAction): Promise<void> {
@@ -92,6 +124,11 @@ export async function runAction(action: AppAction): Promise<void> {
     case 'history':
       useUi.getState().openConnections('history');
       return;
+    case 'settings':
+      useUi.getState().setView('settings');
+      return;
+    case 'fontZoom':
+      return zoomFont(action.delta);
     case 'paste': {
       const sid = activeSessionId();
       if (!sid) return;
@@ -99,7 +136,11 @@ export async function runAction(action: AppAction): Promise<void> {
       try {
         text = await navigator.clipboard.readText();
       } catch {
-        toast.info('Буфер обмена недоступен для чтения — используйте Shift+Insert');
+        toast.info(
+          isMac
+            ? 'Буфер обмена недоступен для чтения — вставьте через меню (Edit → Paste)'
+            : 'Буфер обмена недоступен для чтения — используйте Shift+Insert',
+        );
         return;
       }
       if (text) pasteInto(sid, text);

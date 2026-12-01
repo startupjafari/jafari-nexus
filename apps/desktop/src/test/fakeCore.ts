@@ -20,6 +20,7 @@ export function installFakeCore(seed: Partial<ConnectionGroup>[] = []) {
   let settings: Settings = {
     theme: 'dark',
     restoreOnStartup: true,
+    confirmCloseWithSessions: true,
     terminal: {
       fontSize: 13,
       fontFamily: '',

@@ -11,7 +11,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
-import { SECTIONS } from '../app/shortcuts';
+import { ariaChord, formatChord } from '../app/platform';
+import { chordFor, SECTIONS, useBindings } from '../app/shortcuts';
 import { cn } from '../shared/lib/utils';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../shared/ui/tooltip';
 import { useUi, type View } from '../stores/ui';
@@ -46,6 +47,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
   const [collapsed, setCollapsed] = useState(readCollapsed);
+  // Tooltips show the current binding (re-rendered when it changes).
+  useBindings();
 
   // Switching sections moves keyboard focus to the start of the content.
   useEffect(() => {
@@ -94,15 +97,16 @@ export function AppShell({ children }: { children: ReactNode }) {
             aria-label="Разделы"
             className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-2"
           >
-            {SECTIONS.map((item, i) => {
+            {SECTIONS.map((item) => {
               const { label, hint, icon: Icon } = META[item];
               const active = view === item;
+              const chord = chordFor(`nav.${item}`);
               const button = (
                 <button
                   key={item}
                   type="button"
                   aria-label={label}
-                  aria-keyshortcuts={`Control+Shift+${i + 1}`}
+                  aria-keyshortcuts={chord ? ariaChord(chord) : undefined}
                   aria-current={active ? 'page' : undefined}
                   onClick={() => setView(item)}
                   className={cn(
@@ -121,7 +125,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Tooltip key={item}>
                   <TooltipTrigger asChild>{button}</TooltipTrigger>
                   <TooltipContent side="right">
-                    {collapsed ? `${label} — ${hint}` : hint} · Ctrl+Shift+{i + 1}
+                    {collapsed ? `${label} — ${hint}` : hint}
+                    {chord && ` · ${formatChord(chord)}`}
                   </TooltipContent>
                 </Tooltip>
               );

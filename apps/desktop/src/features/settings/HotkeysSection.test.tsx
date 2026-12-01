@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
+import { setOsForTesting } from '../../app/platform';
 import { HotkeysSection } from './HotkeysSection';
 
 function Harness({ onSave }: { onSave: (v: Record<string, string>) => void }) {
@@ -17,6 +18,8 @@ function Harness({ onSave }: { onSave: (v: Record<string, string>) => void }) {
     />
   );
 }
+
+afterEach(() => setOsForTesting(null));
 
 describe('hotkeys settings', () => {
   it('rebinds an action, refuses conflicts and shell keys, resets', async () => {
@@ -43,5 +46,42 @@ describe('hotkeys settings', () => {
     await user.click(within(row).getByRole('button', { name: 'Убрать' }));
     expect(saved.at(-1)).toEqual({ newTerminal: 'none' });
     expect(row).toHaveTextContent('не назначено');
+  });
+
+  it('on macOS shows ⌘ chords and takes ⌘ when capturing', async () => {
+    setOsForTesting('macos');
+    const saved: Record<string, string>[] = [];
+    render(<Harness onSave={(v) => saved.push(v)} />);
+    const row = screen.getByRole('listitem', { name: 'Новый терминал' });
+    expect(row).toHaveTextContent('⌘T');
+    // Ctrl+Tab stays next to ⇧⌘].
+    const next = screen.getByRole('listitem', { name: 'Следующая вкладка' });
+    expect(next).toHaveTextContent('⇧⌘]');
+    expect(next).toHaveTextContent('⌃⇥');
+    const user = userEvent.setup();
+    await user.click(within(row).getByRole('button', { name: 'Изменить' }));
+    const capture = within(row).getByLabelText('Новое сочетание для «Новый терминал»');
+    // ⌃K still belongs to the shell.
+    fireEvent.keyDown(capture, { code: 'KeyK', key: 'k', ctrlKey: true });
+    expect(within(row).getByRole('alert')).toHaveTextContent('⌃K');
+    // macOS keeps ⌘Q.
+    fireEvent.keyDown(capture, { code: 'KeyQ', key: 'q', metaKey: true });
+    expect(within(row).getByRole('alert')).toHaveTextContent('macOS');
+    // Taken by "Закрыть панель".
+    fireEvent.keyDown(capture, { code: 'KeyW', key: 'w', metaKey: true });
+    expect(within(row).getByRole('alert')).toHaveTextContent('⌘W уже занято: «Закрыть панель»');
+    fireEvent.keyDown(capture, { code: 'KeyN', key: 'n', metaKey: true, shiftKey: true });
+    expect(saved.at(-1)).toEqual({ newTerminal: 'Shift+Meta+N' });
+    expect(row).toHaveTextContent('⇧⌘N');
+  });
+
+  it('ignores a binding saved on another OS', () => {
+    setOsForTesting('linux');
+    render(<HotkeysSection value={{ newTerminal: 'Meta+N' }} onChange={() => {}} />);
+    const row = screen.getByRole('listitem', { name: 'Новый терминал' });
+    expect(row).toHaveTextContent('Ctrl+Shift+T');
+    expect(
+      within(row).getByRole('button', { name: 'Вернуть по умолчанию: Новый терминал' }),
+    ).toBeDisabled();
   });
 });

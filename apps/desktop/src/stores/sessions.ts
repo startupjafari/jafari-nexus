@@ -6,6 +6,7 @@ import type {
   TerminalSettings,
 } from '@jafari-nexus/shared-types';
 
+import { SHORTCUT_LABELS } from '../app/shortcuts';
 import { currentTheme } from '../app/theme';
 import { createTerm, getTerm, terminalOptions, writeFrame } from '../features/terminal/registry';
 import { isMultiline, sanitizeTitle } from '../features/terminal/sanitize';
@@ -117,7 +118,7 @@ export const useSessions = create<SessionsState>((set, get) => ({
         session.kind.type === 'local'
       ) {
         getTerm(session.id)?.term.write(
-          `\r\n\x1b[2m[процесс завершён, код ${session.exit?.code ?? '?'} — Ctrl+Shift+W закрывает панель]\x1b[0m\r\n`,
+          `\r\n\x1b[2m[процесс завершён, код ${session.exit?.code ?? '?'}${closeHint()}]\x1b[0m\r\n`,
         );
       }
       set((s) => ({ sessions: { ...s.sessions, [session.id]: session } }));
@@ -201,7 +202,7 @@ function needsPasteConfirmation(sessionId: string, text: string): boolean {
   return false;
 }
 
-/** Paste from the app (Ctrl+Shift+V) with the same guard as a native paste. */
+/** Paste from the app (the copy/paste chords) with the same guard as a native paste. */
 export function pasteInto(sessionId: string, text: string) {
   if (!needsPasteConfirmation(sessionId, text)) getTerm(sessionId)?.term.paste(text);
 }
@@ -210,4 +211,10 @@ export function pasteInto(sessionId: string, text: string) {
 let isAppChord: (e: KeyboardEvent) => boolean = () => false;
 export function setAppChordFilter(f: (e: KeyboardEvent) => boolean) {
   isAppChord = f;
+}
+
+/** « — <chord> закрывает панель» for the current binding, or nothing if unbound. */
+function closeHint(): string {
+  const chord = SHORTCUT_LABELS.closePane;
+  return chord ? ` — ${chord} закрывает панель` : '';
 }

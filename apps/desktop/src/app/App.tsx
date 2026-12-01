@@ -37,19 +37,26 @@ import { useSettings } from '../stores/settings';
 import { toast } from '../stores/toasts';
 import { useUi } from '../stores/ui';
 import { runAction } from './actions';
+import { CloseConfirm } from './CloseConfirm';
+import { startCloseGuard } from './closeGuard';
 import { appShortcut, setCustomBindings } from './shortcuts';
-import { applyTheme, currentTheme } from './theme';
+import { applyTheme } from './theme';
+import { startWindowTitle } from './windowTitle';
 
 export function App() {
   const view = useUi((s) => s.view);
   const settings = useSettings((s) => s.settings);
+  // Until settings arrive: what index.html paints (no flash for saved choices).
   const theme = settings?.theme ?? 'dark';
 
-  useEffect(() => {
-    const undo = applyTheme(theme);
-    for (const h of allTerms()) h.term.options.theme = TERMINAL_THEMES[currentTheme()];
-    return undo;
-  }, [theme]);
+  // "system" switches with the OS while the app runs: terminals follow too.
+  useEffect(
+    () =>
+      applyTheme(theme, (resolved) => {
+        for (const h of allTerms()) h.term.options.theme = TERMINAL_THEMES[resolved];
+      }),
+    [theme],
+  );
 
   useEffect(() => setCustomBindings(settings?.keybindings), [settings?.keybindings]);
 
@@ -148,8 +155,12 @@ export function App() {
       void runAction(action);
     };
     window.addEventListener('keydown', onKey);
+    const stopTitle = startWindowTitle();
+    const stopCloseGuard = startCloseGuard();
     return () => {
       stopAutosave();
+      stopTitle();
+      stopCloseGuard();
       window.removeEventListener('keydown', onKey);
       void unlisten.then((f) => f());
     };
@@ -171,6 +182,7 @@ export function App() {
       <SnippetRunDialog />
       <BroadcastDialog />
       <LogConfirm />
+      <CloseConfirm />
       <Toasts />
     </AppShell>
   );

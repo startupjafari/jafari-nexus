@@ -1,11 +1,20 @@
+import { useSyncExternalStore } from 'react';
+
 import type { Direction } from '../features/workspace/layout';
 import type { View } from '../stores/ui';
+import { formatChord, isMac, OS, type Os } from './platform';
 
 /**
- * Application actions and their keyboard chords. Defaults avoid what shells
- * use: Ctrl+Shift+<key> (terminal-app convention) and Alt+<digit/arrow>.
+ * Application actions and their keyboard chords, per OS. On Windows and Linux
+ * Ctrl+<letter> belongs to the shell, so defaults use Ctrl+Shift+<key>
+ * (terminal-app convention) and Alt+<digit/arrow>. On macOS ⌘ is the main
+ * modifier (Apple HIG) and never reaches the shell (ADR-0014, 2026-12).
  * The user can rebind any action (Settings → Горячие клавиши); custom chords
  * must also stay out of the shell's way (see `validateChord`).
+ *
+ * Chords are stored layout-independent, modifiers in the order
+ * Ctrl+Alt+Shift+Meta (`Shift+Meta+P` is ⇧⌘P); `formatChord` writes them for
+ * people.
  */
 export type AppAction =
   | { type: 'nav'; view: View }
@@ -28,9 +37,12 @@ export type AppAction =
   | { type: 'broadcast' }
   | { type: 'toggleLogging' }
   | { type: 'history' }
+  | { type: 'settings' }
+  /** Terminal font size: +1 / −1 point, 0 = back to the default. */
+  | { type: 'fontZoom'; delta: 1 | -1 | 0 }
   | { type: 'create'; what: 'server' | 'tunnel' | 'snippet' | 'group' };
 
-/** Sections in rail order; Ctrl+Shift+<n> opens the n-th. */
+/** Sections in rail order; Ctrl+Shift+<n> (⌥⌘<n> on macOS) opens the n-th. */
 export const SECTIONS: View[] = [
   'terminals',
   'connections',
@@ -51,14 +63,42 @@ export const VIEW_LABELS: Record<View, string> = {
 
 export interface ActionDef {
   /** Stable id, also the key in `settings.keybindings`. */
+  readonly id: string;
+  readonly label: string;
+  readonly group: string;
+  /** Default chord on the current OS, or null (palette only). */
+  readonly chord: string | null;
+  /** More default chords (Ctrl+Tab next to ⇧⌘]); dropped once the action is rebound. */
+  readonly also: readonly string[];
+  readonly action: AppAction;
+  /** English words for the palette search (works with any keyboard layout). */
+  readonly keywords?: string;
+}
+
+/** An action with its defaults: `pc` on Windows/Linux, `mac` on macOS. */
+interface Spec {
   id: string;
   label: string;
   group: string;
-  /** Default chord, or null (palette only). */
-  chord: string | null;
+  pc: string | null;
+  mac: string | null;
+  pcAlso?: string[];
+  macAlso?: string[];
   action: AppAction;
-  /** English words for the palette search (works with any keyboard layout). */
   keywords?: string;
+}
+
+function def({ pc, mac, pcAlso = [], macAlso = [], ...rest }: Spec): ActionDef {
+  // Getters, so tests can switch the OS (`setOsForTesting`) after import.
+  return {
+    ...rest,
+    get chord() {
+      return OS === 'macos' ? mac : pc;
+    },
+    get also() {
+      return OS === 'macos' ? macAlso : pcAlso;
+    },
+  };
 }
 
 const DIRS: [Direction, string, string][] = [
@@ -68,28 +108,40 @@ const DIRS: [Direction, string, string][] = [
   ['down', 'Down', 'вниз'],
 ];
 
-export const ACTIONS: ActionDef[] = [
+const SPECS: Spec[] = [
   {
     id: 'palette',
     label: 'Палитра команд',
     group: 'Общее',
-    chord: 'Ctrl+Shift+P',
+    pc: 'Ctrl+Shift+P',
+    mac: 'Shift+Meta+P',
     keywords: 'command palette',
     action: { type: 'palette' },
   },
-  ...SECTIONS.map((view, i) => ({
+  {
+    id: 'settings',
+    label: 'Настройки',
+    group: 'Общее',
+    pc: 'Ctrl+Comma',
+    mac: 'Meta+Comma',
+    keywords: 'settings preferences options',
+    action: { type: 'settings' },
+  },
+  ...SECTIONS.map((view, i): Spec => ({
     id: `nav.${view}`,
     label: `Открыть раздел «${VIEW_LABELS[view]}»`,
     group: 'Разделы',
-    chord: `Ctrl+Shift+${i + 1}`,
+    pc: `Ctrl+Shift+${i + 1}`,
+    mac: `Alt+Meta+${i + 1}`,
     keywords: `open section ${view}`,
-    action: { type: 'nav', view } as AppAction,
+    action: { type: 'nav', view },
   })),
   {
     id: 'history',
     label: 'История подключений',
     group: 'Разделы',
-    chord: null,
+    pc: null,
+    mac: null,
     keywords: 'history recent connections',
     action: { type: 'history' },
   },
@@ -97,7 +149,8 @@ export const ACTIONS: ActionDef[] = [
     id: 'create.server',
     label: 'Добавить сервер',
     group: 'Создать',
-    chord: null,
+    pc: null,
+    mac: null,
     keywords: 'add new server ssh profile host',
     action: { type: 'create', what: 'server' },
   },
@@ -105,7 +158,8 @@ export const ACTIONS: ActionDef[] = [
     id: 'create.tunnel',
     label: 'Новый туннель',
     group: 'Создать',
-    chord: null,
+    pc: null,
+    mac: null,
     keywords: 'add new tunnel port forward socks',
     action: { type: 'create', what: 'tunnel' },
   },
@@ -113,7 +167,8 @@ export const ACTIONS: ActionDef[] = [
     id: 'create.snippet',
     label: 'Новый сниппет',
     group: 'Создать',
-    chord: null,
+    pc: null,
+    mac: null,
     keywords: 'add new snippet command',
     action: { type: 'create', what: 'snippet' },
   },
@@ -121,7 +176,8 @@ export const ACTIONS: ActionDef[] = [
     id: 'create.group',
     label: 'Новая группа серверов',
     group: 'Создать',
-    chord: null,
+    pc: null,
+    mac: null,
     keywords: 'add new group folder',
     action: { type: 'create', what: 'group' },
   },
@@ -129,7 +185,8 @@ export const ACTIONS: ActionDef[] = [
     id: 'newTerminal',
     label: 'Новый терминал',
     group: 'Вкладки',
-    chord: 'Ctrl+Shift+T',
+    pc: 'Ctrl+Shift+T',
+    mac: 'Meta+T',
     keywords: 'new terminal tab shell',
     action: { type: 'newTerminal' },
   },
@@ -137,7 +194,8 @@ export const ACTIONS: ActionDef[] = [
     id: 'closePane',
     label: 'Закрыть панель',
     group: 'Вкладки',
-    chord: 'Ctrl+Shift+W',
+    pc: 'Ctrl+Shift+W',
+    mac: 'Meta+W',
     keywords: 'close pane',
     action: { type: 'closePane' },
   },
@@ -145,7 +203,9 @@ export const ACTIONS: ActionDef[] = [
     id: 'nextTab',
     label: 'Следующая вкладка',
     group: 'Вкладки',
-    chord: 'Ctrl+Tab',
+    pc: 'Ctrl+Tab',
+    mac: 'Shift+Meta+BracketRight',
+    macAlso: ['Ctrl+Tab'],
     keywords: 'next tab',
     action: { type: 'nextTab' },
   },
@@ -153,23 +213,27 @@ export const ACTIONS: ActionDef[] = [
     id: 'prevTab',
     label: 'Предыдущая вкладка',
     group: 'Вкладки',
-    chord: 'Ctrl+Shift+Tab',
+    pc: 'Ctrl+Shift+Tab',
+    mac: 'Shift+Meta+BracketLeft',
+    macAlso: ['Ctrl+Shift+Tab'],
     keywords: 'previous tab',
     action: { type: 'prevTab' },
   },
-  ...Array.from({ length: 9 }, (_, i) => ({
+  ...Array.from({ length: 9 }, (_, i): Spec => ({
     id: `gotoTab.${i + 1}`,
     label: `Перейти на вкладку ${i + 1}`,
     group: 'Вкладки',
-    chord: `Alt+${i + 1}`,
+    pc: `Alt+${i + 1}`,
+    mac: `Meta+${i + 1}`,
     keywords: `go to tab ${i + 1}`,
-    action: { type: 'gotoTab', index: i } as AppAction,
+    action: { type: 'gotoTab', index: i },
   })),
   {
     id: 'moveTab.left',
     label: 'Сдвинуть вкладку влево',
     group: 'Вкладки',
-    chord: 'Ctrl+Shift+PageUp',
+    pc: 'Ctrl+Shift+PageUp',
+    mac: 'Shift+Meta+Left',
     keywords: 'move tab left',
     action: { type: 'moveTab', delta: -1 },
   },
@@ -177,7 +241,8 @@ export const ACTIONS: ActionDef[] = [
     id: 'moveTab.right',
     label: 'Сдвинуть вкладку вправо',
     group: 'Вкладки',
-    chord: 'Ctrl+Shift+PageDown',
+    pc: 'Ctrl+Shift+PageDown',
+    mac: 'Shift+Meta+Right',
     keywords: 'move tab right',
     action: { type: 'moveTab', delta: 1 },
   },
@@ -185,7 +250,8 @@ export const ACTIONS: ActionDef[] = [
     id: 'renameTab',
     label: 'Переименовать вкладку',
     group: 'Вкладки',
-    chord: 'Ctrl+Shift+R',
+    pc: 'Ctrl+Shift+R',
+    mac: 'Shift+Meta+R',
     keywords: 'rename tab',
     action: { type: 'renameTab' },
   },
@@ -193,7 +259,8 @@ export const ACTIONS: ActionDef[] = [
     id: 'saveWorkspace',
     label: 'Сохранить workspace',
     group: 'Вкладки',
-    chord: 'Ctrl+Shift+S',
+    pc: 'Ctrl+Shift+S',
+    mac: 'Shift+Meta+S',
     keywords: 'save workspace',
     action: { type: 'saveWorkspace' },
   },
@@ -201,7 +268,8 @@ export const ACTIONS: ActionDef[] = [
     id: 'split.right',
     label: 'Разделить вправо',
     group: 'Панели',
-    chord: 'Ctrl+Shift+D',
+    pc: 'Ctrl+Shift+D',
+    mac: 'Meta+D',
     keywords: 'split right vertical',
     action: { type: 'split', direction: 'row' },
   },
@@ -209,34 +277,35 @@ export const ACTIONS: ActionDef[] = [
     id: 'split.down',
     label: 'Разделить вниз',
     group: 'Панели',
-    chord: 'Ctrl+Shift+E',
+    pc: 'Ctrl+Shift+E',
+    mac: 'Shift+Meta+D',
     keywords: 'split down horizontal',
     action: { type: 'split', direction: 'column' },
   },
-  ...DIRS.map(([dir, key, ru]) => ({
+  ...DIRS.map(([dir, key, ru]): Spec => ({
     id: `focusPane.${dir}`,
     label: `Фокус на панель ${ru}`,
     group: 'Панели',
-    chord: `Alt+${key}`,
+    pc: `Alt+${key}`,
+    mac: `Alt+Meta+${key}`,
     keywords: `focus pane ${dir}`,
-    action: { type: 'focusPane', dir } as AppAction,
+    action: { type: 'focusPane', dir },
   })),
-  ...DIRS.map(([dir, key, ru]) => ({
+  ...DIRS.map(([dir, key, ru]): Spec => ({
     id: `resizePane.${dir}`,
     label: `Граница панели ${ru}`,
     group: 'Панели',
-    chord: `Alt+Shift+${key}`,
+    pc: `Alt+Shift+${key}`,
+    mac: `Ctrl+Meta+${key}`,
     keywords: `resize pane ${dir}`,
-    action: {
-      type: 'resizePane',
-      delta: dir === 'right' || dir === 'down' ? 0.05 : -0.05,
-    } as AppAction,
+    action: { type: 'resizePane', delta: dir === 'right' || dir === 'down' ? 0.05 : -0.05 },
   })),
   {
     id: 'copy',
     label: 'Копировать выделение',
     group: 'Терминал',
-    chord: 'Ctrl+Shift+C',
+    pc: 'Ctrl+Shift+C',
+    mac: 'Meta+C',
     keywords: 'copy selection',
     action: { type: 'copy' },
   },
@@ -244,7 +313,8 @@ export const ACTIONS: ActionDef[] = [
     id: 'paste',
     label: 'Вставить',
     group: 'Терминал',
-    chord: 'Ctrl+Shift+V',
+    pc: 'Ctrl+Shift+V',
+    mac: 'Meta+V',
     keywords: 'paste',
     action: { type: 'paste' },
   },
@@ -252,7 +322,8 @@ export const ACTIONS: ActionDef[] = [
     id: 'search',
     label: 'Поиск в терминале',
     group: 'Терминал',
-    chord: 'Ctrl+Shift+F',
+    pc: 'Ctrl+Shift+F',
+    mac: 'Meta+F',
     keywords: 'search find terminal',
     action: { type: 'search' },
   },
@@ -260,7 +331,8 @@ export const ACTIONS: ActionDef[] = [
     id: 'snippetPicker',
     label: 'Вставить сниппет',
     group: 'Терминал',
-    chord: 'Ctrl+Shift+L',
+    pc: 'Ctrl+Shift+L',
+    mac: 'Shift+Meta+L',
     keywords: 'snippet insert',
     action: { type: 'snippetPicker' },
   },
@@ -268,7 +340,8 @@ export const ACTIONS: ActionDef[] = [
     id: 'broadcast',
     label: 'Broadcast: выбрать сессии / выключить',
     group: 'Терминал',
-    chord: 'Ctrl+Shift+B',
+    pc: 'Ctrl+Shift+B',
+    mac: 'Shift+Meta+B',
     keywords: 'broadcast multiple sessions',
     action: { type: 'broadcast' },
   },
@@ -276,15 +349,51 @@ export const ACTIONS: ActionDef[] = [
     id: 'toggleLogging',
     label: 'Запись лога сессии: вкл/выкл',
     group: 'Терминал',
-    chord: null,
+    pc: null,
+    mac: null,
     keywords: 'log logging record session',
     action: { type: 'toggleLogging' },
   },
+  {
+    id: 'fontZoomIn',
+    label: 'Шрифт терминала крупнее',
+    group: 'Терминал',
+    // Ctrl++ / ⌘+ is the same key with Shift on most layouts.
+    pc: 'Ctrl+Equal',
+    pcAlso: ['Ctrl+Shift+Equal'],
+    mac: 'Meta+Equal',
+    macAlso: ['Shift+Meta+Equal'],
+    keywords: 'font zoom in bigger larger size',
+    action: { type: 'fontZoom', delta: 1 },
+  },
+  {
+    id: 'fontZoomOut',
+    label: 'Шрифт терминала мельче',
+    group: 'Терминал',
+    pc: 'Ctrl+Minus',
+    mac: 'Meta+Minus',
+    keywords: 'font zoom out smaller size',
+    action: { type: 'fontZoom', delta: -1 },
+  },
+  {
+    id: 'fontZoomReset',
+    label: 'Шрифт терминала по умолчанию',
+    group: 'Терминал',
+    pc: 'Ctrl+0',
+    mac: 'Meta+0',
+    keywords: 'font zoom reset default actual size',
+    action: { type: 'fontZoom', delta: 0 },
+  },
 ];
+
+export const ACTIONS: readonly ActionDef[] = SPECS.map(def);
 
 const BY_ID = new Map(ACTIONS.map((a) => [a.id, a]));
 
-type Chord = Pick<KeyboardEvent, 'ctrlKey' | 'shiftKey' | 'altKey' | 'metaKey' | 'code' | 'key'>;
+type Chord = Pick<KeyboardEvent, 'ctrlKey' | 'shiftKey' | 'altKey' | 'metaKey' | 'code' | 'key'> & {
+  /** Where the key went (a text field keeps its editing keys). */
+  target?: EventTarget | null;
+};
 
 const CODE_NAMES: Record<string, string> = {
   ArrowLeft: 'Left',
@@ -338,83 +447,253 @@ export function chordOf(e: Chord): string | null {
   return [...mods, key].join('+');
 }
 
+const MODS = ['Ctrl', 'Alt', 'Shift', 'Meta'];
+
+/** Modifiers in the stored order (Ctrl+Alt+Shift+Meta), whatever came in. */
+function normalize(chord: string): string {
+  const parts = chord.split('+');
+  const key = parts.pop() ?? '';
+  return [...MODS.filter((m) => parts.includes(m)), key].join('+');
+}
+
+/** ⌘ chords macOS (or its standard app menu) takes before the app sees them. */
+const MAC_RESERVED = new Set([
+  'Meta+Q',
+  'Shift+Meta+Q',
+  'Alt+Shift+Meta+Q',
+  'Ctrl+Meta+Q',
+  'Meta+H',
+  'Alt+Meta+H',
+  'Meta+M',
+  'Alt+Meta+M',
+  'Meta+Tab',
+  'Shift+Meta+Tab',
+  'Meta+Space',
+  'Alt+Meta+Space',
+  'Ctrl+Meta+Space',
+  'Meta+Backquote',
+  'Shift+Meta+Backquote',
+  'Ctrl+Meta+F',
+  'Ctrl+Meta+D',
+  'Alt+Meta+D',
+  'Shift+Meta+3',
+  'Shift+Meta+4',
+  'Shift+Meta+5',
+  'Shift+Meta+Slash',
+]);
+
 /**
  * Custom chords must not take keys the shell needs: they need Ctrl+Shift,
  * Alt (with something other than a letter — Alt+letter is readline) or
- * Ctrl+Alt. Returns a reason or null when fine.
+ * Ctrl+Alt. On macOS ⌘ never reaches the shell, so any ⌘ chord is fine
+ * except the ones macOS keeps; elsewhere Meta (Win/Super) belongs to the
+ * system. Returns a reason or null when fine.
  */
-export function validateChord(chord: string): string | null {
+export function validateChord(chord: string, os: Os = OS): string | null {
   const parts = chord.split('+');
   const key = parts[parts.length - 1] ?? '';
-  const has = (m: string) => parts.slice(0, -1).includes(m);
-  if (has('Meta')) return 'Клавиша Meta/Win не поддерживается';
+  const mods = parts.slice(0, -1);
+  const has = (m: string) => mods.includes(m);
+  const mac = os === 'macos';
+  if (!key || mods.some((m) => !MODS.includes(m))) return 'Неизвестное сочетание';
   if (key === 'Escape' || key === 'Enter' || key === 'Backspace')
     return 'Эта клавиша нужна терминалу';
+  if (has('Meta')) {
+    if (!mac) return `Клавиша ${os === 'windows' ? 'Win' : 'Super'} не поддерживается`;
+    if (MAC_RESERVED.has(normalize(chord))) return 'Это сочетание занято macOS';
+    return null;
+  }
   if (has('Ctrl') && (has('Shift') || has('Alt'))) return null;
   if (has('Alt') && !has('Ctrl') && !/^[A-Z]$/.test(key)) return null;
-  if (has('Alt')) return 'Alt+буква занята readline (Alt+B, Alt+F…) — добавьте Ctrl или Shift';
-  return 'Нужен Ctrl+Shift, Ctrl+Alt или Alt (без буквы): иначе клавиша уйдёт из терминала';
+  if (has('Alt'))
+    return mac
+      ? '⌥+буква занята readline (⌥B, ⌥F…) — добавьте ⌘'
+      : 'Alt+буква занята readline (Alt+B, Alt+F…) — добавьте Ctrl или Shift';
+  return mac
+    ? 'Нужен ⌘ (или ⌃⇧, ⌃⌥, ⌥ не с буквой): иначе клавиша уйдёт в терминал'
+    : 'Нужен Ctrl+Shift, Ctrl+Alt или Alt (без буквы): иначе клавиша уйдёт из терминала';
 }
 
-let custom: Record<string, string> = {};
-let index = buildIndex();
+/**
+ * Whether a stored override can be used here. A binding saved on another OS
+ * (⌘T on Linux) is ignored and the action keeps this OS's default.
+ */
+function usable(a: ActionDef, chord: string): boolean {
+  return (
+    chord === 'none' || chord === a.chord || a.also.includes(chord) || validateChord(chord) === null
+  );
+}
 
-function buildIndex(): Map<string, ActionDef> {
+/** True when `overrides` rebinds (or unbinds) the action in a way this OS accepts. */
+export function isRebound(a: ActionDef, overrides: Record<string, string>): boolean {
+  const own = overrides[a.id];
+  return own !== undefined && usable(a, own);
+}
+
+/** Every chord the action answers to under `overrides`; the first is the one to show. */
+export function chordsOf(a: ActionDef, overrides: Record<string, string>): string[] {
+  if (isRebound(a, overrides)) {
+    const own = overrides[a.id]!;
+    return own === 'none' ? [] : [own];
+  }
+  return a.chord ? [a.chord, ...a.also] : [...a.also];
+}
+
+function buildIndex(overrides: Record<string, string>): Map<string, ActionDef> {
   const m = new Map<string, ActionDef>();
   for (const a of ACTIONS) {
-    const chord = custom[a.id] ?? a.chord;
-    if (chord && chord !== 'none' && !m.has(chord)) m.set(chord, a);
+    for (const chord of chordsOf(a, overrides)) if (!m.has(chord)) m.set(chord, a);
   }
   return m;
 }
 
+let custom: Record<string, string> = {};
+let index: Map<string, ActionDef> | null = null;
+let indexOs: Os = OS;
+
+function currentIndex(): Map<string, ActionDef> {
+  if (!index || indexOs !== OS) {
+    index = buildIndex(custom);
+    indexOs = OS;
+  }
+  return index;
+}
+
+let version = 0;
+const listeners = new Set<() => void>();
+
 /** Applies `settings.keybindings` (id → chord, `none` = unbound). */
 export function setCustomBindings(map: Record<string, string> | undefined) {
   custom = { ...(map ?? {}) };
-  index = buildIndex();
+  index = null;
+  version += 1;
+  for (const f of listeners) f();
+}
+
+function subscribe(f: () => void) {
+  listeners.add(f);
+  return () => {
+    listeners.delete(f);
+  };
+}
+
+/** Re-renders the caller when bindings change (for components that show chords). */
+export function useBindings(): number {
+  return useSyncExternalStore(subscribe, () => version);
 }
 
 /** The chord currently bound to an action (custom or default), or null. */
 export function chordFor(id: string): string | null {
-  const c = custom[id] ?? BY_ID.get(id)?.chord ?? null;
-  return c === 'none' ? null : c;
+  const a = BY_ID.get(id);
+  return a ? (chordsOf(a, custom)[0] ?? null) : null;
 }
 
-/** Another action already using `chord`, if any. */
-export function conflictFor(id: string, chord: string): ActionDef | null {
-  const owner = index.get(chord);
+/** `chordFor` written for people (`⇧⌘P`, `Ctrl+Shift+P`), or null when unbound. */
+export function chordLabel(id: string): string | null {
+  const c = chordFor(id);
+  return c ? formatChord(c) : null;
+}
+
+/** Another action already using `chord` (under `overrides`, default: the applied ones). */
+export function conflictFor(
+  id: string,
+  chord: string,
+  overrides?: Record<string, string>,
+): ActionDef | null {
+  const owner = (overrides ? buildIndex(overrides) : currentIndex()).get(chord);
   return owner && owner.id !== id ? owner : null;
 }
 
-export function appShortcut(e: Chord): AppAction | null {
-  const chord = chordOf(e);
-  return chord ? (index.get(chord)?.action ?? null) : null;
+const NON_TEXT_INPUTS = new Set([
+  'button',
+  'checkbox',
+  'color',
+  'file',
+  'hidden',
+  'image',
+  'radio',
+  'range',
+  'reset',
+  'submit',
+]);
+
+/** A text field other than the terminal's own (xterm types into a hidden textarea). */
+function inTextField(target: EventTarget | null | undefined): boolean {
+  if (typeof Element === 'undefined' || !(target instanceof Element)) return false;
+  if (target.closest('.xterm')) return false;
+  if (target instanceof HTMLTextAreaElement) return true;
+  if (target instanceof HTMLInputElement) return !NON_TEXT_INPUTS.has(target.type);
+  return target instanceof HTMLElement && target.isContentEditable === true;
 }
 
-/** Shortcut text for menus and tooltips (follows custom bindings). */
+/** Chords that edit text: inside a text field the field keeps them. */
+const TEXT_EDITING: Record<'mac' | 'pc', RegExp> = {
+  mac: /^(Shift\+)?Meta\+(A|C|V|X|Z|Left|Right|Up|Down)$|^Alt\+(Shift\+)?(Left|Right|Up|Down)$|^(Alt|Meta)\+(Backspace|Delete)$/,
+  pc: /^Ctrl\+(Shift\+)?(A|C|V|X|Z|Y|Left|Right|Home|End|Backspace|Delete)$/,
+};
+
+export function appShortcut(e: Chord): AppAction | null {
+  const chord = chordOf(e);
+  if (!chord) return null;
+  const owner = currentIndex().get(chord);
+  if (!owner) return null;
+  if (
+    inTextField(e.target) &&
+    (owner.action.type === 'copy' ||
+      owner.action.type === 'paste' ||
+      TEXT_EDITING[isMac ? 'mac' : 'pc'].test(chord))
+  )
+    return null;
+  return owner.action;
+}
+
+function label(id: string): string {
+  return chordLabel(id) ?? '—';
+}
+
+/** The modifiers of a chord family plus a word: `Alt+стрелки`, `⌥⌘ стрелки`, `⌘1…9`. */
+function familyLabel(id: string, rest: string): string {
+  const c = chordFor(id);
+  if (!c) return '—';
+  const full = formatChord(c);
+  const key = formatChord(c.split('+').pop() ?? '');
+  const mods = full.slice(0, full.length - key.length);
+  return `${mods}${isMac && /^[^0-9]/.test(rest) ? ' ' : ''}${rest}`;
+}
+
+/** Shortcut text for menus and tooltips (follows custom bindings and the OS). */
 export const SHORTCUT_LABELS = {
   get newTerminal() {
-    return chordFor('newTerminal') ?? '—';
+    return label('newTerminal');
   },
   get closePane() {
-    return chordFor('closePane') ?? '—';
+    return label('closePane');
   },
   get splitRight() {
-    return chordFor('split.right') ?? '—';
+    return label('split.right');
   },
   get splitDown() {
-    return chordFor('split.down') ?? '—';
+    return label('split.down');
   },
   get renameTab() {
-    return chordFor('renameTab') ?? '—';
+    return label('renameTab');
   },
   get saveWorkspace() {
-    return chordFor('saveWorkspace') ?? '—';
+    return label('saveWorkspace');
   },
   get palette() {
-    return chordFor('palette') ?? '—';
+    return label('palette');
   },
-  focusPane: 'Alt+стрелки',
-  resizePane: 'Alt+Shift+стрелки',
-  gotoTab: 'Alt+1…9',
+  get settings() {
+    return label('settings');
+  },
+  get focusPane() {
+    return familyLabel('focusPane.left', 'стрелки');
+  },
+  get resizePane() {
+    return familyLabel('resizePane.left', 'стрелки');
+  },
+  get gotoTab() {
+    return familyLabel('gotoTab.1', '1…9');
+  },
 };

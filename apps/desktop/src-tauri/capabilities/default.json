@@ -7,6 +7,12 @@
   ],
   "permissions": [
     "core:event:default",
+    "core:window:allow-set-title",
+    "core:window:allow-destroy",
+    "dialog:allow-open",
+    "dialog:allow-save",
+    "dialog:allow-message",
+    "notification:default",
     "allow-app-info",
     "allow-settings-get",
     "allow-settings-save",

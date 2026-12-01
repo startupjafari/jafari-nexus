@@ -3,7 +3,7 @@ name = "jafari-nexus-desktop"
 description = "Nexus Desktop: Tauri 2 shell. A thin adapter from typed IPC to jafari-core — no business logic here (ADR-0009)."
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+rust-version = "1.94" # tauri-plugin-dialog 2.9 (rfd, tauri-plugin-fs) needs 1.94
 license.workspace = true
 publish.workspace = true
 default-run = "jafari-nexus"
@@ -27,6 +27,10 @@ serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
 uuid.workspace = true
+tauri-plugin-window-state = "2.4"
+tauri-plugin-single-instance = "2.4"
+tauri-plugin-dialog = "2.9"
+tauri-plugin-notification = "~2.4"
 
 [dev-dependencies]
 tauri = { version = "2.13", features = ["test"] }

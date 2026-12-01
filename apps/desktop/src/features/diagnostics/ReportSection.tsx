@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { FileText } from 'lucide-react';
+import { FileText, FolderOpen } from 'lucide-react';
 
 import { Button } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
 import { Field, TextInput } from '../../components/Field';
 import { api } from '../../ipc/api';
+import { openDirectory } from '../../ipc/dialog';
 import { describeError } from '../../ipc/errors';
 import { toast } from '../../stores/toasts';
 import { Row, Section } from '../settings/SettingsView';
@@ -82,12 +83,33 @@ export function ReportSection() {
 function ExportForm({ mask, onDone }: { mask: boolean; onDone: () => void }) {
   const [dir, setDir] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
   useEffect(() => {
     api.localHome().then(
       (h) => setDir((d) => d || h),
       () => {},
     );
   }, []);
+
+  // The native dialog only returns a folder; the core writes the report there.
+  async function browse() {
+    setPicking(true);
+    try {
+      const picked = await openDirectory({
+        title: 'Папка для отчёта диагностики',
+        defaultPath: dir.trim(),
+      });
+      if (picked) {
+        setDir(picked);
+        setError(null);
+      }
+    } catch (err) {
+      setError(describeError(err));
+    } finally {
+      setPicking(false);
+    }
+  }
+
   return (
     <form
       className="flex flex-col gap-3"
@@ -104,12 +126,22 @@ function ExportForm({ mask, onDone }: { mask: boolean; onDone: () => void }) {
     >
       <Field label="Папка назначения (полный путь)" error={error} hint="Создаётся новый файл .md">
         {(id) => (
-          <TextInput
-            id={id}
-            className="w-full font-mono"
-            value={dir}
-            onChange={(e) => setDir(e.target.value)}
-          />
+          <div className="flex gap-2">
+            <TextInput
+              id={id}
+              className="min-w-0 flex-1 font-mono"
+              value={dir}
+              onChange={(e) => setDir(e.target.value)}
+            />
+            <Button
+              icon={<FolderOpen size={14} />}
+              busy={picking}
+              title="Выбрать папку"
+              onClick={() => void browse()}
+            >
+              Выбрать…
+            </Button>
+          </div>
         )}
       </Field>
       <div className="flex justify-end gap-2">

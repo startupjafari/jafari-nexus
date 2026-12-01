@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Download,
   Folder,
+  FolderOpen,
   Layers,
   Pencil,
   Play,
@@ -24,11 +25,13 @@ import { Badge } from '../../shared/ui/badge';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { Textarea } from '../../shared/ui/textarea';
 import { api } from '../../ipc/api';
+import { openFile, saveFile } from '../../ipc/dialog';
 import { describeError, toIpcError } from '../../ipc/errors';
 import { useSnippets } from '../../stores/snippets';
 import { toast } from '../../stores/toasts';
 import { startSnippet } from './run';
 import { matchesSnippet, parseVars } from './vars';
+import { chordLabel } from '../../app/shortcuts';
 import { Checkbox } from '../../shared/ui/checkbox';
 import { useCreateRequest } from '../../stores/ui';
 
@@ -43,6 +46,7 @@ const toInput = (s: Snippet): SnippetInput => ({
 });
 
 export function SnippetsView() {
+  const pickerChord = chordLabel('snippetPicker');
   const { snippets, load } = useSnippets();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string | null>(null);
@@ -154,7 +158,7 @@ export function SnippetsView() {
               <EmptyState
                 icon={<TextCursorInput size={22} />}
                 title="Сниппетов пока нет"
-                description="Сохраняйте частые команды с переменными {{имя}} и вставляйте их в любой терминал — Ctrl+Shift+L."
+                description={`Сохраняйте частые команды с переменными {{имя}} и вставляйте их в любой терминал${pickerChord ? ` — ${pickerChord}` : ''}.`}
                 action={
                   <Button
                     variant="primary"
@@ -436,15 +440,39 @@ function SnippetForm({
   );
 }
 
+const SNIPPET_FILES = [{ name: 'Сниппеты Nexus (JSON)', extensions: ['json'] }];
+
 function TransferForm({ mode, onDone }: { mode: 'import' | 'export'; onDone: () => void }) {
   const [path, setPath] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
   useEffect(() => {
     api.localHome().then(
       (home) => setPath((p) => p || `${home.replace(/[\\/]$/, '')}/nexus-snippets.json`),
       () => {},
     );
   }, []);
+
+  // The native dialog only returns a path; the core reads or writes the file.
+  async function browse() {
+    setPicking(true);
+    try {
+      const opts = { defaultPath: path.trim(), filters: SNIPPET_FILES };
+      const picked =
+        mode === 'import'
+          ? await openFile({ ...opts, title: 'Импорт сниппетов' })
+          : await saveFile({ ...opts, title: 'Экспорт сниппетов' });
+      if (picked) {
+        setPath(picked);
+        setError(null);
+      }
+    } catch (err) {
+      setError(describeError(err));
+    } finally {
+      setPicking(false);
+    }
+  }
+
   return (
     <form
       className="flex flex-col gap-3"
@@ -475,12 +503,22 @@ function TransferForm({ mode, onDone }: { mode: 'import' | 'export'; onDone: () 
         }
       >
         {(id) => (
-          <TextInput
-            id={id}
-            className="w-full font-mono"
-            value={path}
-            onChange={(e) => setPath(e.target.value)}
-          />
+          <div className="flex gap-2">
+            <TextInput
+              id={id}
+              className="min-w-0 flex-1 font-mono"
+              value={path}
+              onChange={(e) => setPath(e.target.value)}
+            />
+            <Button
+              icon={<FolderOpen size={14} />}
+              busy={picking}
+              title={mode === 'import' ? 'Выбрать файл для импорта' : 'Выбрать, куда сохранить'}
+              onClick={() => void browse()}
+            >
+              Выбрать…
+            </Button>
+          </div>
         )}
       </Field>
       <div className="flex justify-end gap-2">

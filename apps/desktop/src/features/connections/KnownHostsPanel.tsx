@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Download, ShieldCheck, Trash2 } from 'lucide-react';
+import { Download, FolderOpen, ShieldCheck, Trash2 } from 'lucide-react';
 
 import { Button, IconButton } from '../../components/Button';
 import { TextInput } from '../../components/Field';
 import { api } from '../../ipc/api';
+import { openFile } from '../../ipc/dialog';
 import { describeError } from '../../ipc/errors';
 import { useProfiles } from '../../stores/profiles';
 import { toast } from '../../stores/toasts';
@@ -14,10 +15,29 @@ export function KnownHostsPanel() {
   const { knownHosts, loadKnownHosts } = useProfiles();
   const [path, setPath] = useState('');
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
 
   useEffect(() => {
     loadKnownHosts().catch((e) => toast.error(describeError(e)));
   }, [loadKnownHosts]);
+
+  // Picking only fills the field: importing trusts keys, so it stays a separate click.
+  async function browse() {
+    setPicking(true);
+    try {
+      let defaultPath = path.trim();
+      if (!defaultPath) {
+        const home = await api.localHome().catch(() => null);
+        if (home) defaultPath = `${home.replace(/[\\/]+$/, '')}/.ssh/known_hosts`;
+      }
+      const picked = await openFile({ title: 'Файл known_hosts для импорта', defaultPath });
+      if (picked) setPath(picked);
+    } catch (e) {
+      toast.error(describeError(e));
+    } finally {
+      setPicking(false);
+    }
+  }
 
   async function importFile() {
     setBusy(true);
@@ -50,6 +70,14 @@ export function KnownHostsPanel() {
           value={path}
           onChange={(e) => setPath(e.target.value)}
         />
+        <Button
+          icon={<FolderOpen size={14} />}
+          busy={picking}
+          title="Выбрать файл known_hosts"
+          onClick={() => void browse()}
+        >
+          Выбрать…
+        </Button>
         <Button icon={<Download size={14} />} busy={busy} onClick={() => void importFile()}>
           Импортировать
         </Button>

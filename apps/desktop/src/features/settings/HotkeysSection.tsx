@@ -2,7 +2,16 @@ import { useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 
 import { Button, IconButton } from '../../components/Button';
-import { ACTIONS, chordOf, validateChord, type ActionDef } from '../../app/shortcuts';
+import { formatChord, isMac } from '../../app/platform';
+import {
+  ACTIONS,
+  chordOf,
+  chordsOf,
+  conflictFor,
+  isRebound,
+  validateChord,
+  type ActionDef,
+} from '../../app/shortcuts';
 import { Section } from './SettingsView';
 
 /** List and rebind every shortcut; conflicts and shell-reserved keys are refused. */
@@ -22,12 +31,7 @@ export function HotkeysSection({
     );
   const groups = [...new Set(ACTIONS.map((a) => a.group))];
   // From `value` itself, so the list is right before the app re-reads settings.
-  const chordFor = (a: ActionDef) => {
-    const c = value[a.id] ?? a.chord;
-    return c === 'none' ? null : c;
-  };
-  const conflictFor = (id: string, chord: string) =>
-    ACTIONS.find((o) => o.id !== id && chordFor(o) === chord) ?? null;
+  // A binding saved on another OS is ignored there (the default applies).
 
   const assign = (a: ActionDef, chord: string | null) => {
     const next = { ...value };
@@ -43,8 +47,9 @@ export function HotkeysSection({
     >
       <div className="flex items-center justify-between gap-4 px-5 py-3">
         <p className="text-xs text-muted-foreground">
-          Нажмите «Изменить», затем сочетание. Нужен Ctrl+Shift, Ctrl+Alt или Alt (не с буквой) —
-          остальное нужно терминалу.
+          {isMac
+            ? 'Нажмите «Изменить», затем сочетание. Лучше всего с ⌘: он никогда не уходит в терминал. Без ⌘ нужен ⌃⇧, ⌃⌥ или ⌥ (не с буквой).'
+            : 'Нажмите «Изменить», затем сочетание. Нужен Ctrl+Shift, Ctrl+Alt или Alt (не с буквой) — остальное нужно терминалу.'}
         </p>
         <Button size="sm" disabled={Object.keys(value).length === 0} onClick={() => onChange({})}>
           Сбросить все
@@ -57,8 +62,8 @@ export function HotkeysSection({
           </p>
           <ul className="flex flex-col" aria-label={g}>
             {ACTIONS.filter((a) => a.group === g).map((a) => {
-              const chord = chordFor(a);
-              const custom = a.id in value;
+              const chords = chordsOf(a, value);
+              const custom = isRebound(a, value);
               return (
                 <li
                   key={a.id}
@@ -77,15 +82,25 @@ export function HotkeysSection({
                       onKeyDown={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
-                        if (e.key === 'Escape' && !e.ctrlKey && !e.altKey && !e.shiftKey)
+                        if (
+                          e.key === 'Escape' &&
+                          !e.ctrlKey &&
+                          !e.altKey &&
+                          !e.shiftKey &&
+                          !e.metaKey
+                        )
                           return setCapturing(null);
                         const c = chordOf(e);
                         if (!c) return;
                         const bad = validateChord(c);
-                        const owner = conflictFor(a.id, c);
-                        if (bad) return setError({ id: a.id, text: `${c}: ${bad}` });
+                        const owner = conflictFor(a.id, c, value);
+                        const shown = formatChord(c);
+                        if (bad) return setError({ id: a.id, text: `${shown}: ${bad}` });
                         if (owner)
-                          return setError({ id: a.id, text: `${c} уже занято: «${owner.label}»` });
+                          return setError({
+                            id: a.id,
+                            text: `${shown} уже занято: «${owner.label}»`,
+                          });
                         setError(null);
                         setCapturing(null);
                         assign(a, c);
@@ -93,11 +108,18 @@ export function HotkeysSection({
                       }}
                     />
                   ) : (
-                    <kbd
-                      className={`rounded-md px-2 py-0.5 font-sans text-[11px] font-medium ring-1 ${custom ? 'bg-primary/10 text-primary ring-primary/30' : 'bg-muted text-muted-foreground ring-foreground/10'}`}
-                    >
-                      {chord ?? 'не назначено'}
-                    </kbd>
+                    <span className="flex flex-wrap items-center gap-1">
+                      {(chords.length ? chords.map((c) => formatChord(c)) : ['не назначено']).map(
+                        (text) => (
+                          <kbd
+                            key={text}
+                            className={`rounded-md px-2 py-0.5 font-sans text-[11px] font-medium ring-1 ${custom ? 'bg-primary/10 text-primary ring-primary/30' : 'bg-muted text-muted-foreground ring-foreground/10'}`}
+                          >
+                            {text}
+                          </kbd>
+                        ),
+                      )}
+                    </span>
                   )}
                   <Button
                     size="sm"
@@ -113,7 +135,7 @@ export function HotkeysSection({
                   <Button
                     size="sm"
                     variant="ghost"
-                    disabled={!chord}
+                    disabled={chords.length === 0}
                     onClick={() => assign(a, null)}
                   >
                     Убрать

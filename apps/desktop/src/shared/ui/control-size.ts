@@ -29,19 +29,18 @@ export const CONTROL_SQUARE: Record<ControlSize, string> = {
   xl: "size-11 gap-0 px-0 [&_svg:not([class*='size-'])]:size-5",
 };
 
-// Поля ввода и селекты: та же высота, но свои отступы и `text-base` на мобильном
-// (иначе iOS зумит страницу при фокусе), сжимающийся до `text-sm` от md.
+// Поля ввода и селекты: та же высота, но свои отступы.
 export const FIELD_SIZE: Record<ControlSize, string> = {
   sm: 'h-8 px-3 text-sm',
   md: 'h-9 px-3 text-sm',
-  lg: 'h-10 px-3.5 text-base md:text-sm',
-  xl: 'h-11 px-3.5 text-base md:text-sm',
+  lg: 'h-10 px-3.5 text-sm',
+  xl: 'h-11 px-3.5 text-sm',
 };
 
 // Многострочное поле: высота задаётся содержимым, шкала задаёт минимум.
 export const AREA_SIZE: Record<ControlSize, string> = {
   sm: 'min-h-16 px-3 py-2 text-sm',
   md: 'min-h-20 px-3 py-2 text-sm',
-  lg: 'min-h-24 px-3.5 py-2.5 text-base md:text-sm',
-  xl: 'min-h-32 px-3.5 py-3 text-base md:text-sm',
+  lg: 'min-h-24 px-3.5 py-2.5 text-sm',
+  xl: 'min-h-32 px-3.5 py-3 text-sm',
 };

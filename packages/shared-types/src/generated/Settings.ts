@@ -7,7 +7,11 @@ export type Settings = { theme: Theme, terminal: TerminalSettings,
 /**
  * Reopen the last tabs and panes on start (SSH panes wait for the user).
  */
-restoreOnStartup: boolean, sessionLogging: SessionLogSettings, 
+restoreOnStartup: boolean, 
+/**
+ * Ask before closing the window while terminal or SSH sessions are live.
+ */
+confirmCloseWithSessions: boolean, sessionLogging: SessionLogSettings, 
 /**
  * Custom shortcuts: action id → chord (`Ctrl+Shift+T`). Missing = default.
  */

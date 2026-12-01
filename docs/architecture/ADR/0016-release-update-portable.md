@@ -46,7 +46,9 @@
 ### Portable Mode
 - Включается файлом `nexus-portable` рядом с исполняемым файлом. Все данные — в
   `nexus-data/` там же: база, vault, логи сессий и приложения, хранилище WebView
-  (`nexus-data/webview`). Порядок выбора каталога: `JAFARI_NEXUS_HOME` → Portable →
+  (`nexus-data/webview`), геометрия окна (`nexus-data/data/window-state.json`,
+  ADR-0018; плагин `window-state` при сохранении всё равно создаёт пустой каталог
+  конфигурации ОС — приложение удаляет его на выходе, если сам его создал). Порядок выбора каталога: `JAFARI_NEXUS_HOME` → Portable →
   каталоги ОС.
 - **OS keychain в Portable Mode не используется**: секреты сохраняются только в vault с
   мастер-паролем (Argon2id + XChaCha20-Poly1305), который лежит рядом с данными (T23).

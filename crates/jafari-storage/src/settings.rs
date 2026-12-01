@@ -16,9 +16,11 @@ const KEY: &str = "app.settings";
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum Theme {
-    #[default]
     Dark,
     Light,
+    /// Follows the OS light/dark preference, live. The default for new
+    /// installs; saved settings keep whatever the user had.
+    #[default]
     System,
 }
 
@@ -30,6 +32,8 @@ pub struct Settings {
     pub terminal: TerminalSettings,
     /// Reopen the last tabs and panes on start (SSH panes wait for the user).
     pub restore_on_startup: bool,
+    /// Ask before closing the window while terminal or SSH sessions are live.
+    pub confirm_close_with_sessions: bool,
     pub session_logging: SessionLogSettings,
     /// Custom shortcuts: action id → chord (`Ctrl+Shift+T`). Missing = default.
     #[ts(type = "Record<string, string>")]
@@ -65,9 +69,10 @@ impl Default for SessionLogSettings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            theme: Theme::Dark,
+            theme: Theme::System,
             terminal: TerminalSettings::default(),
             restore_on_startup: true,
+            confirm_close_with_sessions: true,
             session_logging: SessionLogSettings::default(),
             keybindings: Default::default(),
         }
@@ -300,6 +305,40 @@ mod tests {
             s.save_settings(&ok).unwrap().keybindings["newTerminal"],
             "Ctrl+Alt+T"
         );
+    }
+
+    #[test]
+    fn new_installs_follow_the_system_theme_and_ask_before_closing() {
+        let s = Storage::open_in_memory().unwrap();
+        let fresh = s.load_settings().unwrap();
+        assert_eq!(fresh.theme, Theme::System);
+        assert!(fresh.confirm_close_with_sessions);
+        let mut off = fresh;
+        off.confirm_close_with_sessions = false;
+        assert!(!s.save_settings(&off).unwrap().confirm_close_with_sessions);
+        assert!(!s.load_settings().unwrap().confirm_close_with_sessions);
+    }
+
+    #[test]
+    fn settings_saved_by_an_older_build_keep_their_theme() {
+        // The full document an older build wrote: explicit dark theme, no
+        // close confirmation field yet.
+        let s = Storage::open_in_memory().unwrap();
+        s.conn()
+            .execute(
+                "INSERT INTO settings (key, value, updated_at) VALUES (?1, ?2, 0)",
+                params![
+                    KEY,
+                    r#"{"theme":"dark","terminal":{"fontSize":14},"restoreOnStartup":false,
+                        "sessionLogging":{"autoLog":false},"keybindings":{}}"#
+                ],
+            )
+            .unwrap();
+        let loaded = s.load_settings().unwrap();
+        assert_eq!(loaded.theme, Theme::Dark, "a saved choice is not reset");
+        assert!(!loaded.restore_on_startup);
+        assert_eq!(loaded.terminal.font_size, 14);
+        assert!(loaded.confirm_close_with_sessions, "new field: its default");
     }
 
     #[test]

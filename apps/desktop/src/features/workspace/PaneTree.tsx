@@ -133,16 +133,21 @@ function PaneView({ tab, paneId, multi }: { tab: TabState; paneId: string; multi
           {starting ? (
             <>
               <Loader2 size={22} className="animate-spin text-primary" />
-              <p className="text-[13px]">Запуск {specLabel(pane.spec)}…</p>
+              <p className="text-sm">Запуск {specLabel(pane.spec)}…</p>
             </>
           ) : (
             <>
-              <Globe size={24} className="text-muted-foreground/70" />
-              <p className="text-[13px]">
-                {pane.spec.type === 'ssh'
-                  ? `SSH: ${specLabel(pane.spec)} — не подключено`
-                  : 'Сессия не запущена'}
-              </p>
+              <span className="flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+                <Globe size={22} />
+              </span>
+              <div className="flex flex-col items-center gap-0.5">
+                <p className="text-sm font-semibold text-foreground">
+                  {pane.spec.type === 'ssh' ? specLabel(pane.spec) : 'Сессия не запущена'}
+                </p>
+                <p className="text-xs">
+                  {pane.spec.type === 'ssh' ? 'SSH-сессия не подключена' : 'Локальный терминал'}
+                </p>
+              </div>
               <Button
                 variant="primary"
                 icon={<Play size={13} />}

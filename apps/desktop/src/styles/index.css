@@ -551,7 +551,7 @@ summary {
   --shadow-float: 0 12px 32px -8px oklch(0.2 0.02 264 / 0.18), 0 2px 6px oklch(0.2 0.02 264 / 0.06);
 }
 .dark {
-  --terminal-bg: #0f1219;
+  --terminal-bg: #0f1115;
   --terminal-fg: #e4e8ef;
   --shadow-float: 0 16px 40px -8px oklch(0 0 0 / 0.55), 0 2px 8px oklch(0 0 0 / 0.3);
 }

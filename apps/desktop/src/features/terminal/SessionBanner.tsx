@@ -208,30 +208,35 @@ export function HostKeyDialog({
         </>
       }
     >
-      <div className="flex flex-col gap-3 text-[13px]">
-        <p>
-          Подлинность сервера{' '}
-          <b className="font-mono">
-            {String(d.host)}:{String(d.port)}
-          </b>
-          {d.viaJump === true && ' (jump host)'} ещё не подтверждена. Сверьте отпечаток с выводом
-          <code className="mx-1 rounded bg-muted px-1 font-mono text-xs">
-            ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub
-          </code>
-          на сервере.
+      <div className="flex flex-col gap-4 text-sm">
+        <p className="flex gap-3">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-warning/15 text-warning">
+            <ShieldAlert size={18} />
+          </span>
+          <span>
+            Подлинность сервера{' '}
+            <b className="font-mono">
+              {String(d.host)}:{String(d.port)}
+            </b>
+            {d.viaJump === true && ' (jump host)'} ещё не подтверждена. Сверьте отпечаток с выводом
+            <code className="mx-1 rounded-lg bg-muted px-1 font-mono text-xs">
+              ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub
+            </code>
+            на сервере.
+          </span>
         </p>
         {otherAlgo && (
-          <p className="rounded border border-warning/40 bg-warning/10 p-2 text-xs">
+          <p className="rounded-xl bg-warning/10 px-3 py-2.5 text-warning-foreground dark:text-foreground text-xs">
             Для этого хоста уже сохранён ключ другого типа (
             {verification?.knownFingerprints?.join(', ')}). Сервер предъявил новый алгоритм —
             убедитесь, что это ожидаемо.
           </p>
         )}
-        <dl className="grid grid-cols-[110px_1fr] gap-y-1 rounded border border-border bg-muted p-3">
-          <dt className="text-muted-foreground">Алгоритм</dt>
-          <dd className="font-mono text-xs">{String(d.algorithm)}</dd>
-          <dt className="text-muted-foreground">Отпечаток</dt>
-          <dd className="font-mono text-xs break-all" data-selectable>
+        <dl className="grid grid-cols-[96px_1fr] items-baseline gap-x-3 gap-y-2 rounded-xl bg-muted px-4 py-3">
+          <dt className="text-xs text-muted-foreground">Алгоритм</dt>
+          <dd className="font-mono text-[13px]">{String(d.algorithm)}</dd>
+          <dt className="text-xs text-muted-foreground">Отпечаток</dt>
+          <dd className="font-mono text-[13px] font-medium break-all" data-selectable>
             {String(d.fingerprint)}
           </dd>
         </dl>

@@ -3,10 +3,10 @@ import type { ITheme } from '@xterm/xterm';
 /** Terminal palettes matching the StudentHub tokens (`--terminal-bg`, primary blue). */
 export const TERMINAL_THEMES: Record<'dark' | 'light', ITheme> = {
   dark: {
-    background: '#0f1219',
+    background: '#0f1115',
     foreground: '#e4e8ef',
     cursor: '#5b8def',
-    cursorAccent: '#0f1219',
+    cursorAccent: '#0f1115',
     selectionBackground: 'rgba(91, 141, 239, 0.32)',
     black: '#1b2030',
     red: '#f87171',

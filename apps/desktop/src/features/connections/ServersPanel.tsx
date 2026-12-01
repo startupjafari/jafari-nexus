@@ -12,7 +12,7 @@ import { useGroups } from '../../stores/groups';
 import { useProfiles } from '../../stores/profiles';
 import { useLayout } from '../../stores/layout';
 import { toast } from '../../stores/toasts';
-import { useUi } from '../../stores/ui';
+import { useUi, useCreateRequest } from '../../stores/ui';
 import { ProfileDialog } from './ProfileDialog';
 
 const AUTH_LABEL = { password: 'пароль', key: 'ключ', agent: 'agent' } as const;
@@ -21,6 +21,7 @@ export function ServersPanel() {
   const { profiles, loaded, remove } = useProfiles();
   const groups = useGroups((s) => s.groups);
   const [editing, setEditing] = useState<SshProfile | null | 'new'>(null);
+  useCreateRequest('server', () => setEditing('new'));
   const [deleting, setDeleting] = useState<SshProfile | null>(null);
 
   async function connect(p: SshProfile) {

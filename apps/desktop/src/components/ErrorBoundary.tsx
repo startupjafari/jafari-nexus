@@ -33,7 +33,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
         </p>
         <button
           type="button"
-          className="h-8 rounded bg-primary px-3 text-primary-foreground"
+          className="h-8 rounded-lg bg-primary px-3 text-primary-foreground"
           onClick={() => location.reload()}
         >
           Перезагрузить интерфейс

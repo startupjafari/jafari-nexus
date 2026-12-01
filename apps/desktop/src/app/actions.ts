@@ -66,6 +66,9 @@ export async function runAction(action: AppAction): Promise<void> {
     case 'palette':
       useUi.getState().setPalette(true);
       return;
+    case 'create':
+      useUi.getState().requestCreate(action.what);
+      return;
     case 'search': {
       const sid = activeSessionId();
       if (!sid) return toast.info('Нет открытого терминала');

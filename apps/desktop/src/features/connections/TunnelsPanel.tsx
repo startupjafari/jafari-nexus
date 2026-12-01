@@ -20,6 +20,7 @@ import { CredentialDialog, HostKeyDialog } from '../terminal/SessionBanner';
 import { Choice } from '../../components/Choice';
 import { Checkbox } from '../../shared/ui/checkbox';
 import { EmptyState } from '../../shared/ui/empty-state';
+import { useCreateRequest } from '../../stores/ui';
 
 const KIND_LABEL: Record<TunnelType, string> = {
   local: 'Local (L)',
@@ -49,6 +50,7 @@ export function TunnelsPanel() {
   const { tunnels, statuses, load } = useTunnels();
   const profiles = useProfiles((s) => s.profiles);
   const [editing, setEditing] = useState<TunnelProfile | null | 'new'>(null);
+  useCreateRequest('tunnel', () => setEditing('new'));
   const [deleting, setDeleting] = useState<TunnelProfile | null>(null);
   const [prompt, setPrompt] = useState<{
     tunnel: TunnelProfile;
@@ -458,7 +460,7 @@ function TunnelForm({ initial, onDone }: { initial: TunnelProfile | null; onDone
       {!isLoopback(v.bindHost) && (
         <p
           role="alert"
-          className="col-span-6 rounded border border-warning/40 bg-warning/10 p-2 text-xs"
+          className="col-span-6 rounded-xl bg-warning/10 px-3 py-2.5 text-warning-foreground dark:text-foreground text-xs"
         >
           Адрес {v.bindHost} не loopback: туннель будет доступен{' '}
           {localListen

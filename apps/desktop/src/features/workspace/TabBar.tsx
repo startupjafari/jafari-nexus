@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 
 import { SHORTCUT_LABELS } from '../../app/shortcuts';
+import { cn } from '../../shared/lib/utils';
 import { MenuButton, type MenuEntry } from '../../components/Menu';
 import { api } from '../../ipc/api';
 import { useLayout } from '../../stores/layout';
@@ -199,11 +200,11 @@ export function TabBar() {
   };
 
   return (
-    <div className="flex h-10 shrink-0 items-end gap-1 border-b border-border bg-card px-2">
+    <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border bg-sidebar px-2">
       <div
         role="tablist"
         aria-label="Вкладки"
-        className="flex min-w-0 flex-1 items-end gap-0.5 overflow-x-auto"
+        className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [&::-webkit-scrollbar]:hidden"
       >
         {layout.tabs.map((tab, index) => {
           const active = tab.id === layout.activeTab;
@@ -237,15 +238,17 @@ export function TabBar() {
               onClick={() => store.activateTab(tab.id)}
               onDoubleClick={() => setRenaming(tab.id)}
               onAuxClick={(e) => e.button === 1 && !tab.pinned && void store.closeTab(tab.id)}
-              className={`group relative flex h-8 max-w-60 min-w-0 cursor-default items-center gap-1.5 rounded-t-md border border-b-0 px-2.5 text-[13px] ${
+              className={cn(
+                'group relative flex h-8 max-w-60 min-w-0 shrink-0 cursor-default items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors outline-none focus-visible:ring-4 focus-visible:ring-ring/20',
                 active
-                  ? 'border-border bg-terminal text-foreground'
-                  : 'border-transparent text-muted-foreground hover:bg-muted hover:text-foreground'
-              } ${dragging === tab.id ? 'opacity-50' : ''}`}
+                  ? 'bg-card text-foreground shadow-sm ring-1 ring-foreground/10'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                dragging === tab.id && 'opacity-50',
+              )}
             >
               {tab.color && (
                 <span
-                  className="absolute top-0 right-2 left-2 h-0.5 rounded-b"
+                  className="absolute right-2.5 bottom-0 left-2.5 h-0.5 rounded-t-full"
                   style={{ background: tab.color }}
                 />
               )}
@@ -253,9 +256,9 @@ export function TabBar() {
                 <Pin size={11} className="shrink-0 text-primary" aria-label="Закреплена" />
               )}
               {pane?.spec.type === 'ssh' ? (
-                <Globe size={12} className="shrink-0 text-primary" aria-hidden />
+                <Globe size={14} className="shrink-0 text-primary" aria-hidden />
               ) : (
-                <SquareTerminal size={12} className="shrink-0 text-muted-foreground" aria-hidden />
+                <SquareTerminal size={14} className="shrink-0 text-muted-foreground" aria-hidden />
               )}
               <span
                 className={`size-1.5 shrink-0 rounded-full ${session ? (STATE_DOT[session.state] ?? 'bg-muted-foreground/50') : 'bg-muted-foreground/50'}`}
@@ -281,20 +284,20 @@ export function TabBar() {
                   role="img"
                   aria-label="Идёт запись лога"
                   title="Идёт запись лога"
-                  className="rounded bg-destructive/15 px-1 text-[9px] font-semibold text-destructive"
+                  className="rounded-md bg-destructive/15 px-1 text-[9px] font-semibold text-destructive"
                 >
                   REC
                 </span>
               )}
               {count > 1 && (
-                <span className="rounded bg-accent px-1 text-[10px] text-muted-foreground">
+                <span className="rounded-md bg-muted px-1.5 text-[10px] text-muted-foreground tabular-nums">
                   {count}
                 </span>
               )}
               <MenuButton
                 label={`Меню вкладки «${title}»`}
                 items={() => tabMenu(tab)}
-                className="rounded p-0.5 text-muted-foreground/70 opacity-0 group-hover:opacity-100 hover:bg-accent hover:text-foreground focus:opacity-100"
+                className="rounded-md p-0.5 text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-accent hover:text-foreground focus:opacity-100"
               >
                 <MoreHorizontal size={12} />
               </MenuButton>
@@ -307,7 +310,7 @@ export function TabBar() {
                     e.stopPropagation();
                     void store.closeTab(tab.id);
                   }}
-                  className="rounded p-0.5 text-muted-foreground/70 opacity-0 group-hover:opacity-100 group-aria-selected:opacity-100 hover:bg-accent hover:text-foreground"
+                  className="rounded-md p-0.5 text-muted-foreground opacity-0 group-hover:opacity-100 group-aria-selected:opacity-100 hover:bg-accent hover:text-foreground"
                 >
                   <X size={12} />
                 </button>
@@ -316,14 +319,14 @@ export function TabBar() {
           );
         })}
       </div>
-      <div className="flex items-center gap-1 pb-1">
+      <div className="flex items-center gap-1">
         <MenuButton
           label={`Новая вкладка (${SHORTCUT_LABELS.newTerminal} — терминал по умолчанию)`}
           items={newTabItems}
           align="right"
-          className="flex size-7 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-expanded:bg-muted"
         >
-          <Plus size={15} />
+          <Plus size={16} />
         </MenuButton>
         <WorkspaceMenu />
       </div>
@@ -358,7 +361,7 @@ function RenameInput({
         if (e.key === 'Escape') onDone(null);
       }}
       onBlur={() => onDone(value)}
-      className="h-6 w-36 rounded border border-primary bg-muted px-1 text-[13px] text-foreground focus:outline-none"
+      className="h-6 w-36 rounded-lg border border-primary bg-muted px-1 text-[13px] text-foreground focus:outline-none"
     />
   );
 }

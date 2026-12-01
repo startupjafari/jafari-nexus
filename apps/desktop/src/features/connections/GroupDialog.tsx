@@ -134,7 +134,7 @@ function GroupForm({
               aria-label={`Значок ${key}`}
               aria-pressed={icon === key}
               onClick={() => setIcon(key)}
-              className={`flex size-8 items-center justify-center rounded border ${
+              className={`flex size-8 items-center justify-center rounded-lg border ${
                 icon === key ? 'border-primary bg-primary/10' : 'border-border hover:border-input'
               }`}
             >

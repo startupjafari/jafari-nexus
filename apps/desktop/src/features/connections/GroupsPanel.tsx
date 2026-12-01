@@ -10,10 +10,12 @@ import { useGroups } from '../../stores/groups';
 import { toast } from '../../stores/toasts';
 import { GroupDialog } from './GroupDialog';
 import { EmptyState } from '../../shared/ui/empty-state';
+import { useCreateRequest } from '../../stores/ui';
 
 export function GroupsPanel() {
   const { groups, loaded, create, update, remove, move } = useGroups();
   const [editing, setEditing] = useState<ConnectionGroup | null | 'new'>(null);
+  useCreateRequest('group', () => setEditing('new'));
   const [deleting, setDeleting] = useState<ConnectionGroup | null>(null);
   const [busy, setBusy] = useState(false);
 

@@ -27,7 +27,7 @@ export function PasteConfirm() {
       </p>
       {preview && (
         <pre
-          className="max-h-56 overflow-auto rounded border border-border bg-muted p-2 font-mono text-xs whitespace-pre-wrap"
+          className="max-h-56 overflow-auto rounded-xl bg-muted p-2 font-mono text-xs whitespace-pre-wrap"
           data-selectable
         >
           {preview.lines.join('\n')}

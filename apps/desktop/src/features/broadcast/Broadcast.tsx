@@ -56,14 +56,14 @@ function Picker() {
         включая Enter, Ctrl+C и вставки. Сниппеты тоже. Остальные сессии ничего не получат.
       </p>
       {live.length < 2 ? (
-        <p className="rounded border border-dashed border-border p-4 text-center text-muted-foreground">
+        <p className="rounded-xl border border-dashed border-border p-6 text-center text-muted-foreground">
           Нужно хотя бы две подключённые сессии.
         </p>
       ) : (
         <ul className="flex max-h-64 flex-col gap-1 overflow-auto" aria-label="Сессии">
           {live.map((s) => (
             <li key={s.id}>
-              <label className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 hover:bg-muted">
+              <label className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-muted">
                 <Checkbox checked={chosen.includes(s.id)} onCheckedChange={() => toggle(s.id)} />
                 <span className="min-w-0 truncate">
                   {where[s.id]?.label ?? sessionTitle(s.id) ?? s.title}

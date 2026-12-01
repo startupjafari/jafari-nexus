@@ -27,7 +27,8 @@ export type AppAction =
   | { type: 'snippetPicker' }
   | { type: 'broadcast' }
   | { type: 'toggleLogging' }
-  | { type: 'history' };
+  | { type: 'history' }
+  | { type: 'create'; what: 'server' | 'tunnel' | 'snippet' | 'group' };
 
 /** Sections in rail order; Ctrl+Shift+<n> opens the n-th. */
 export const SECTIONS: View[] = [
@@ -91,6 +92,38 @@ export const ACTIONS: ActionDef[] = [
     chord: null,
     keywords: 'history recent connections',
     action: { type: 'history' },
+  },
+  {
+    id: 'create.server',
+    label: 'Добавить сервер',
+    group: 'Создать',
+    chord: null,
+    keywords: 'add new server ssh profile host',
+    action: { type: 'create', what: 'server' },
+  },
+  {
+    id: 'create.tunnel',
+    label: 'Новый туннель',
+    group: 'Создать',
+    chord: null,
+    keywords: 'add new tunnel port forward socks',
+    action: { type: 'create', what: 'tunnel' },
+  },
+  {
+    id: 'create.snippet',
+    label: 'Новый сниппет',
+    group: 'Создать',
+    chord: null,
+    keywords: 'add new snippet command',
+    action: { type: 'create', what: 'snippet' },
+  },
+  {
+    id: 'create.group',
+    label: 'Новая группа серверов',
+    group: 'Создать',
+    chord: null,
+    keywords: 'add new group folder',
+    action: { type: 'create', what: 'group' },
   },
   {
     id: 'newTerminal',

@@ -79,7 +79,7 @@ export function LogsSection({
               <li
                 key={f.name}
                 aria-label={f.name}
-                className="flex items-center gap-2 rounded px-1 py-0.5 text-xs hover:bg-muted"
+                className="flex items-center gap-2 rounded-lg px-1 py-0.5 text-xs hover:bg-muted"
               >
                 <span className="min-w-0 flex-1 truncate font-mono">{f.name}</span>
                 <span className="text-muted-foreground/70 tabular-nums">{formatSize(f.size)}</span>

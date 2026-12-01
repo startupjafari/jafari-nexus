@@ -108,17 +108,23 @@ fn alive(pid: u32) -> bool {
 }
 
 /// Threads of this process; `None` where /proc is unavailable (macOS).
-/// Threads this crate starts (named `pty-…`). Counting every thread would
-/// also count tokio's blocking pool, whose idle workers linger for seconds
-/// — the source of a flaky "leak" on loaded CI runners.
-fn thread_count() -> Option<usize> {
-    std::fs::read_dir("/proc/self/task").ok().map(|d| {
-        d.filter_map(Result::ok)
-            .filter(|t| {
-                std::fs::read_to_string(t.path().join("comm")).is_ok_and(|c| c.starts_with("pty-"))
-            })
-            .count()
-    })
+/// Waiter threads (`pty-wait-<pid>`) of the given shells still alive. Only
+/// this test's shells count: tests of the binary run in parallel, and
+/// tokio's idle blocking workers linger for seconds — both made a plain
+/// thread count report false leaks on CI runners.
+fn waiters_alive(pids: &[u32]) -> usize {
+    let names: std::collections::HashSet<String> =
+        pids.iter().map(|p| format!("pty-wait-{p}")).collect();
+    std::fs::read_dir("/proc/self/task")
+        .map(|d| {
+            d.filter_map(Result::ok)
+                .filter(|t| {
+                    std::fs::read_to_string(t.path().join("comm"))
+                        .is_ok_and(|c| names.contains(c.trim()))
+                })
+                .count()
+        })
+        .unwrap_or(0)
 }
 
 async fn wait_dead(pid: u32, limit: Duration) -> bool {
@@ -221,12 +227,13 @@ async fn unread_output_applies_backpressure_instead_of_buffering() {
 /// 100 times; nothing may survive and no thread may leak.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn close_with_background_job_100_times_leaves_nothing() {
-    let threads_before = thread_count();
+    let mut shells: Vec<u32> = Vec::new();
     let mut hangups = 0;
     let mut slowest = Duration::ZERO;
     for i in 0..100 {
         let (pty, mut t) = spawn(bash());
         let shell = pty.pid().unwrap();
+        shells.push(shell);
         let job = background_job(&mut t, "sleep 1000").await;
         let started = Instant::now();
         let report = pty.close().await;
@@ -263,14 +270,15 @@ async fn close_with_background_job_100_times_leaves_nothing() {
         }
     }
     // Waiter threads finish right after their shell exits.
-    if let Some(before) = threads_before {
-        let deadline = Instant::now() + Duration::from_secs(15);
-        while thread_count().unwrap_or(0) > before && Instant::now() < deadline {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-        let after = thread_count().unwrap_or(0);
-        assert!(after <= before, "threads leaked: {before} → {after}");
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while waiters_alive(&shells) > 0 && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(20)).await;
     }
+    let left = waiters_alive(&shells);
+    assert_eq!(
+        left, 0,
+        "{left} waiter thread(s) of closed shells still alive"
+    );
     eprintln!("100 closes: {hangups} by hangup, slowest {slowest:?}");
 }
 
@@ -399,7 +407,7 @@ async fn posix_sh_and_discovered_shells_start() {
                 Err(_) => {}
             }
         }
-        t.send("exit\n").await;
+        t.send("exit\r").await;
         let exit = tokio::time::timeout(Duration::from_secs(30), pty.wait_exit()).await;
         assert!(exit.is_ok(), "{id} did not exit");
         pty.close().await;

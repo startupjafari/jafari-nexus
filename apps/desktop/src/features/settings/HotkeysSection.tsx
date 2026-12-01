@@ -69,7 +69,7 @@ export function HotkeysSection({
                       readOnly
                       aria-label={`Новое сочетание для «${a.label}»`}
                       placeholder="Нажмите сочетание… (Esc — отмена)"
-                      className="h-7 w-56 rounded border border-primary bg-muted px-2 text-xs"
+                      className="h-8 w-60 rounded-lg border border-ring bg-background px-2.5 text-xs ring-4 ring-ring/15 outline-none dark:bg-input/30"
                       onBlur={() => setCapturing(null)}
                       onKeyDown={(e) => {
                         e.preventDefault();
@@ -91,7 +91,7 @@ export function HotkeysSection({
                     />
                   ) : (
                     <kbd
-                      className={`rounded border px-1.5 py-0.5 font-mono text-[11px] ${custom ? 'border-primary text-primary' : 'border-border text-muted-foreground'}`}
+                      className={`rounded-lg border px-1.5 py-0.5 font-mono text-[11px] ${custom ? 'border-primary text-primary' : 'border-border text-muted-foreground'}`}
                     >
                       {chord ?? 'не назначено'}
                     </kbd>

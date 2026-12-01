@@ -22,6 +22,7 @@ import { PageHeader } from '../../components/PageHeader';
 import { cn } from '../../shared/lib/utils';
 import { Badge } from '../../shared/ui/badge';
 import { EmptyState } from '../../shared/ui/empty-state';
+import { Textarea } from '../../shared/ui/textarea';
 import { api } from '../../ipc/api';
 import { describeError, toIpcError } from '../../ipc/errors';
 import { useSnippets } from '../../stores/snippets';
@@ -29,6 +30,7 @@ import { toast } from '../../stores/toasts';
 import { startSnippet } from './run';
 import { matchesSnippet, parseVars } from './vars';
 import { Checkbox } from '../../shared/ui/checkbox';
+import { useCreateRequest } from '../../stores/ui';
 
 const fail = (e: unknown) => toast.error(describeError(e));
 const toInput = (s: Snippet): SnippetInput => ({
@@ -46,6 +48,7 @@ export function SnippetsView() {
   const [category, setCategory] = useState<string | null>(null);
   const [onlyFav, setOnlyFav] = useState(false);
   const [editing, setEditing] = useState<Snippet | 'new' | null>(null);
+  useCreateRequest('snippet', () => setEditing('new'));
   const [deleting, setDeleting] = useState<Snippet | null>(null);
   const [transfer, setTransfer] = useState<'import' | 'export' | null>(null);
 
@@ -389,13 +392,13 @@ function SnippetForm({
         }
       >
         {(id) => (
-          <textarea
+          <Textarea
             id={id}
             rows={4}
             spellCheck={false}
             value={v.command}
             onChange={(e) => setV({ ...v, command: e.target.value })}
-            className="rounded border border-border bg-muted p-2 font-mono text-[13px] text-foreground focus:border-primary focus:outline-none"
+            className="font-mono text-[13px]"
           />
         )}
       </Field>

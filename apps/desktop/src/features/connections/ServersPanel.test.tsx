@@ -4,7 +4,10 @@ import { describe, expect, it } from 'vitest';
 
 import { useGroups } from '../../stores/groups';
 import { useProfiles } from '../../stores/profiles';
+import { runAction } from '../../app/actions';
+import { useUi } from '../../stores/ui';
 import { choose } from '../../test/choose';
+import { ConnectionsView } from './ConnectionsView';
 import { installFakeCore } from '../../test/fakeCore';
 import { ServersPanel } from './ServersPanel';
 
@@ -49,5 +52,19 @@ describe('ServersPanel', () => {
     await user.type(within(dialog).getByLabelText('Пользователь'), 'u');
     await user.click(within(dialog).getByRole('button', { name: 'Создать' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('invalid host');
+  });
+});
+
+describe('palette "Добавить сервер"', () => {
+  it('opens Connections → Servers with the new-server dialog', async () => {
+    installFakeCore([]);
+    await useProfiles.getState().load();
+    useUi.setState({ view: 'terminals', connectionsTab: 'history', pendingCreate: null });
+    await runAction({ type: 'create', what: 'server' });
+    expect(useUi.getState().view).toBe('connections');
+    expect(useUi.getState().connectionsTab).toBe('servers');
+    render(<ConnectionsView />);
+    expect(await screen.findByRole('dialog', { name: 'Новый сервер' })).toBeInTheDocument();
+    expect(useUi.getState().pendingCreate).toBeNull();
   });
 });

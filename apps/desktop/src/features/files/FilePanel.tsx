@@ -122,7 +122,7 @@ export function FilePanel({
             onClick={() => void store.copy(side, target)}
           >
             {side === 'local' ? 'Загрузить' : 'Скачать'}
-            <kbd className="ml-0.5 rounded bg-primary-foreground/15 px-1 text-[10px] font-medium">
+            <kbd className="ml-0.5 rounded-lg bg-primary-foreground/15 px-1 text-[10px] font-medium">
               F5
             </kbd>
           </Button>

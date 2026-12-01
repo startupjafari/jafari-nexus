@@ -94,7 +94,7 @@ export function TransferList() {
                 {name}
               </span>
               <div
-                className="h-1.5 flex-1 overflow-hidden rounded bg-accent"
+                className="h-1.5 flex-1 overflow-hidden rounded-lg bg-accent"
                 role="progressbar"
                 aria-valuenow={Math.round(pct)}
                 aria-valuemin={0}

@@ -49,7 +49,7 @@ export function SnippetRunDialog() {
               .
             </span>
           </p>
-          <pre className="max-h-40 overflow-auto rounded border border-border bg-muted p-2 font-mono text-xs whitespace-pre-wrap">
+          <pre className="max-h-40 overflow-auto rounded-xl bg-muted p-2 font-mono text-xs whitespace-pre-wrap">
             {command}
           </pre>
           <ul className="list-disc pl-5 text-xs text-muted-foreground" aria-label="Причины">
@@ -77,7 +77,7 @@ function VarsForm({ command, execute }: { command: string; execute: boolean }) {
         void withValues(values);
       }}
     >
-      <pre className="overflow-auto rounded border border-border bg-muted p-2 font-mono text-xs whitespace-pre-wrap">
+      <pre className="overflow-auto rounded-xl bg-muted p-2 font-mono text-xs whitespace-pre-wrap">
         {command}
       </pre>
       {vars.map((v) => (

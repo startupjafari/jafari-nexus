@@ -1,4 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Search } from 'lucide-react';
+import { Dialog as DialogPrimitive } from 'radix-ui';
+
+import { cn } from '../../shared/lib/utils';
 
 import { fuzzyFilter } from './fuzzy';
 
@@ -17,7 +21,8 @@ export interface PickItem {
 
 /**
  * Keyboard-first list in a modal: type to filter, ↑/↓ to move, Enter to run
- * (Ctrl+Enter = the alternative action), Esc to close.
+ * (Ctrl+Enter = the alternative action), Esc to close. Built on the same Radix
+ * dialog as StudentHub's windows: dimmed backdrop, focus trap, enter animation.
  */
 export function QuickPick({
   open,
@@ -36,22 +41,11 @@ export function QuickPick({
   footer?: ReactNode;
   empty?: string;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const listId = useId();
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    if (open && !el.open) {
-      el.showModal();
-      input.current?.focus();
-    }
-    if (!open && el.open) el.close();
-  }, [open]);
 
   const shown = useMemo(
     () =>
@@ -82,103 +76,122 @@ export function QuickPick({
   };
 
   return (
-    <dialog
-      ref={ref}
-      aria-label={label}
-      onCancel={(e) => {
-        e.preventDefault();
-        close();
-      }}
-      onClose={() => {
-        if (open) close();
-      }}
-      className="mx-auto mt-[12vh] w-[560px] max-w-[90vw] rounded-lg border border-border bg-card p-0 text-foreground shadow-float"
-    >
-      {open && (
-        <div className="flex max-h-[60vh] flex-col">
-          <input
-            ref={input}
-            role="combobox"
-            aria-expanded="true"
-            aria-controls={listId}
-            aria-activedescendant={shown[current] ? `${listId}-${current}` : undefined}
-            aria-label={label}
-            placeholder={placeholder}
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setActive(0);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowDown') {
-                e.preventDefault();
-                setActive((current + 1) % Math.max(1, shown.length));
-              } else if (e.key === 'ArrowUp') {
-                e.preventDefault();
-                setActive((current - 1 + shown.length) % Math.max(1, shown.length));
-              } else if (e.key === 'Enter') {
-                e.preventDefault();
-                run(shown[current], e.ctrlKey || e.metaKey);
-              } else if (e.key === 'Escape') {
-                e.preventDefault();
-                e.stopPropagation();
-                close();
-              }
-            }}
-            className="h-11 border-b border-border bg-transparent px-4 text-sm text-foreground placeholder:text-muted-foreground/70 focus:outline-none"
-          />
+    <DialogPrimitive.Root open={open} onOpenChange={(o) => !o && close()}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-overlay/40 backdrop-blur-sm data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+        <DialogPrimitive.Content
+          aria-label={label}
+          aria-describedby={undefined}
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            input.current?.focus();
+          }}
+          className="fixed top-[12vh] left-1/2 z-50 flex max-h-[64vh] w-[600px] max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col overflow-hidden rounded-2xl border border-border bg-popover text-popover-foreground shadow-float data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
+        >
+          <DialogPrimitive.Title className="sr-only">{label}</DialogPrimitive.Title>
+          <div className="flex items-center gap-2.5 border-b border-border px-4">
+            <Search size={17} className="shrink-0 text-muted-foreground" aria-hidden />
+            <input
+              ref={input}
+              role="combobox"
+              aria-expanded="true"
+              aria-controls={listId}
+              aria-activedescendant={shown[current] ? `${listId}-${current}` : undefined}
+              aria-label={label}
+              placeholder={placeholder}
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setActive(0);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  setActive((current + 1) % Math.max(1, shown.length));
+                } else if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  setActive((current - 1 + shown.length) % Math.max(1, shown.length));
+                } else if (e.key === 'Enter') {
+                  e.preventDefault();
+                  run(shown[current], e.ctrlKey || e.metaKey);
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  close();
+                }
+              }}
+              className="h-13 min-w-0 flex-1 bg-transparent text-[15px] text-foreground placeholder:text-muted-foreground/70 focus:outline-none"
+            />
+          </div>
           <ul
             ref={list}
             id={listId}
             role="listbox"
             aria-label={label}
-            className="min-h-0 flex-1 overflow-auto py-1"
+            className="min-h-0 flex-1 overflow-auto p-1.5"
           >
             {shown.length === 0 && (
-              <li className="px-4 py-3 text-[13px] text-muted-foreground">{empty}</li>
+              <li className="px-3 py-8 text-center text-sm text-muted-foreground">{empty}</li>
             )}
-            {shown.map((item, i) => (
-              <li
-                key={item.id}
-                id={`${listId}-${i}`}
-                data-index={i}
-                role="option"
-                aria-selected={i === current}
-                onMouseMove={() => setActive(i)}
-                onClick={(e) => run(item, e.ctrlKey || e.metaKey)}
-                className={`flex cursor-pointer items-center gap-2.5 px-4 py-1.5 text-[13px] ${
-                  i === current ? 'bg-primary/10 text-foreground' : 'text-foreground'
-                }`}
-              >
-                {item.icon && <span className="shrink-0 text-muted-foreground">{item.icon}</span>}
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate">{item.label}</span>
-                  {item.detail && (
-                    <span className="block truncate font-mono text-[11px] text-muted-foreground">
-                      {item.detail}
-                    </span>
+            {shown.map((item, i) => {
+              const header = item.group && item.group !== shown[i - 1]?.group;
+              return (
+                <li key={item.id} role="presentation">
+                  {header && (
+                    <p
+                      role="presentation"
+                      className="px-3 pt-2.5 pb-1 text-[11px] font-semibold tracking-wide text-muted-foreground/70 uppercase"
+                    >
+                      {item.group}
+                    </p>
                   )}
-                </span>
-                {item.group && (
-                  <span className="shrink-0 text-[11px] text-muted-foreground/70">
-                    {item.group}
-                  </span>
-                )}
-                {item.hint && (
-                  <kbd className="shrink-0 rounded border border-border px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
-                    {item.hint}
-                  </kbd>
-                )}
-              </li>
-            ))}
+                  <div
+                    id={`${listId}-${i}`}
+                    data-index={i}
+                    role="option"
+                    aria-selected={i === current}
+                    onMouseMove={() => setActive(i)}
+                    onClick={(e) => run(item, e.ctrlKey || e.metaKey)}
+                    className={cn(
+                      'flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors',
+                      i === current ? 'bg-primary/10 text-foreground' : 'text-foreground',
+                    )}
+                  >
+                    {item.icon && (
+                      <span
+                        className={cn(
+                          'flex shrink-0 [&_svg]:size-4',
+                          i === current ? 'text-primary' : 'text-muted-foreground',
+                        )}
+                      >
+                        {item.icon}
+                      </span>
+                    )}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate">{item.label}</span>
+                      {item.detail && (
+                        <span className="block truncate font-mono text-[11px] text-muted-foreground">
+                          {item.detail}
+                        </span>
+                      )}
+                    </span>
+                    {item.hint && (
+                      <kbd className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 font-sans text-[11px] text-muted-foreground ring-1 ring-foreground/10">
+                        {item.hint}
+                      </kbd>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
           {footer && (
-            <div className="border-t border-border px-4 py-2 text-[11px] text-muted-foreground/70">
+            <div className="border-t border-border bg-muted/40 px-4 py-2 text-[11px] text-muted-foreground">
               {footer}
             </div>
           )}
-        </div>
-      )}
-    </dialog>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }

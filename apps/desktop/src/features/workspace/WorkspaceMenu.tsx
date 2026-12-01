@@ -71,9 +71,9 @@ export function WorkspaceMenu() {
         label="Workspaces"
         items={items}
         align="right"
-        className="flex h-7 items-center gap-1 rounded px-2 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+        className="flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-expanded:bg-muted"
       >
-        <LayoutGrid size={14} /> Workspace
+        <LayoutGrid size={15} /> Workspace
       </MenuButton>
       <SaveWorkspaceDialog
         open={saving}

@@ -6,6 +6,12 @@ name: Release build
 
 on:
   workflow_dispatch:
+    inputs:
+      platforms:
+        description: 'Which OSes to build (all, windows, linux, macos)'
+        default: all
+        type: choice
+        options: [all, windows, linux, macos]
 
 permissions:
   contents: read
@@ -21,48 +27,71 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest, macos-latest]
+        include:
+          - os: ubuntu-22.04
+            key: linux
+          - os: windows-latest
+            key: windows
+          - os: macos-latest
+            key: macos
     runs-on: ${{ matrix.os }}
     steps:
+      - name: Skip platforms not asked for
+        if: inputs.platforms != 'all' && inputs.platforms != matrix.key
+        shell: bash
+        run: echo "skipping ${{ matrix.key }}"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: inputs.platforms == 'all' || inputs.platforms == matrix.key
 
       - name: Linux system packages (Tauri 2)
-        if: runner.os == 'Linux'
+        if: (inputs.platforms == 'all' || inputs.platforms == matrix.key) && (runner.os == 'Linux')
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential libxdo-dev \
             libssl-dev libayatana-appindicator3-dev librsvg2-dev rpm
 
       - name: Rust toolchain (rust-toolchain.toml)
+        if: (inputs.platforms == 'all' || inputs.platforms == matrix.key)
         run: rustup show active-toolchain || rustup toolchain install
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: (inputs.platforms == 'all' || inputs.platforms == matrix.key)
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: (inputs.platforms == 'all' || inputs.platforms == matrix.key)
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: (inputs.platforms == 'all' || inputs.platforms == matrix.key)
         with:
           node-version-file: .nvmrc
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
+        if: (inputs.platforms == 'all' || inputs.platforms == matrix.key)
 
       - name: Tests before packaging
+        if: (inputs.platforms == 'all' || inputs.platforms == matrix.key)
         run: cargo test --workspace --locked
 
       - name: Build installers
+        id: build
+        if: (inputs.platforms == 'all' || inputs.platforms == matrix.key)
         shell: bash
         run: scripts/build-release.sh
 
       - name: SHA-256 checksums
+        if: (inputs.platforms == 'all' || inputs.platforms == matrix.key)
         shell: bash
         run: |
           cd target/release/bundle
           find . -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' \
             -o -name '*.exe' -o -name '*.msi' -o -name '*.dmg' \) -print0 |
-            xargs -0 shasum -a 256 > SHA256SUMS-${{ runner.os }}.txt
+            xargs -0 sha256sum > SHA256SUMS-${{ runner.os }}.txt
           cat SHA256SUMS-${{ runner.os }}.txt
 
+      # Installers are kept even if the checksum step fails.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: (inputs.platforms == 'all' || inputs.platforms == matrix.key) && !cancelled() && steps.build.outcome == 'success'
         with:
           name: jafari-nexus-${{ runner.os }}
           path: |

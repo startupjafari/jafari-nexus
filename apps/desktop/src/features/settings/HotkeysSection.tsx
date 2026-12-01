@@ -37,8 +37,11 @@ export function HotkeysSection({
   };
 
   return (
-    <Section title="Горячие клавиши">
-      <div className="flex items-center justify-between px-4 py-2.5">
+    <Section
+      title="Горячие клавиши"
+      subtitle="Любое действие можно переназначить; конфликты подсвечиваются"
+    >
+      <div className="flex items-center justify-between gap-4 px-5 py-3">
         <p className="text-xs text-muted-foreground">
           Нажмите «Изменить», затем сочетание. Нужен Ctrl+Shift, Ctrl+Alt или Alt (не с буквой) —
           остальное нужно терминалу.
@@ -48,8 +51,8 @@ export function HotkeysSection({
         </Button>
       </div>
       {groups.map((g) => (
-        <div key={g} className="px-4 py-2">
-          <p className="mb-1 text-[11px] font-semibold tracking-wide text-muted-foreground/70 uppercase">
+        <div key={g} className="px-5 py-3">
+          <p className="mb-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground/70 uppercase">
             {g}
           </p>
           <ul className="flex flex-col" aria-label={g}>
@@ -60,7 +63,7 @@ export function HotkeysSection({
                 <li
                   key={a.id}
                   aria-label={a.label}
-                  className="flex flex-wrap items-center gap-2 py-0.5 text-[13px]"
+                  className="-mx-2 flex flex-wrap items-center gap-2 rounded-lg px-2 py-1 text-sm transition-colors hover:bg-muted/60"
                 >
                   <span className="min-w-0 flex-1 truncate">{a.label}</span>
                   {capturing === a.id ? (
@@ -91,13 +94,14 @@ export function HotkeysSection({
                     />
                   ) : (
                     <kbd
-                      className={`rounded-lg border px-1.5 py-0.5 font-mono text-[11px] ${custom ? 'border-primary text-primary' : 'border-border text-muted-foreground'}`}
+                      className={`rounded-md px-2 py-0.5 font-sans text-[11px] font-medium ring-1 ${custom ? 'bg-primary/10 text-primary ring-primary/30' : 'bg-muted text-muted-foreground ring-foreground/10'}`}
                     >
                       {chord ?? 'не назначено'}
                     </kbd>
                   )}
                   <Button
                     size="sm"
+                    variant="ghost"
                     data-rebind={a.id}
                     onClick={() => {
                       setError(null);
@@ -106,7 +110,12 @@ export function HotkeysSection({
                   >
                     Изменить
                   </Button>
-                  <Button size="sm" disabled={!chord} onClick={() => assign(a, null)}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={!chord}
+                    onClick={() => assign(a, null)}
+                  >
                     Убрать
                   </Button>
                   <IconButton

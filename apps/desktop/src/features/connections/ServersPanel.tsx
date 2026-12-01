@@ -14,6 +14,7 @@ import { useLayout } from '../../stores/layout';
 import { toast } from '../../stores/toasts';
 import { useUi, useCreateRequest } from '../../stores/ui';
 import { ProfileDialog } from './ProfileDialog';
+import { ListSkeleton } from '../../components/ListSkeleton';
 
 const AUTH_LABEL = { password: 'пароль', key: 'ключ', agent: 'agent' } as const;
 
@@ -57,7 +58,7 @@ export function ServersPanel() {
         </Button>
       </div>
       {!loaded ? (
-        <p className="text-muted-foreground">Загрузка…</p>
+        <ListSkeleton />
       ) : profiles.length === 0 ? (
         <EmptyState
           icon={<Server size={22} />}

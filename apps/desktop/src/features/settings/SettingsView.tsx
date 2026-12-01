@@ -9,6 +9,7 @@ import { HotkeysSection } from './HotkeysSection';
 import { LogsSection } from './LogsSection';
 import { SecretsSection } from './SecretsSection';
 import { TerminalSettingsSection, Toggle } from './TerminalSettingsSection';
+import { ListSkeleton } from '../../components/ListSkeleton';
 
 const THEMES: { value: Theme; label: string }[] = [
   { value: 'dark', label: 'Тёмная' },
@@ -32,7 +33,7 @@ export function SettingsView() {
       <PageHeader title="Настройки" subtitle="Хранятся локально в базе Nexus" />
       <div className="flex-1 overflow-auto bg-background px-6 py-6">
         {!settings ? (
-          <p className="text-muted-foreground">Загрузка…</p>
+          <ListSkeleton rows={4} className="mx-auto max-w-3xl" />
         ) : (
           <div className="mx-auto flex max-w-3xl flex-col gap-5">
             <Section title="Внешний вид" subtitle="Тема интерфейса и терминала">

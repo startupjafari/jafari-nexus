@@ -11,6 +11,7 @@ import { toast } from '../../stores/toasts';
 import { GroupDialog } from './GroupDialog';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { useCreateRequest } from '../../stores/ui';
+import { ListSkeleton } from '../../components/ListSkeleton';
 
 export function GroupsPanel() {
   const { groups, loaded, create, update, remove, move } = useGroups();
@@ -37,7 +38,7 @@ export function GroupsPanel() {
       </div>
       <div>
         {!loaded ? (
-          <p className="text-muted-foreground">Загрузка…</p>
+          <ListSkeleton />
         ) : groups.length === 0 ? (
           <EmptyState
             icon={<FolderTree size={22} />}
@@ -49,10 +50,10 @@ export function GroupsPanel() {
             {groups.map((g, i) => (
               <li
                 key={g.id}
-                className="group flex items-center gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-foreground/10 hover:border-input"
+                className="group flex items-center gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-foreground/10 transition-shadow hover:ring-foreground/20"
               >
                 <span
-                  className="flex size-8 items-center justify-center rounded-md"
+                  className="flex size-9 items-center justify-center rounded-xl"
                   style={{ background: `${g.color}22` }}
                 >
                   <GroupIcon icon={g.icon} color={g.color} size={16} />
@@ -63,7 +64,7 @@ export function GroupsPanel() {
                     <p className="truncate text-xs text-muted-foreground">{g.description}</p>
                   )}
                 </div>
-                <div className="flex items-center gap-0.5 opacity-60 group-hover:opacity-100">
+                <div className="flex items-center gap-0.5">
                   <IconButton
                     label={`Поднять «${g.name}»`}
                     icon={<ArrowUp size={14} />}

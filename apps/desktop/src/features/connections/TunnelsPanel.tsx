@@ -122,7 +122,12 @@ export function TunnelsPanel() {
                 aria-label={t.name}
               >
                 <div className="flex items-center gap-3">
-                  <ArrowLeftRight size={15} className="text-primary" />
+                  <span
+                    className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${state === 'running' ? 'bg-success/10 text-success' : 'bg-primary/10 text-primary'}`}
+                    aria-hidden
+                  >
+                    <ArrowLeftRight size={17} />
+                  </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium">
                       {t.name}{' '}
@@ -135,7 +140,7 @@ export function TunnelsPanel() {
                     </p>
                   </div>
                   <span
-                    className="flex items-center gap-1.5 text-xs text-muted-foreground"
+                    className="flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground"
                     role="status"
                   >
                     <span className={`size-1.5 rounded-full ${STATE[state]?.dot}`} />
@@ -178,14 +183,17 @@ export function TunnelsPanel() {
                   />
                 </div>
                 {state === 'running' && st && (
-                  <p className="mt-1 pl-7 text-[11px] text-muted-foreground/70">
+                  <p className="mt-2 pl-12 text-[11px] text-muted-foreground">
                     соединений: {st.stats.active} активных / {st.stats.total} всего
                     {st.stats.failed > 0 && ` · отказов ${st.stats.failed}`} · ↑{' '}
                     {formatSize(st.stats.bytesOut)} ↓ {formatSize(st.stats.bytesIn)}
                   </p>
                 )}
                 {state === 'error' && st?.error && (
-                  <p role="alert" className="mt-1 pl-7 text-xs text-destructive">
+                  <p
+                    role="alert"
+                    className="mt-2 ml-12 rounded-lg bg-destructive/10 px-3 py-2 text-xs text-destructive"
+                  >
                     {describeError(st.error)}
                   </p>
                 )}

@@ -8,6 +8,7 @@ import { describeError } from '../../ipc/errors';
 import { useProfiles } from '../../stores/profiles';
 import { toast } from '../../stores/toasts';
 import { EmptyState } from '../../shared/ui/empty-state';
+import { Badge } from '../../shared/ui/badge';
 
 export function KnownHostsPanel() {
   const { knownHosts, loadKnownHosts } = useProfiles();
@@ -60,54 +61,64 @@ export function KnownHostsPanel() {
           description="Ключ сервера попадает сюда, когда вы подтверждаете его отпечаток при первом подключении, или импортом из ~/.ssh/known_hosts."
         />
       ) : (
-        <table className="w-full border-separate border-spacing-0 text-[13px]">
-          <thead className="text-left text-xs text-muted-foreground">
-            <tr>
-              <th className="border-b border-border py-1.5 font-medium">Хост</th>
-              <th className="border-b border-border py-1.5 font-medium">Алгоритм</th>
-              <th className="border-b border-border py-1.5 font-medium">Отпечаток SHA256</th>
-              <th className="border-b border-border py-1.5 font-medium">Источник</th>
-              <th className="border-b border-border py-1.5" />
-            </tr>
-          </thead>
-          <tbody>
-            {knownHosts.map((k) => (
-              <tr key={k.id} className="hover:bg-card">
-                <td className="border-b border-border py-1.5 font-mono text-xs" data-selectable>
-                  {k.host}
-                  {k.port !== 22 && `:${k.port}`}
-                </td>
-                <td className="border-b border-border py-1.5 text-xs text-muted-foreground">
-                  {k.algorithm}
-                </td>
-                <td
-                  className="max-w-80 truncate border-b border-border py-1.5 font-mono text-xs"
-                  title={k.fingerprint}
-                  data-selectable
-                >
-                  {k.fingerprint}
-                </td>
-                <td className="border-b border-border py-1.5 text-xs text-muted-foreground">
-                  {k.source === 'imported' ? 'импорт' : 'подтверждён'}
-                </td>
-                <td className="border-b border-border py-1.5 text-right">
-                  <IconButton
-                    label={`Удалить ключ ${k.host}`}
-                    icon={<Trash2 size={14} />}
-                    className="hover:bg-destructive/10 hover:text-destructive"
-                    onClick={async () => {
-                      try {
-                        await api.knownHostDelete(k.id);
-                      } catch (e) {
-                        toast.error(describeError(e));
-                      }
-                    }}
-                  />
-                </td>
+        <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
+          <table className="w-full border-separate border-spacing-0 text-[13px]">
+            <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
+              <tr>
+                <th className="border-b border-border px-4 py-2.5 font-medium">Хост</th>
+                <th className="border-b border-border px-4 py-2.5 font-medium">Алгоритм</th>
+                <th className="border-b border-border px-4 py-2.5 font-medium">Отпечаток SHA256</th>
+                <th className="border-b border-border px-4 py-2.5 font-medium">Источник</th>
+                <th className="border-b border-border px-4 py-2.5" />
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {knownHosts.map((k) => (
+                <tr
+                  key={k.id}
+                  className="transition-colors hover:bg-muted/50 [&:last-child>td]:border-b-0"
+                >
+                  <td
+                    className="border-b border-border px-4 py-2.5 font-mono text-xs"
+                    data-selectable
+                  >
+                    {k.host}
+                    {k.port !== 22 && `:${k.port}`}
+                  </td>
+                  <td className="border-b border-border px-4 py-2.5 text-xs text-muted-foreground">
+                    {k.algorithm}
+                  </td>
+                  <td
+                    className="max-w-80 truncate border-b border-border px-4 py-2.5 font-mono text-xs"
+                    title={k.fingerprint}
+                    data-selectable
+                  >
+                    {k.fingerprint}
+                  </td>
+                  <td className="border-b border-border px-4 py-2.5 text-xs text-muted-foreground">
+                    <Badge variant={k.source === 'imported' ? 'secondary' : 'success'}>
+                      {k.source === 'imported' ? 'импорт' : 'подтверждён'}
+                    </Badge>
+                  </td>
+                  <td className="border-b border-border px-3 py-1.5 text-right">
+                    <IconButton
+                      label={`Удалить ключ ${k.host}`}
+                      icon={<Trash2 size={14} />}
+                      className="hover:bg-destructive/10 hover:text-destructive"
+                      onClick={async () => {
+                        try {
+                          await api.knownHostDelete(k.id);
+                        } catch (e) {
+                          toast.error(describeError(e));
+                        }
+                      }}
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );

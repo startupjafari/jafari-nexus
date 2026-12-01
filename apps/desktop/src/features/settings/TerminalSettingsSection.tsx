@@ -1,3 +1,4 @@
+import { Minus, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { ShellSpec, TerminalRenderer, TerminalSettings } from '@jafari-nexus/shared-types';
 
@@ -25,7 +26,7 @@ export function TerminalSettingsSection({
   }, []);
 
   return (
-    <Section title="Терминал">
+    <Section title="Терминал" subtitle="Шрифт, прокрутка, отрисовка и вставка">
       <Row label="Shell по умолчанию" hint="Для новых локальных терминалов">
         <Choice
           label="Shell по умолчанию"
@@ -131,19 +132,55 @@ export function NumberInput({
     const clamped = Math.min(max, Math.max(min, n));
     if (clamped !== value) onCommit(clamped);
   };
+  const shown = draft ?? String(value);
+  const stepBy = (dir: 1 | -1) => {
+    const base = Number(draft ?? value);
+    const next = Math.min(max, Math.max(min, (Number.isFinite(base) ? base : value) + dir * step));
+    setDraft(null);
+    if (next !== value) onCommit(next);
+  };
   return (
-    <TextInput
-      aria-label={label}
-      type="number"
-      className="w-28 text-right"
-      min={min}
-      max={max}
-      step={step}
-      value={draft ?? String(value)}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => e.key === 'Enter' && commit()}
-    />
+    <div className="flex h-9 items-center rounded-xl border border-input bg-background transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-4 focus-within:ring-ring/15 hover:border-ring/50 dark:bg-input/30">
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={`${label}: меньше`}
+        disabled={value <= min}
+        onClick={() => stepBy(-1)}
+        className="flex h-full w-8 items-center justify-center rounded-l-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
+      >
+        <Minus size={14} />
+      </button>
+      <input
+        aria-label={label}
+        inputMode="numeric"
+        className="h-full w-16 bg-transparent text-center text-sm tabular-nums outline-none"
+        value={shown}
+        onChange={(e) => setDraft(e.target.value.replace(/[^0-9]/g, ''))}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commit();
+          if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            stepBy(1);
+          }
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            stepBy(-1);
+          }
+        }}
+      />
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label={`${label}: больше`}
+        disabled={value >= max}
+        onClick={() => stepBy(1)}
+        className="flex h-full w-8 items-center justify-center rounded-r-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
+      >
+        <Plus size={14} />
+      </button>
+    </div>
   );
 }
 

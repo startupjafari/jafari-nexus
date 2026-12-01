@@ -28,8 +28,11 @@ export function LogsSection({
     void refresh();
   }, [refresh]);
   return (
-    <Section title="Логи сессий">
-      <p className="px-4 py-2.5 text-xs text-muted-foreground">
+    <Section
+      title="Логи сессий"
+      subtitle="Запись вывода терминала в файл — только по вашему выбору"
+    >
+      <p className="px-5 py-3 text-xs text-muted-foreground">
         Пишется только вывод сессии (не ввод с клавиатуры). Включается для вкладки в её меню,
         палитрой команд или для всех новых сессий ниже. Если команда сама печатает секрет, он
         попадёт в лог.
@@ -64,22 +67,24 @@ export function LogsSection({
           onCommit={(keepFiles) => onChange({ keepFiles })}
         />
       </Row>
-      <div className="px-4 py-3">
+      <div className="px-5 py-3">
         <div className="mb-2 flex items-center justify-between">
-          <p className="text-[13px]">Файлы логов</p>
+          <p className="text-sm font-medium">Файлы логов</p>
           <Button size="sm" onClick={() => void refresh()}>
             Обновить
           </Button>
         </div>
         {files.length === 0 ? (
-          <p className="text-xs text-muted-foreground/70">Логов нет.</p>
+          <p className="rounded-xl border border-dashed border-border px-4 py-4 text-center text-xs text-muted-foreground">
+            Логов нет. Запись включается в меню вкладки или палитрой команд.
+          </p>
         ) : (
           <ul aria-label="Файлы логов" className="flex max-h-60 flex-col gap-0.5 overflow-auto">
             {files.map((f) => (
               <li
                 key={f.name}
                 aria-label={f.name}
-                className="flex items-center gap-2 rounded-lg px-1 py-0.5 text-xs hover:bg-muted"
+                className="flex items-center gap-2 rounded-lg px-2 py-1 text-xs transition-colors hover:bg-muted"
               >
                 <span className="min-w-0 flex-1 truncate font-mono">{f.name}</span>
                 <span className="text-muted-foreground/70 tabular-nums">{formatSize(f.size)}</span>

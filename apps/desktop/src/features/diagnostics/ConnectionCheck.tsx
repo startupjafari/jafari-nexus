@@ -81,8 +81,11 @@ export function ConnectionCheck() {
   }
 
   return (
-    <Section title="Проверка подключения">
-      <Row label="DNS → TCP → SSH → ключ хоста → методы входа" hint="Без входа на сервер">
+    <Section
+      title="Проверка подключения"
+      subtitle="DNS → TCP → SSH → ключ хоста → методы входа, без входа на сервер"
+    >
+      <Row label="Сервер" hint="Проверка не вводит пароль и ничего не меняет">
         <div className="flex items-center gap-2">
           <Choice
             label="Сервер для проверки"

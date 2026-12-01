@@ -8,6 +8,7 @@ import { useProfiles } from '../../stores/profiles';
 import { toast } from '../../stores/toasts';
 import { VaultDialog } from '../security/VaultDialog';
 import { Row, Section } from './SettingsView';
+import { Badge } from '../../shared/ui/badge';
 
 export function SecretsSection() {
   const secrets = useProfiles((s) => s.secrets);
@@ -20,7 +21,7 @@ export function SecretsSection() {
   }, []);
   if (!secrets) return null;
   return (
-    <Section title="Хранилище паролей">
+    <Section title="Хранилище паролей" subtitle="Где Nexus хранит сохранённые пароли SSH">
       <Row
         label="Системное хранилище"
         hint={
@@ -29,11 +30,9 @@ export function SecretsSection() {
             : `Недоступно${secrets.keychainError ? `: ${secrets.keychainError}` : ''}`
         }
       >
-        <span
-          className={`flex items-center gap-1.5 text-xs ${secrets.keychainAvailable ? 'text-success' : 'text-muted-foreground/70'}`}
-        >
-          <ShieldCheck size={14} /> {secrets.keychainAvailable ? 'используется' : 'нет'}
-        </span>
+        <Badge variant={secrets.keychainAvailable ? 'success' : 'secondary'}>
+          <ShieldCheck size={12} /> {secrets.keychainAvailable ? 'используется' : 'недоступно'}
+        </Badge>
       </Row>
       <Row
         label="Зашифрованный vault"
@@ -46,7 +45,9 @@ export function SecretsSection() {
         }
       >
         {!secrets.vaultExists ? (
-          <Button onClick={() => setDialog('create')}>Создать</Button>
+          <Button variant="primary" onClick={() => setDialog('create')}>
+            Создать vault
+          </Button>
         ) : secrets.vaultUnlocked ? (
           <Button
             icon={<Lock size={14} />}
@@ -66,13 +67,13 @@ export function SecretsSection() {
         label="Куда сохраняются новые пароли"
         hint="Пароли никогда не пишутся в базу, журналы или конфигурацию"
       >
-        <span className="text-xs text-muted-foreground">
+        <Badge variant={secrets.active ? 'default' : 'warning'}>
           {secrets.active === 'keychain'
             ? 'системное хранилище'
             : secrets.active === 'vault'
               ? 'vault'
-              : 'никуда — пароль спрашивается при каждом подключении'}
-        </span>
+              : 'никуда — пароль спрашивается каждый раз'}
+        </Badge>
       </Row>
       <VaultDialog
         open={dialog !== null}

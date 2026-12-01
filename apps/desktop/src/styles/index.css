@@ -605,3 +605,15 @@ select,
 .nx-terminal .xterm-viewport {
   background-color: var(--terminal-bg) !important;
 }
+
+/* Числовые поля без системных стрелок: значения вводятся с клавиатуры (порт, тайм-аут),
+   а где шаг важен — степпер «− +» (настройки). Стрелки WebKit выбивались из стиля полей. */
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}

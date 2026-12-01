@@ -40,11 +40,11 @@ export function DiagnosticsView() {
   return (
     <>
       <PageHeader title="Диагностика" subtitle="Сборка, проверка подключений, отчёт и замеры IPC" />
-      <div className="flex-1 overflow-auto px-6 py-5">
-        <div className="flex max-w-3xl flex-col gap-6">
-          <Section title="Приложение">
+      <div className="flex-1 overflow-auto bg-background px-6 py-6">
+        <div className="mx-auto flex max-w-3xl flex-col gap-5">
+          <Section title="Приложение" subtitle="Сборка, платформа и где лежат данные">
             {info ? (
-              <dl className="grid grid-cols-[180px_1fr] gap-x-4 gap-y-1.5 px-4 py-3 text-[13px]">
+              <dl className="grid grid-cols-[160px_1fr] gap-x-4 gap-y-2.5 px-5 py-4 text-sm">
                 <Item k="Версия" v={`${info.version}${info.debugBuild ? ' (debug)' : ''}`} />
                 <Item k="Платформа" v={`${info.os} / ${info.arch}`} />
                 <Item k="SQLite" v={`${info.sqliteVersion}, схема v${info.schemaVersion}`} />
@@ -68,7 +68,10 @@ export function DiagnosticsView() {
           <ConnectionCheck />
           <ReportSection />
 
-          <Section title="IPC: задержка команды">
+          <Section
+            title="IPC: задержка команды"
+            subtitle="Для разработчиков: скорость связи окна с ядром"
+          >
             <Row label="200 последовательных вызовов ipc_ping" hint="UI → Core → UI">
               <Button
                 icon={<Timer size={14} />}
@@ -91,7 +94,10 @@ export function DiagnosticsView() {
             )}
           </Section>
 
-          <Section title="IPC: пропускная способность канала">
+          <Section
+            title="IPC: пропускная способность канала"
+            subtitle="Для разработчиков: поток вывода терминала"
+          >
             <Row
               label="64 МиБ кадрами по 64 КиБ с подтверждениями"
               hint="Тот же путь и flow control, что у вывода терминала"

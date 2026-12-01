@@ -7,13 +7,17 @@ import { useProfiles } from '../../stores/profiles';
 import { useToasts } from '../../stores/toasts';
 import { KnownHostsPanel } from './KnownHostsPanel';
 
-function core(dialog: () => unknown) {
+function core(dialog: () => unknown, hosts: unknown[] = [], pressed = 'Отмена') {
   const calls: { cmd: string; args: unknown }[] = [];
   mockIPC((cmd, args) => {
     calls.push({ cmd, args });
     switch (cmd) {
       case 'known_hosts_list':
-        return [];
+        return hosts;
+      case 'plugin:dialog|message':
+        return pressed;
+      case 'known_host_delete':
+        return null;
       case 'local_home':
         return '/home/u';
       case 'plugin:dialog|open':
@@ -84,5 +88,41 @@ describe('known_hosts import', () => {
     });
     expect(calls.some((c) => c.cmd === 'local_home')).toBe(false);
     expect(input).toHaveValue('/etc/ssh/ssh_known_hosts');
+  });
+});
+
+describe('known host delete', () => {
+  const key = {
+    id: 'k1',
+    host: 'web',
+    port: 2222,
+    algorithm: 'ssh-ed25519',
+    publicKey: '',
+    fingerprint: 'SHA256:abc',
+    source: 'confirmed',
+    comment: '',
+    addedAt: 0,
+    lastSeenAt: null,
+  };
+
+  it.each([
+    ['Отмена', false],
+    ['Удалить', true],
+  ])('asks with a native alert first; «%s» deletes: %s', async (pressed, deleted) => {
+    const calls = core(() => null, [key], pressed);
+    render(<KnownHostsPanel />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Удалить ключ web' }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.cmd === 'plugin:dialog|message')?.args).toMatchObject({
+        title: 'Удалить ключ web:2222?',
+        kind: 'warning',
+      }),
+    );
+    if (deleted)
+      await waitFor(() =>
+        expect(calls.find((c) => c.cmd === 'known_host_delete')?.args).toEqual({ id: 'k1' }),
+      );
+    else expect(calls.some((c) => c.cmd === 'known_host_delete')).toBe(false);
   });
 });

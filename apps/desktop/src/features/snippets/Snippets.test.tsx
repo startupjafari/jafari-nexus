@@ -1,9 +1,11 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockIPC } from '@tauri-apps/api/mocks';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Snippet } from '@jafari-nexus/shared-types';
 
+import { setConfirmHandlerForTesting } from '../../app/confirm';
+import { chooseMenuItem, menuLabels, resetMenus } from '../../test/nativeMenu';
 import { EMPTY } from '../workspace/layout';
 import { useLayout } from '../../stores/layout';
 import { useSessions } from '../../stores/sessions';
@@ -12,6 +14,8 @@ import { installFakeCore } from '../../test/fakeCore';
 import { SnippetRunDialog } from './SnippetRunDialog';
 import { SnippetsView } from './SnippetsView';
 import { startSnippet } from './run';
+
+vi.mock('@tauri-apps/api/menu', () => import('../../test/nativeMenu'));
 
 const snippet = (command: string, name = 's'): Snippet => ({
   id: `id-${name}`,
@@ -201,5 +205,55 @@ describe('snippets import/export with native dialogs', () => {
         path: '/srv/backup/s.json',
       }),
     );
+  });
+});
+
+describe('snippet row context menu', () => {
+  beforeEach(() => {
+    useSnippets.setState({ snippets: [], loaded: false });
+    resetMenus();
+  });
+  afterEach(() => setConfirmHandlerForTesting(null));
+
+  it('favourites, edits, and deletes only after confirmation', async () => {
+    const core = installFakeCore();
+    core.setSnippets([snippet('df -h', 'Диск') as never]);
+    render(<SnippetsView />);
+    const row = await screen.findByRole('listitem', { name: 'Диск' });
+    fireEvent.contextMenu(row);
+    await waitFor(() =>
+      expect(menuLabels()).toEqual([
+        'Вставить в терминал',
+        'Выполнить',
+        '---',
+        'Изменить…',
+        'В избранное',
+        '---',
+        'Удалить',
+      ]),
+    );
+
+    chooseMenuItem('В избранное');
+    await waitFor(() =>
+      expect(core.calls.find((c) => c.cmd === 'snippet_update')?.args).toMatchObject({
+        id: 'id-Диск',
+        input: { favorite: true, command: 'df -h' },
+      }),
+    );
+
+    chooseMenuItem('Изменить…');
+    expect(await screen.findByRole('dialog', { name: 'Сниппет «Диск»' })).toBeInTheDocument();
+
+    const asked: string[] = [];
+    setConfirmHandlerForTesting((req) => {
+      asked.push(req.title);
+      return false;
+    });
+    chooseMenuItem('Удалить');
+    await waitFor(() => expect(asked).toEqual(['Удалить сниппет «Диск»?']));
+    expect(core.calls.some((c) => c.cmd === 'snippet_delete')).toBe(false);
+    setConfirmHandlerForTesting(() => true);
+    chooseMenuItem('Удалить');
+    await waitFor(() => expect(core.calls.some((c) => c.cmd === 'snippet_delete')).toBe(true));
   });
 });

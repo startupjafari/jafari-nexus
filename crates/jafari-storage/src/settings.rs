@@ -34,6 +34,9 @@ pub struct Settings {
     pub restore_on_startup: bool,
     /// Ask before closing the window while terminal or SSH sessions are live.
     pub confirm_close_with_sessions: bool,
+    /// System notifications for background events (lost SSH connection,
+    /// stopped tunnel, long transfer finished) while the window is not focused.
+    pub system_notifications: bool,
     pub session_logging: SessionLogSettings,
     /// Custom shortcuts: action id → chord (`Ctrl+Shift+T`). Missing = default.
     #[ts(type = "Record<string, string>")]
@@ -73,6 +76,7 @@ impl Default for Settings {
             terminal: TerminalSettings::default(),
             restore_on_startup: true,
             confirm_close_with_sessions: true,
+            system_notifications: true,
             session_logging: SessionLogSettings::default(),
             keybindings: Default::default(),
         }
@@ -339,6 +343,22 @@ mod tests {
         assert!(!loaded.restore_on_startup);
         assert_eq!(loaded.terminal.font_size, 14);
         assert!(loaded.confirm_close_with_sessions, "new field: its default");
+        assert!(loaded.system_notifications, "new field: its default");
+    }
+
+    #[test]
+    fn system_notifications_are_on_by_default_and_can_be_turned_off() {
+        let s = Storage::open_in_memory().unwrap();
+        assert!(s.load_settings().unwrap().system_notifications);
+        let off = Settings {
+            system_notifications: false,
+            ..Settings::default()
+        };
+        assert!(!s.save_settings(&off).unwrap().system_notifications);
+        assert!(!s.load_settings().unwrap().system_notifications);
+        // The wire name the WebView sends and reads.
+        let json = serde_json::to_value(&off).unwrap();
+        assert_eq!(json["systemNotifications"], serde_json::Value::Bool(false));
     }
 
     #[test]

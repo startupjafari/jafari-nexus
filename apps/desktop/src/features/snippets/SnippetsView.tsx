@@ -17,7 +17,7 @@ import {
 import type { Snippet, SnippetInput } from '@jafari-nexus/shared-types';
 
 import { Button, IconButton } from '../../components/Button';
-import { Dialog } from '../../components/Dialog';
+import { Dialog, DialogActions } from '../../components/Dialog';
 import { Field, TextInput } from '../../components/Field';
 import { PageHeader } from '../../components/PageHeader';
 import { cn } from '../../shared/lib/utils';
@@ -31,6 +31,8 @@ import { useSnippets } from '../../stores/snippets';
 import { toast } from '../../stores/toasts';
 import { startSnippet } from './run';
 import { matchesSnippet, parseVars } from './vars';
+import { confirmDestructive } from '../../app/confirm';
+import { contextMenuHandlers, type CtxItem } from '../../app/contextMenu';
 import { chordLabel } from '../../app/shortcuts';
 import { Checkbox } from '../../shared/ui/checkbox';
 import { useCreateRequest } from '../../stores/ui';
@@ -45,6 +47,21 @@ const toInput = (s: Snippet): SnippetInput => ({
   favorite: s.favorite,
 });
 
+const setFavorite = (s: Snippet, favorite: boolean) =>
+  api.snippetUpdate(s.id, { ...toInput(s), favorite }).catch(fail);
+
+async function removeSnippet(s: Snippet) {
+  const ok = await confirmDestructive({
+    title: `Удалить сниппет «${s.name}»?`,
+    message: 'Команда будет удалена из списка сниппетов.',
+    action: 'Удалить',
+  }).catch((e: unknown) => {
+    fail(e);
+    return false;
+  });
+  if (ok) await api.snippetDelete(s.id).catch(fail);
+}
+
 export function SnippetsView() {
   const pickerChord = chordLabel('snippetPicker');
   const { snippets, load } = useSnippets();
@@ -53,7 +70,6 @@ export function SnippetsView() {
   const [onlyFav, setOnlyFav] = useState(false);
   const [editing, setEditing] = useState<Snippet | 'new' | null>(null);
   useCreateRequest('snippet', () => setEditing('new'));
-  const [deleting, setDeleting] = useState<Snippet | null>(null);
   const [transfer, setTransfer] = useState<'import' | 'export' | null>(null);
 
   useEffect(() => {
@@ -67,6 +83,18 @@ export function SnippetsView() {
       ),
     [snippets],
   );
+  const rowMenu = (s: Snippet): CtxItem[] => [
+    { label: 'Вставить в терминал', action: () => startSnippet(s, false) },
+    { label: 'Выполнить', action: () => startSnippet(s, true) },
+    'separator',
+    { label: 'Изменить…', action: () => setEditing(s) },
+    {
+      label: s.favorite ? 'Убрать из избранного' : 'В избранное',
+      action: () => setFavorite(s, !s.favorite),
+    },
+    'separator',
+    { label: 'Удалить', action: () => removeSnippet(s) },
+  ];
   const shown = snippets.filter(
     (s) =>
       (!category || s.category === category) &&
@@ -177,6 +205,7 @@ export function SnippetsView() {
                   key={s.id}
                   aria-label={s.name}
                   className="group rounded-xl bg-card px-4 py-3 ring-1 ring-foreground/10 transition-shadow hover:ring-foreground/20"
+                  {...contextMenuHandlers(() => rowMenu(s))}
                 >
                   <div className="flex items-center gap-2">
                     <button
@@ -185,11 +214,7 @@ export function SnippetsView() {
                         s.favorite ? `Убрать «${s.name}» из избранного` : `В избранное «${s.name}»`
                       }
                       aria-pressed={s.favorite}
-                      onClick={() =>
-                        void api
-                          .snippetUpdate(s.id, { ...toInput(s), favorite: !s.favorite })
-                          .catch(fail)
-                      }
+                      onClick={() => void setFavorite(s, !s.favorite)}
                       className="text-muted-foreground/70 hover:text-warning"
                     >
                       <Star size={14} className={s.favorite ? 'fill-warning text-warning' : ''} />
@@ -231,7 +256,7 @@ export function SnippetsView() {
                       label={`Удалить ${s.name}`}
                       icon={<Trash2 size={14} />}
                       className="hover:bg-destructive/10 hover:text-destructive"
-                      onClick={() => setDeleting(s)}
+                      onClick={() => void removeSnippet(s)}
                     />
                   </div>
                   <pre className="mt-2 ml-6 truncate rounded-lg bg-muted px-2.5 py-1.5 font-mono text-xs text-foreground/80">
@@ -261,27 +286,6 @@ export function SnippetsView() {
             onDone={() => setEditing(null)}
           />
         )}
-      </Dialog>
-      <Dialog
-        open={deleting !== null}
-        title="Удалить сниппет?"
-        onClose={() => setDeleting(null)}
-        footer={
-          <>
-            <Button onClick={() => setDeleting(null)}>Отмена</Button>
-            <Button
-              variant="danger"
-              onClick={async () => {
-                if (deleting) await api.snippetDelete(deleting.id).catch(fail);
-                setDeleting(null);
-              }}
-            >
-              Удалить
-            </Button>
-          </>
-        }
-      >
-        <p className="text-[13px]">Сниппет «{deleting?.name}» будет удалён.</p>
       </Dialog>
       <Dialog
         open={transfer !== null}
@@ -430,12 +434,10 @@ function SnippetForm({
           {error.text}
         </p>
       )}
-      <div className="flex justify-end gap-2">
-        <Button onClick={onDone}>Отмена</Button>
-        <Button type="submit" variant="primary">
-          {initial ? 'Сохранить' : 'Создать'}
-        </Button>
-      </div>
+      <DialogActions
+        primary={{ label: initial ? 'Сохранить' : 'Создать', submit: true }}
+        cancel={onDone}
+      />
     </form>
   );
 }
@@ -521,12 +523,14 @@ function TransferForm({ mode, onDone }: { mode: 'import' | 'export'; onDone: () 
           </div>
         )}
       </Field>
-      <div className="flex justify-end gap-2">
-        <Button onClick={onDone}>Отмена</Button>
-        <Button type="submit" variant="primary" disabled={!path.trim()}>
-          {mode === 'import' ? 'Импортировать' : 'Экспортировать'}
-        </Button>
-      </div>
+      <DialogActions
+        primary={{
+          label: mode === 'import' ? 'Импортировать' : 'Экспортировать',
+          submit: true,
+          disabled: !path.trim(),
+        }}
+        cancel={onDone}
+      />
     </form>
   );
 }

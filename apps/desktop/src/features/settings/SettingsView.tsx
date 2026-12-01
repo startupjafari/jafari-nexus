@@ -77,6 +77,14 @@ export function SettingsView() {
                 onChange={(confirmCloseWithSessions) => apply({ confirmCloseWithSessions })}
               />
             </Section>
+            <Section title="Уведомления" subtitle="Когда окно Nexus в фоне">
+              <Toggle
+                label="Системные уведомления"
+                hint="Только пока окно не в фокусе: потеряно SSH-соединение, остановился туннель, закончилась долгая передача файлов или передача не удалась"
+                checked={settings.systemNotifications}
+                onChange={(systemNotifications) => apply({ systemNotifications })}
+              />
+            </Section>
             <TerminalSettingsSection
               value={settings.terminal}
               onChange={(patch) => apply({ terminal: { ...settings.terminal, ...patch } })}

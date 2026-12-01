@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { TriangleAlert } from 'lucide-react';
 
-import { Button } from '../../components/Button';
-import { Dialog } from '../../components/Dialog';
+import { Dialog, DialogActions } from '../../components/Dialog';
 import { Field, TextInput } from '../../components/Field';
 import { send, useSnippetRun, withValues } from './run';
 import { parseVars } from './vars';
@@ -27,12 +26,16 @@ export function SnippetRunDialog() {
         onClose={cancel}
         width={540}
         footer={
-          <>
-            <Button onClick={cancel}>Отмена</Button>
-            <Button variant="danger" onClick={send}>
-              Выполнить{targets > 1 ? ` в ${targets} сессиях` : ''}
-            </Button>
-          </>
+          <DialogActions
+            // The danger was found by the checker, not chosen by name: red and
+            // never the default (HIG Alerts, GNOME HIG).
+            primary={{
+              label: `Выполнить${targets > 1 ? ` в ${targets} сессиях` : ''}`,
+              destructive: true,
+              onClick: send,
+            }}
+            cancel={cancel}
+          />
         }
       >
         <div className="flex flex-col gap-3 text-[13px]">
@@ -92,12 +95,10 @@ function VarsForm({ command, execute }: { command: string; execute: boolean }) {
           )}
         </Field>
       ))}
-      <div className="flex justify-end gap-2">
-        <Button onClick={cancel}>Отмена</Button>
-        <Button type="submit" variant="primary">
-          {execute ? 'Выполнить' : 'Вставить'}
-        </Button>
-      </div>
+      <DialogActions
+        primary={{ label: execute ? 'Выполнить' : 'Вставить', submit: true }}
+        cancel={cancel}
+      />
     </form>
   );
 }

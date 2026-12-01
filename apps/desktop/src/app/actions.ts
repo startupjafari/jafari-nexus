@@ -1,3 +1,6 @@
+import { getCurrentWindow } from '@tauri-apps/api/window';
+
+import { openPalette } from '../features/palette/mode';
 import { toggleLogging } from '../features/terminal/logging';
 import { getTerm } from '../features/terminal/registry';
 import { describeError } from '../ipc/errors';
@@ -7,8 +10,9 @@ import { pasteInto } from '../stores/sessions';
 import { useSettings } from '../stores/settings';
 import { toast } from '../stores/toasts';
 import { useUi } from '../stores/ui';
+import { openAbout } from './About';
 import { isMac } from './platform';
-import type { AppAction } from './shortcuts';
+import type { ActionDef, AppAction } from './shortcuts';
 
 /** Terminal font size bounds, as the core validates them (`terminal.fontSize`). */
 export const FONT_SIZE_MIN = 8;
@@ -37,6 +41,56 @@ function zoomFont(delta: 1 | -1 | 0): Promise<void> {
     }
   });
   return zoomQueue;
+}
+
+/** Where a command came from: a key press in the WebView or a menu (native or «≡»). */
+export type ActionSource = 'keyboard' | 'menu';
+
+/**
+ * The same action from the other source this soon after is one key press seen
+ * twice (a native menu key equivalent and the WebView keydown), never two.
+ * WKWebView gives the page the key first and the menu only what the page did
+ * not take (`preventDefault`), so this should never trigger; it is the guard
+ * should a WebKit version deliver both.
+ */
+const ECHO_MS = 250;
+let lastRun: { id: string; source: ActionSource; at: number } | null = null;
+
+/** Runs a registry action from a key press or a menu item (see `ECHO_MS`). */
+export function runActionFrom(source: ActionSource, def: ActionDef): Promise<void> {
+  const now = performance.now();
+  if (lastRun && lastRun.id === def.id && lastRun.source !== source && now - lastRun.at < ECHO_MS)
+    return Promise.resolve();
+  lastRun = { id: def.id, source, at: now };
+  return runAction(def.action);
+}
+
+/** Tests only. */
+export function resetActionEcho() {
+  lastRun = null;
+}
+
+async function windowCall(f: (w: ReturnType<typeof getCurrentWindow>) => Promise<unknown>) {
+  try {
+    await f(getCurrentWindow());
+  } catch (e) {
+    toast.error(describeError(e));
+  }
+}
+
+/**
+ * Settings → «Горячие клавиши»: the section scrolled into view and its first
+ * row focused (rows carry `data-rebind`). Settings may still be loading: tries
+ * for a few frames.
+ */
+function revealHotkeys(tries = 60) {
+  const row = document.querySelector<HTMLElement>('[data-rebind]');
+  if (!row) {
+    if (tries > 0) requestAnimationFrame(() => revealHotkeys(tries - 1));
+    return;
+  }
+  row.closest('section')?.scrollIntoView({ block: 'start' });
+  row.focus({ preventScroll: true });
 }
 
 /** Executes an application action (from a shortcut or the Command Palette). */
@@ -69,6 +123,8 @@ export async function runAction(action: AppAction): Promise<void> {
       layout.moveActiveTab(action.delta);
       return;
     case 'renameTab':
+      // The tab bar renames in place: it has to be on screen.
+      useUi.getState().setView('terminals');
       useUi.getState().requestRename();
       return;
     case 'split':
@@ -96,7 +152,29 @@ export async function runAction(action: AppAction): Promise<void> {
       return;
     }
     case 'palette':
-      useUi.getState().setPalette(true);
+      openPalette('all');
+      return;
+    case 'connect':
+      openPalette('connect');
+      return;
+    case 'openWorkspace':
+      openPalette('workspaces');
+      return;
+    // One window: closing it quits. Both ask first when sessions are live
+    // (CloseRequested → close guard); a predefined Quit item would not.
+    case 'closeWindow':
+    case 'quit':
+      return windowCall((w) => w.close());
+    case 'minimize':
+      return windowCall((w) => w.minimize());
+    case 'toggleFullscreen':
+      return windowCall(async (w) => w.setFullscreen(!(await w.isFullscreen())));
+    case 'about':
+      openAbout();
+      return;
+    case 'showShortcuts':
+      useUi.getState().setView('settings');
+      requestAnimationFrame(() => revealHotkeys());
       return;
     case 'create':
       useUi.getState().requestCreate(action.what);

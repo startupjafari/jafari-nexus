@@ -36,10 +36,13 @@ import { setAppChordFilter, useSessions } from '../stores/sessions';
 import { useSettings } from '../stores/settings';
 import { toast } from '../stores/toasts';
 import { useUi } from '../stores/ui';
-import { runAction } from './actions';
+import { AboutDialog } from './About';
+import { runActionFrom } from './actions';
 import { CloseConfirm } from './CloseConfirm';
 import { startCloseGuard } from './closeGuard';
-import { appShortcut, setCustomBindings } from './shortcuts';
+import { startNativeMenu } from './menu';
+import { startNotifications } from './notify';
+import { appShortcutDef, setCustomBindings } from './shortcuts';
 import { applyTheme } from './theme';
 import { startWindowTitle } from './windowTitle';
 
@@ -146,21 +149,27 @@ export function App() {
       }
     });
     // App chords pass through xterm to the window listener below.
-    setAppChordFilter((e) => appShortcut(e) !== null);
+    setAppChordFilter((e) => appShortcutDef(e) !== null);
+    // Taken here (preventDefault), an app chord does not reach the macOS menu
+    // bar as well: WKWebView offers the menu only what the page left (menu.ts).
     const onKey = (e: KeyboardEvent) => {
-      const action = appShortcut(e);
-      if (!action) return;
+      const def = appShortcutDef(e);
+      if (!def) return;
       e.preventDefault();
       e.stopPropagation();
-      void runAction(action);
+      void runActionFrom('keyboard', def);
     };
     window.addEventListener('keydown', onKey);
     const stopTitle = startWindowTitle();
     const stopCloseGuard = startCloseGuard();
+    const stopMenu = startNativeMenu();
+    const stopNotifications = startNotifications();
     return () => {
       stopAutosave();
       stopTitle();
       stopCloseGuard();
+      stopMenu();
+      stopNotifications();
       window.removeEventListener('keydown', onKey);
       void unlisten.then((f) => f());
     };
@@ -183,6 +192,7 @@ export function App() {
       <BroadcastDialog />
       <LogConfirm />
       <CloseConfirm />
+      <AboutDialog />
       <Toasts />
     </AppShell>
   );

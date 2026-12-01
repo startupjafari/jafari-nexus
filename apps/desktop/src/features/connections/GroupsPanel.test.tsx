@@ -1,11 +1,15 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { setConfirmHandlerForTesting, type ConfirmRequest } from '../../app/confirm';
 import { useGroups } from '../../stores/groups';
 import { useToasts } from '../../stores/toasts';
 import { installFakeCore } from '../../test/fakeCore';
+import { chooseMenuItem, menuLabels, resetMenus } from '../../test/nativeMenu';
 import { GroupsPanel } from './GroupsPanel';
+
+vi.mock('@tauri-apps/api/menu', () => import('../../test/nativeMenu'));
 
 async function renderLoaded() {
   await useGroups.getState().load();
@@ -13,10 +17,21 @@ async function renderLoaded() {
 }
 
 describe('GroupsPanel', () => {
+  const asked: ConfirmRequest[] = [];
+  let answer = true;
+
   beforeEach(() => {
     useGroups.setState({ groups: [], loaded: false });
     useToasts.setState({ toasts: [] });
+    resetMenus();
+    asked.length = 0;
+    answer = true;
+    setConfirmHandlerForTesting((req) => {
+      asked.push(req);
+      return answer;
+    });
   });
+  afterEach(() => setConfirmHandlerForTesting(null));
 
   it('creates a group through the dialog', async () => {
     const core = installFakeCore([{ name: 'Production' }]);
@@ -45,16 +60,38 @@ describe('GroupsPanel', () => {
     expect(dialog).toBeInTheDocument();
   });
 
-  it('deletes only after confirmation', async () => {
+  it('deletes only after the native confirmation', async () => {
     const core = installFakeCore([{ name: 'Old' }, { name: 'Keep' }]);
     await renderLoaded();
     const user = userEvent.setup();
+    answer = false;
     await user.click(screen.getByRole('button', { name: 'Удалить «Old»' }));
+    await waitFor(() => expect(asked).toHaveLength(1));
+    expect(asked[0]).toMatchObject({
+      kind: 'destructive',
+      title: 'Удалить группу «Old»?',
+      action: 'Удалить',
+    });
     expect(core.groups()).toHaveLength(2);
-    const dialog = screen.getByRole('dialog', { name: 'Удалить группу?' });
-    await user.click(within(dialog).getByRole('button', { name: 'Удалить' }));
+
+    answer = true;
+    await user.click(screen.getByRole('button', { name: 'Удалить «Old»' }));
     await waitFor(() => expect(screen.queryByText('Old')).not.toBeInTheDocument());
     expect(core.groups().map((g) => g.name)).toEqual(['Keep']);
+  });
+
+  it('has a context menu: edit, delete', async () => {
+    const core = installFakeCore([{ name: 'Dev' }, { name: 'Prod' }]);
+    await renderLoaded();
+    fireEvent.contextMenu(screen.getByRole('listitem', { name: 'Prod' }));
+    await waitFor(() => expect(menuLabels()).toEqual(['Изменить…', '---', 'Удалить']));
+
+    chooseMenuItem('Изменить…');
+    expect(await screen.findByRole('dialog', { name: 'Изменить группу' })).toBeInTheDocument();
+
+    chooseMenuItem('Удалить');
+    await waitFor(() => expect(core.groups().map((g) => g.name)).toEqual(['Dev']));
+    expect(asked[0]?.title).toBe('Удалить группу «Prod»?');
   });
 
   it('edits a group in place', async () => {

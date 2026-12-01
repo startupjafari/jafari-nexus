@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { ArrowDown, ArrowUp, FolderTree, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { ConnectionGroup } from '@jafari-nexus/shared-types';
 
+import { confirmDestructive } from '../../app/confirm';
+import { contextMenuHandlers, type CtxItem } from '../../app/contextMenu';
 import { Button, IconButton } from '../../components/Button';
-import { Dialog } from '../../components/Dialog';
 import { GroupIcon } from '../../components/GroupIcon';
 import { describeError } from '../../ipc/errors';
 import { useGroups } from '../../stores/groups';
@@ -17,8 +18,6 @@ export function GroupsPanel() {
   const { groups, loaded, create, update, remove, move } = useGroups();
   const [editing, setEditing] = useState<ConnectionGroup | null | 'new'>(null);
   useCreateRequest('group', () => setEditing('new'));
-  const [deleting, setDeleting] = useState<ConnectionGroup | null>(null);
-  const [busy, setBusy] = useState(false);
 
   async function run(action: () => Promise<unknown>) {
     try {
@@ -27,6 +26,28 @@ export function GroupsPanel() {
       toast.error(describeError(e));
     }
   }
+
+  async function removeGroup(g: ConnectionGroup) {
+    const ok = await confirmDestructive({
+      title: `Удалить группу «${g.name}»?`,
+      message: 'Серверы группы останутся — без группы. Это действие нельзя отменить.',
+      action: 'Удалить',
+    }).catch((e: unknown) => {
+      toast.error(describeError(e));
+      return false;
+    });
+    if (!ok) return;
+    await run(async () => {
+      await remove(g.id);
+      toast.success(`Группа «${g.name}» удалена`);
+    });
+  }
+
+  const rowMenu = (g: ConnectionGroup): CtxItem[] => [
+    { label: 'Изменить…', action: () => setEditing(g) },
+    'separator',
+    { label: 'Удалить', action: () => removeGroup(g) },
+  ];
 
   return (
     <>
@@ -50,7 +71,9 @@ export function GroupsPanel() {
             {groups.map((g, i) => (
               <li
                 key={g.id}
+                aria-label={g.name}
                 className="group flex items-center gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-foreground/10 transition-shadow hover:ring-foreground/20"
+                {...contextMenuHandlers(() => rowMenu(g))}
               >
                 <span
                   className="flex size-9 items-center justify-center rounded-xl"
@@ -86,7 +109,7 @@ export function GroupsPanel() {
                     label={`Удалить «${g.name}»`}
                     icon={<Trash2 size={14} />}
                     className="hover:bg-destructive/10 hover:text-destructive"
-                    onClick={() => setDeleting(g)}
+                    onClick={() => void removeGroup(g)}
                   />
                 </div>
               </li>
@@ -109,37 +132,6 @@ export function GroupsPanel() {
           }
         }}
       />
-
-      <Dialog
-        open={deleting !== null}
-        title="Удалить группу?"
-        onClose={() => setDeleting(null)}
-        footer={
-          <>
-            <Button onClick={() => setDeleting(null)}>Отмена</Button>
-            <Button
-              variant="danger"
-              busy={busy}
-              onClick={async () => {
-                if (!deleting) return;
-                setBusy(true);
-                await run(async () => {
-                  await remove(deleting.id);
-                  toast.success(`Группа «${deleting.name}» удалена`);
-                });
-                setBusy(false);
-                setDeleting(null);
-              }}
-            >
-              Удалить
-            </Button>
-          </>
-        }
-      >
-        <p className="text-[13px]">
-          Группа <b>{deleting?.name}</b> будет удалена. Это действие нельзя отменить.
-        </p>
-      </Dialog>
     </>
   );
 }

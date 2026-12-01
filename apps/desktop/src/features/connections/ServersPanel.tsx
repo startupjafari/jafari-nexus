@@ -2,15 +2,18 @@ import { useState } from 'react';
 import { KeyRound, Pencil, Play, Plus, Server, Star, Trash2 } from 'lucide-react';
 import type { SshProfile } from '@jafari-nexus/shared-types';
 
+import { confirmDestructive } from '../../app/confirm';
+import { contextMenuHandlers, type CtxItem } from '../../app/contextMenu';
 import { Button, IconButton } from '../../components/Button';
-import { Dialog } from '../../components/Dialog';
 import { GroupIcon } from '../../components/GroupIcon';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { api } from '../../ipc/api';
 import { describeError } from '../../ipc/errors';
+import { useFiles } from '../../stores/files';
 import { useGroups } from '../../stores/groups';
-import { useProfiles } from '../../stores/profiles';
+import { toInput, useProfiles } from '../../stores/profiles';
 import { useLayout } from '../../stores/layout';
+import { useSessions } from '../../stores/sessions';
 import { toast } from '../../stores/toasts';
 import { useUi, useCreateRequest } from '../../stores/ui';
 import { ProfileDialog } from './ProfileDialog';
@@ -18,17 +21,136 @@ import { ListSkeleton } from '../../components/ListSkeleton';
 
 const AUTH_LABEL = { password: 'пароль', key: 'ключ', agent: 'agent' } as const;
 
+const fail = (e: unknown) => toast.error(describeError(e));
+
+async function connect(p: SshProfile) {
+  useUi.getState().setView('terminals');
+  await useLayout.getState().newTab({ type: 'ssh', profileId: p.id });
+}
+
+/** Runs `f` once the session is connected; gives up when it ends or closes. */
+function whenConnected(sessionId: string, f: () => void) {
+  const settled = () => {
+    const s = useSessions.getState().sessions[sessionId];
+    if (s?.state === 'connected') f();
+    return !s || s.state === 'connected' || s.state === 'disconnected';
+  };
+  if (settled()) return;
+  const stop = useSessions.subscribe(() => {
+    if (settled()) stop();
+  });
+}
+
+/** SFTP over a connected session to the server; connects in a new tab first if there is none. */
+async function openSftp(p: SshProfile) {
+  const show = (sessionId: string) => {
+    useUi.getState().setView('files');
+    return useFiles.getState().openFor(sessionId);
+  };
+  const ofProfile = () =>
+    Object.values(useSessions.getState().sessions).filter(
+      (s) => s.kind.type === 'ssh' && s.kind.profileId === p.id,
+    );
+  const ready = ofProfile().find((s) => s.state === 'connected');
+  if (ready) return show(ready.id);
+  const before = new Set(ofProfile().map((s) => s.id));
+  await connect(p);
+  // A failed start was already reported; otherwise wait for the login to finish.
+  const fresh = ofProfile().find((s) => !before.has(s.id));
+  if (fresh) whenConnected(fresh.id, () => void show(fresh.id));
+}
+
+async function setFavorite(p: SshProfile, favorite: boolean) {
+  try {
+    await api.profileSetFavorite(p.id, favorite);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+async function forgetPassword(p: SshProfile) {
+  try {
+    await api.profileForgetPassword(p.id);
+    toast.success('Сохранённый пароль удалён');
+  } catch (e) {
+    fail(e);
+  }
+}
+
+async function moveToGroup(p: SshProfile, groupId: string | null) {
+  try {
+    await useProfiles.getState().update(p.id, { ...toInput(p), groupId });
+  } catch (e) {
+    fail(e);
+  }
+}
+
+/** A new profile with the same settings (the saved password is not copied). */
+async function duplicate(p: SshProfile) {
+  try {
+    const copy = await useProfiles
+      .getState()
+      .create({ ...toInput(p), name: `${p.name} (копия)`.slice(0, 100) });
+    toast.success(`Создана копия «${copy.name}»`);
+  } catch (e) {
+    fail(e);
+  }
+}
+
+async function removeProfile(p: SshProfile) {
+  const ok = await confirmDestructive({
+    title: `Удалить сервер «${p.name}»?`,
+    message:
+      'Профиль и его сохранённый пароль будут удалены. Доверенные ключи хоста останутся в Known hosts.',
+    action: 'Удалить',
+  }).catch((e: unknown) => {
+    fail(e);
+    return false;
+  });
+  if (!ok) return;
+  try {
+    await useProfiles.getState().remove(p.id);
+    toast.success(`Сервер «${p.name}» удалён`);
+  } catch (e) {
+    fail(e);
+  }
+}
+
 export function ServersPanel() {
-  const { profiles, loaded, remove } = useProfiles();
+  const { profiles, loaded } = useProfiles();
   const groups = useGroups((s) => s.groups);
   const [editing, setEditing] = useState<SshProfile | null | 'new'>(null);
   useCreateRequest('server', () => setEditing('new'));
-  const [deleting, setDeleting] = useState<SshProfile | null>(null);
 
-  async function connect(p: SshProfile) {
-    useUi.getState().setView('terminals');
-    await useLayout.getState().newTab({ type: 'ssh', profileId: p.id });
-  }
+  const rowMenu = (p: SshProfile): CtxItem[] => [
+    { label: 'Подключить', action: () => connect(p) },
+    { label: 'Открыть SFTP', action: () => openSftp(p) },
+    'separator',
+    { label: 'Изменить…', action: () => setEditing(p) },
+    { label: 'Дублировать', action: () => duplicate(p) },
+    {
+      label: p.favorite ? 'Убрать из избранного' : 'В избранное',
+      action: () => setFavorite(p, !p.favorite),
+    },
+    groups.length > 0 && {
+      label: 'Переместить в группу',
+      items: [
+        {
+          label: 'Без группы',
+          checked: !groups.some((g) => g.id === p.groupId),
+          action: () => moveToGroup(p, null),
+        },
+        ...groups.map((g) => ({
+          label: g.name,
+          checked: p.groupId === g.id,
+          action: () => moveToGroup(p, g.id),
+        })),
+      ],
+    },
+    p.passwordSaved && { label: 'Забыть пароль', action: () => forgetPassword(p) },
+    'separator',
+    { label: 'Удалить', action: () => removeProfile(p) },
+  ];
 
   const favorites = profiles.filter((p) => p.favorite);
   const sections = [
@@ -88,8 +210,11 @@ export function ServersPanel() {
                   return (
                     <li
                       key={p.id}
+                      aria-label={p.name}
                       className="group flex items-center gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-foreground/10 transition-shadow hover:ring-foreground/20"
                       onDoubleClick={() => void connect(p)}
+                      // Right click, or Shift+F10 / the Menu key on the row's buttons.
+                      {...contextMenuHandlers(() => rowMenu(p))}
                     >
                       <span
                         className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"
@@ -125,26 +250,13 @@ export function ServersPanel() {
                             />
                           }
                           aria-pressed={p.favorite}
-                          onClick={async () => {
-                            try {
-                              await api.profileSetFavorite(p.id, !p.favorite);
-                            } catch (e) {
-                              toast.error(describeError(e));
-                            }
-                          }}
+                          onClick={() => void setFavorite(p, !p.favorite)}
                         />
                         {p.passwordSaved && (
                           <IconButton
                             label={`Забыть пароль «${p.name}»`}
                             icon={<KeyRound size={14} />}
-                            onClick={async () => {
-                              try {
-                                await api.profileForgetPassword(p.id);
-                                toast.success('Сохранённый пароль удалён');
-                              } catch (e) {
-                                toast.error(describeError(e));
-                              }
-                            }}
+                            onClick={() => void forgetPassword(p)}
                           />
                         )}
                         <IconButton
@@ -156,7 +268,7 @@ export function ServersPanel() {
                           label={`Удалить «${p.name}»`}
                           icon={<Trash2 size={14} />}
                           className="hover:bg-destructive/10 hover:text-destructive"
-                          onClick={() => setDeleting(p)}
+                          onClick={() => void removeProfile(p)}
                         />
                         <Button
                           size="sm"
@@ -181,36 +293,6 @@ export function ServersPanel() {
         initial={editing === 'new' ? null : editing}
         onClose={() => setEditing(null)}
       />
-      <Dialog
-        open={deleting !== null}
-        title="Удалить сервер?"
-        onClose={() => setDeleting(null)}
-        footer={
-          <>
-            <Button onClick={() => setDeleting(null)}>Отмена</Button>
-            <Button
-              variant="danger"
-              onClick={async () => {
-                if (!deleting) return;
-                try {
-                  await remove(deleting.id);
-                  toast.success(`Сервер «${deleting.name}» удалён`);
-                } catch (e) {
-                  toast.error(describeError(e));
-                }
-                setDeleting(null);
-              }}
-            >
-              Удалить
-            </Button>
-          </>
-        }
-      >
-        <p className="text-[13px]">
-          Профиль <b>{deleting?.name}</b> и его сохранённый пароль будут удалены. Доверенные ключи
-          хоста останутся в Known hosts.
-        </p>
-      </Dialog>
     </>
   );
 }

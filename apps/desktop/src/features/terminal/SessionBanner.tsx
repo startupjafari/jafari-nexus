@@ -3,7 +3,7 @@ import { KeyRound, Loader2, RotateCw, ShieldAlert, ShieldQuestion, Unplug } from
 import type { ErrorPayload, SessionInfo } from '@jafari-nexus/shared-types';
 
 import { Button } from '../../components/Button';
-import { Dialog } from '../../components/Dialog';
+import { Dialog, DialogActions } from '../../components/Dialog';
 import { Field, TextInput } from '../../components/Field';
 import { api, type Credentials } from '../../ipc/api';
 import { describeError } from '../../ipc/errors';
@@ -185,12 +185,14 @@ export function HostKeyDialog({
       onClose={onClose}
       width={560}
       footer={
-        <>
-          <Button onClick={onClose}>Отмена</Button>
-          <Button
-            variant="primary"
-            busy={busy}
-            onClick={async () => {
+        <DialogActions
+          primary={{
+            label: 'Доверять и подключиться',
+            busy,
+            // Opens by itself while the person may still be typing: a stray
+            // Enter must not trust a key nobody has compared.
+            isDefault: false,
+            onClick: async () => {
               setBusy(true);
               try {
                 await api.knownHostTrust(String(d.token));
@@ -201,11 +203,10 @@ export function HostKeyDialog({
               } finally {
                 setBusy(false);
               }
-            }}
-          >
-            Доверять и подключиться
-          </Button>
-        </>
+            },
+          }}
+          cancel={onClose}
+        />
       }
     >
       <div className="flex flex-col gap-4 text-sm">
@@ -323,12 +324,11 @@ export function CredentialDialog({
             )}
           </label>
         )}
-        <div className="flex justify-end gap-2 pt-1">
-          <Button onClick={onClose}>Отмена</Button>
-          <Button type="submit" variant="primary" disabled={!value}>
-            Подключиться
-          </Button>
-        </div>
+        <DialogActions
+          className="pt-1"
+          primary={{ label: 'Подключиться', submit: true, disabled: !value }}
+          cancel={onClose}
+        />
       </form>
     </Dialog>
   );

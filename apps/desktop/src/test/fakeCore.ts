@@ -21,6 +21,7 @@ export function installFakeCore(seed: Partial<ConnectionGroup>[] = []) {
     theme: 'dark',
     restoreOnStartup: true,
     confirmCloseWithSessions: true,
+    systemNotifications: true,
     terminal: {
       fontSize: 13,
       fontFamily: '',

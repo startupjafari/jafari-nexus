@@ -6,6 +6,7 @@ import type {
   TransferInfo,
 } from '@jafari-nexus/shared-types';
 
+import { onTransferChanged } from '../app/notices';
 import { api } from '../ipc/api';
 import { describeError, toIpcError } from '../ipc/errors';
 import { toast } from './toasts';
@@ -257,6 +258,7 @@ export const useFiles = create<FilesState>((set, get) => {
     applyTransfer: (t) => {
       const prev = get().transfers[t.id];
       set((s) => ({ transfers: { ...s.transfers, [t.id]: t } }));
+      onTransferChanged(prev, t);
       // A finished transfer changes the destination listing.
       if (t.state === 'done' && prev?.state !== 'done') {
         const side: Side = t.direction === 'upload' ? 'remote' : 'local';

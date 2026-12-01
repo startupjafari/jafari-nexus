@@ -1,12 +1,13 @@
 import { useState } from 'react';
 
-import { Button } from '../components/Button';
-import { Dialog } from '../components/Dialog';
+import { Dialog, DialogActions } from '../components/Dialog';
 import { Checkbox } from '../shared/ui/checkbox';
 import { cancelClose, closeQuestion, confirmClose, useCloseQuestion } from './closeGuard';
-import { dialogActionFirst } from './platform';
 
-/** The question before the window closes with live sessions (closeGuard.ts). */
+/**
+ * The question before the window closes with live sessions (closeGuard.ts).
+ * In-app rather than a native alert because of «Больше не спрашивать».
+ */
 export function CloseConfirm() {
   const { open, sessions } = useCloseQuestion();
   const [dontAsk, setDontAsk] = useState(false);
@@ -14,30 +15,23 @@ export function CloseConfirm() {
     setDontAsk(false);
     cancelClose();
   };
-  const cancelButton = (
-    <Button key="cancel" onClick={cancel}>
-      Отмена
-    </Button>
-  );
-  // Enter closes: the user already asked to close once. Named apart from the
-  // dialog's own ✕ («Закрыть»), which only dismisses the question.
-  const closeButton = (
-    <Button
-      key="close"
-      variant="danger"
-      aria-label="Закрыть окно"
-      data-autofocus
-      onClick={() => void confirmClose(dontAsk)}
-    >
-      Закрыть
-    </Button>
-  );
   return (
     <Dialog
       open={open}
       title={closeQuestion(sessions)}
       onClose={cancel}
-      footer={dialogActionFirst ? [closeButton, cancelButton] : [cancelButton, closeButton]}
+      footer={
+        <DialogActions
+          // The person asked to close: not styled destructive (HIG Alerts), so
+          // Enter closes. Named apart from a generic «Закрыть».
+          primary={{
+            label: 'Закрыть',
+            ariaLabel: 'Закрыть окно',
+            onClick: () => void confirmClose(dontAsk),
+          }}
+          cancel={cancel}
+        />
+      }
     >
       <div className="flex flex-col gap-3 text-[13px]">
         <p className="text-muted-foreground">

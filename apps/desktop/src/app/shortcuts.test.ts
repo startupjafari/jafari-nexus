@@ -4,6 +4,7 @@ import { setOsForTesting } from './platform';
 import {
   ACTIONS,
   appShortcut,
+  appShortcutDef,
   chordFor,
   chordLabel,
   chordOf,
@@ -131,6 +132,41 @@ describe('appShortcut', () => {
     expect(SHORTCUT_LABELS.gotoTab).toBe('Alt+1…9');
   });
 
+  it('has per-OS window commands: GNOME quits with Ctrl+Shift+Q, Windows with Alt+F4', () => {
+    setOsForTesting('linux');
+    expect(key('KeyQ')).toEqual({ type: 'quit' });
+    expect(key('KeyO')).toEqual({ type: 'connect' });
+    expect(key('Slash')).toEqual({ type: 'showShortcuts' }); // Ctrl+?
+    expect(key('F11', { ctrlKey: false, shiftKey: false })).toEqual({ type: 'toggleFullscreen' });
+    // Windows: Alt+F4 is the system's; Ctrl+Shift+Q stays with the shell.
+    setOsForTesting('windows');
+    expect(chordFor('quit')).toBeNull();
+    expect(key('KeyQ')).toBeNull();
+    expect(key('F11', { ctrlKey: false, shiftKey: false })).toEqual({ type: 'toggleFullscreen' });
+    // Per-OS defaults without switching the OS (menu models are built per OS).
+    const quit = ACTIONS.find((a) => a.id === 'quit')!;
+    expect(chordsOf(quit, {}, 'linux')).toEqual(['Ctrl+Shift+Q']);
+    expect(chordsOf(quit, {}, 'macos')).toEqual(['Meta+Q']);
+    expect(chordsOf(quit, {}, 'windows')).toEqual([]);
+    // A binding the OS cannot use (Super on Linux) falls back to its default.
+    expect(chordsOf(quit, { quit: 'Ctrl+Alt+Q' }, 'linux')).toEqual(['Ctrl+Alt+Q']);
+    expect(chordsOf(quit, { quit: 'Meta+K' }, 'linux')).toEqual(['Ctrl+Shift+Q']);
+  });
+
+  it('finds the action behind a key press', () => {
+    setOsForTesting('linux');
+    const ev = {
+      ctrlKey: true,
+      shiftKey: true,
+      altKey: false,
+      metaKey: false,
+      key: '',
+      code: 'KeyT',
+    };
+    expect(appShortcutDef(ev)?.id).toBe('newTerminal');
+    expect(appShortcutDef({ ...ev, code: 'KeyK' })).toBeNull();
+  });
+
   it('defaults to ⌘ chords on macOS', () => {
     setOsForTesting('macos');
     expect(cmd('KeyT')).toEqual({ type: 'newTerminal' });
@@ -161,8 +197,14 @@ describe('appShortcut', () => {
     // The Windows/Linux chords are not app chords there: the shell gets them.
     expect(key('KeyT')).toBeNull();
     expect(key('Digit1', { ctrlKey: false, shiftKey: false, altKey: true })).toBeNull();
-    // System and menu chords are left alone.
-    for (const code of ['KeyQ', 'KeyH', 'KeyM']) expect(cmd(code), code).toBeNull();
+    // ⌘H / ⌘M are the app and Window menus' own items: left alone.
+    for (const code of ['KeyH', 'KeyM']) expect(cmd(code), code).toBeNull();
+    // ⌘Q is the app's «Завершить» (asks first with live sessions), not macOS's Quit.
+    expect(cmd('KeyQ')).toEqual({ type: 'quit' });
+    expect(cmd('KeyW', { shiftKey: true })).toEqual({ type: 'closeWindow' });
+    expect(cmd('KeyO')).toEqual({ type: 'connect' });
+    // ⌃⌘F is the View menu's own Full Screen item.
+    expect(cmd('KeyF', { ctrlKey: true })).toBeNull();
     expect(chordLabel('palette')).toBe('⇧⌘P');
     expect(chordLabel('nextTab')).toBe('⇧⌘]');
     expect(SHORTCUT_LABELS.newTerminal).toBe('⌘T');

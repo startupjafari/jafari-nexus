@@ -1,8 +1,11 @@
+import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { usePaletteMode } from '../features/palette/mode';
 import { useSettings } from '../stores/settings';
 import { useUi } from '../stores/ui';
 import { installFakeCore } from '../test/fakeCore';
+import { useAbout } from './About';
 import { FONT_SIZE_DEFAULT, runAction, zoomedFontSize } from './actions';
 
 describe('actions', () => {
@@ -37,5 +40,53 @@ describe('actions', () => {
   it('opens settings', async () => {
     await runAction({ type: 'settings' });
     expect(useUi.getState().view).toBe('settings');
+  });
+
+  it('opens the palette narrowed for Подключиться… and Открыть workspace…', async () => {
+    useUi.setState({ palette: false });
+    await runAction({ type: 'connect' });
+    expect(useUi.getState().palette).toBe(true);
+    expect(usePaletteMode.getState().mode).toBe('connect');
+    await runAction({ type: 'openWorkspace' });
+    expect(usePaletteMode.getState().mode).toBe('workspaces');
+    await runAction({ type: 'palette' });
+    expect(usePaletteMode.getState().mode).toBe('all');
+  });
+
+  it('closes, quits, minimizes and toggles full screen through the window API', async () => {
+    const calls: string[] = [];
+    mockWindows('main');
+    mockIPC((cmd) => {
+      calls.push(cmd);
+      if (cmd === 'plugin:window|is_fullscreen') return false;
+      return null;
+    });
+    // Close and Quit ask the shell to close (CloseRequested → close question),
+    // never `destroy` directly.
+    await runAction({ type: 'closeWindow' });
+    await runAction({ type: 'quit' });
+    expect(calls.filter((c) => c === 'plugin:window|close')).toHaveLength(2);
+    expect(calls).not.toContain('plugin:window|destroy');
+    await runAction({ type: 'minimize' });
+    expect(calls).toContain('plugin:window|minimize');
+    await runAction({ type: 'toggleFullscreen' });
+    expect(calls.slice(-2)).toEqual([
+      'plugin:window|is_fullscreen',
+      'plugin:window|set_fullscreen',
+    ]);
+  });
+
+  it('opens About and the hotkeys part of settings', async () => {
+    useAbout.setState({ open: false });
+    await runAction({ type: 'about' });
+    expect(useAbout.getState().open).toBe(true);
+    await runAction({ type: 'showShortcuts' });
+    expect(useUi.getState().view).toBe('settings');
+  });
+
+  it('renames the tab where the tab bar is visible', async () => {
+    useUi.setState({ view: 'settings', renameRequest: 0 });
+    await runAction({ type: 'renameTab' });
+    expect(useUi.getState()).toMatchObject({ view: 'terminals', renameRequest: 1 });
   });
 });

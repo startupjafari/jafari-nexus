@@ -11,7 +11,12 @@ restoreOnStartup: boolean,
 /**
  * Ask before closing the window while terminal or SSH sessions are live.
  */
-confirmCloseWithSessions: boolean, sessionLogging: SessionLogSettings, 
+confirmCloseWithSessions: boolean, 
+/**
+ * System notifications for background events (lost SSH connection,
+ * stopped tunnel, long transfer finished) while the window is not focused.
+ */
+systemNotifications: boolean, sessionLogging: SessionLogSettings, 
 /**
  * Custom shortcuts: action id → chord (`Ctrl+Shift+T`). Missing = default.
  */

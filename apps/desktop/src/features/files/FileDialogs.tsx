@@ -1,7 +1,6 @@
 import { useState } from 'react';
 
-import { Button } from '../../components/Button';
-import { Dialog } from '../../components/Dialog';
+import { Dialog, DialogActions } from '../../components/Dialog';
 import { Field, TextInput } from '../../components/Field';
 import { formatMode, parseMode } from './format';
 import { Checkbox } from '../../shared/ui/checkbox';
@@ -65,12 +64,7 @@ function NameForm({
           />
         )}
       </Field>
-      <div className="flex justify-end gap-2">
-        <Button onClick={onCancel}>Отмена</Button>
-        <Button type="submit" variant="primary" disabled={bad}>
-          {submit}
-        </Button>
-      </div>
+      <DialogActions primary={{ label: submit, submit: true, disabled: bad }} cancel={onCancel} />
     </form>
   );
 }
@@ -162,12 +156,10 @@ function ChmodForm({
       <p className="font-mono text-xs text-muted-foreground">
         {mode !== null ? formatMode(mode) : '—'}
       </p>
-      <div className="flex justify-end gap-2">
-        <Button onClick={onCancel}>Отмена</Button>
-        <Button type="submit" variant="primary" disabled={mode === null}>
-          Применить
-        </Button>
-      </div>
+      <DialogActions
+        primary={{ label: 'Применить', submit: true, disabled: mode === null }}
+        cancel={onCancel}
+      />
     </form>
   );
 }

@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp, RotateCw, X } from 'lucide-react';
 import type { ConflictPolicy } from '@jafari-nexus/shared-types';
 
 import { Button, IconButton } from '../../components/Button';
+import { transferName } from '../../app/notices';
 import { api } from '../../ipc/api';
 import { describeError } from '../../ipc/errors';
 import { useFiles } from '../../stores/files';
@@ -73,7 +74,7 @@ export function TransferList() {
           </li>
         )}
         {[...transfers].reverse().map((t) => {
-          const name = (t.direction === 'upload' ? t.localPath : t.remotePath).split(/[\\/]/).pop();
+          const name = transferName(t);
           const pct = t.size
             ? Math.min(100, (t.transferred / t.size) * 100)
             : t.state === 'done'

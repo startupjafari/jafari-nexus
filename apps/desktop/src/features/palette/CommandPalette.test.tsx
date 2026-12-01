@@ -10,6 +10,7 @@ import { useSessions } from '../../stores/sessions';
 import { useUi } from '../../stores/ui';
 import { installFakeCore } from '../../test/fakeCore';
 import { CommandPalette } from './CommandPalette';
+import { openPalette, usePaletteMode } from './mode';
 
 describe('command palette', () => {
   afterEach(() => setOsForTesting(null));
@@ -92,6 +93,22 @@ describe('command palette', () => {
     expect(screen.getAllByRole('option')[1]).toHaveAttribute('aria-selected', 'true');
     await user.keyboard('{Escape}');
     expect(useUi.getState().palette).toBe(false);
+  });
+
+  it('File → Подключиться… lists only servers, then the palette is whole again', async () => {
+    installFakeCore();
+    render(<CommandPalette />);
+    openPalette('connect');
+    const input = await screen.findByRole('combobox', { name: 'Подключиться к серверу' });
+    expect(input).toHaveAttribute('placeholder', 'Сервер: имя, хост или пользователь…');
+    const options = screen.getAllByRole('option');
+    expect(options.map((o) => o.textContent)).toEqual(['Подключиться: prod-webdeploy@web.example']);
+    const user = userEvent.setup();
+    await user.keyboard('{Escape}');
+    expect(useUi.getState().palette).toBe(false);
+    expect(usePaletteMode.getState().mode).toBe('all');
+    openPalette();
+    expect(await screen.findByRole('combobox', { name: 'Палитра команд' })).toBeInTheDocument();
   });
 
   it('shows macOS chords on a Mac', async () => {

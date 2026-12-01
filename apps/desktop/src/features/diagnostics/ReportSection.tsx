@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { FileText, FolderOpen } from 'lucide-react';
 
 import { Button } from '../../components/Button';
-import { Dialog } from '../../components/Dialog';
+import { Dialog, DialogActions } from '../../components/Dialog';
 import { Field, TextInput } from '../../components/Field';
 import { api } from '../../ipc/api';
 import { openDirectory } from '../../ipc/dialog';
@@ -144,12 +144,10 @@ function ExportForm({ mask, onDone }: { mask: boolean; onDone: () => void }) {
           </div>
         )}
       </Field>
-      <div className="flex justify-end gap-2">
-        <Button onClick={onDone}>Отмена</Button>
-        <Button type="submit" variant="primary" disabled={!dir.trim()}>
-          Сохранить
-        </Button>
-      </div>
+      <DialogActions
+        primary={{ label: 'Сохранить', submit: true, disabled: !dir.trim() }}
+        cancel={onDone}
+      />
     </form>
   );
 }

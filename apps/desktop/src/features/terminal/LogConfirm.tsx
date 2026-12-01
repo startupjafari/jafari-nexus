@@ -1,7 +1,6 @@
 import { useState } from 'react';
 
-import { Button } from '../../components/Button';
-import { Dialog } from '../../components/Dialog';
+import { Dialog, DialogActions } from '../../components/Dialog';
 import { acknowledgeLogWarning, setLogging, useLogConfirm } from './logging';
 import { Checkbox } from '../../shared/ui/checkbox';
 
@@ -16,19 +15,17 @@ export function LogConfirm() {
       onClose={close}
       width={500}
       footer={
-        <>
-          <Button onClick={close}>Отмена</Button>
-          <Button
-            variant="primary"
-            onClick={() => {
+        <DialogActions
+          primary={{
+            label: 'Начать запись',
+            onClick: () => {
               acknowledgeLogWarning(dontAsk);
               if (sessionId) void setLogging(sessionId, true);
               close();
-            }}
-          >
-            Начать запись
-          </Button>
-        </>
+            },
+          }}
+          cancel={close}
+        />
       }
     >
       <div className="flex flex-col gap-2 text-[13px]">

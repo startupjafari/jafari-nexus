@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 import { FolderOpen, LayoutGrid, Save, Trash2 } from 'lucide-react';
 import type { Workspace } from '@jafari-nexus/shared-types';
 
+import { confirmDestructive } from '../../app/confirm';
 import { SHORTCUT_LABELS } from '../../app/shortcuts';
-import { Button } from '../../components/Button';
-import { Dialog } from '../../components/Dialog';
+import { Dialog, DialogActions } from '../../components/Dialog';
 import { Field, TextInput } from '../../components/Field';
 import { MenuButton, type MenuEntry } from '../../components/Menu';
 import { api } from '../../ipc/api';
@@ -18,7 +18,6 @@ import { Checkbox } from '../../shared/ui/checkbox';
 export function WorkspaceMenu() {
   const [list, setList] = useState<Workspace[]>([]);
   const [saving, setSaving] = useState(false);
-  const [deleting, setDeleting] = useState<Workspace | null>(null);
 
   const refresh = () => api.workspacesList().then(setList, (e) => toast.error(describeError(e)));
   useEffect(() => {
@@ -61,9 +60,25 @@ export function WorkspaceMenu() {
       label: `Удалить «${w.name}»`,
       icon: <Trash2 size={13} />,
       danger: true,
-      onSelect: () => setDeleting(w),
+      onSelect: () => void remove(w),
     })),
   ];
+
+  async function remove(w: Workspace) {
+    try {
+      const yes = await confirmDestructive({
+        title: `Удалить workspace «${w.name}»?`,
+        message: 'Сохранённая раскладка будет удалена. Открытые вкладки не закрываются.',
+        action: 'Удалить',
+      });
+      if (!yes) return;
+      await api.workspaceDelete(w.id);
+      toast.success(`Workspace «${w.name}» удалён`);
+      void refresh();
+    } catch (e) {
+      toast.error(describeError(e));
+    }
+  }
 
   return (
     <>
@@ -83,37 +98,6 @@ export function WorkspaceMenu() {
           void refresh();
         }}
       />
-      <Dialog
-        open={deleting !== null}
-        title="Удалить workspace?"
-        onClose={() => setDeleting(null)}
-        footer={
-          <>
-            <Button onClick={() => setDeleting(null)}>Отмена</Button>
-            <Button
-              variant="danger"
-              onClick={async () => {
-                if (!deleting) return;
-                try {
-                  await api.workspaceDelete(deleting.id);
-                  toast.success(`Workspace «${deleting.name}» удалён`);
-                  void refresh();
-                } catch (e) {
-                  toast.error(describeError(e));
-                }
-                setDeleting(null);
-              }}
-            >
-              Удалить
-            </Button>
-          </>
-        }
-      >
-        <p className="text-[13px]">
-          Сохранённая раскладка <b>{deleting?.name}</b> будет удалена. Открытые вкладки не
-          закрываются.
-        </p>
-      </Dialog>
     </>
   );
 }
@@ -188,12 +172,11 @@ function SaveForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => 
           </span>
         </span>
       </label>
-      <div className="flex justify-end gap-2 pt-1">
-        <Button onClick={onCancel}>Отмена</Button>
-        <Button type="submit" variant="primary" busy={busy} disabled={!name.trim()}>
-          Сохранить
-        </Button>
-      </div>
+      <DialogActions
+        className="pt-1"
+        primary={{ label: 'Сохранить', submit: true, busy, disabled: !name.trim() }}
+        cancel={onCancel}
+      />
     </form>
   );
 }

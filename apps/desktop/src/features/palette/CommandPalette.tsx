@@ -21,6 +21,7 @@ import { toast } from '../../stores/toasts';
 import { useTunnels } from '../../stores/tunnels';
 import { useUi } from '../../stores/ui';
 import { startSnippet } from '../snippets/run';
+import { usePaletteMode, type PaletteMode } from './mode';
 import { QuickPick, type PickItem } from './QuickPick';
 
 const fail = (e: unknown) => toast.error(describeError(e));
@@ -30,10 +31,30 @@ export function connectProfile(profileId: string) {
   void useLayout.getState().newTab({ type: 'ssh', profileId });
 }
 
+/** What a narrowed palette shows (File → Подключиться…, Открыть workspace…). */
+const MODES: Record<
+  Exclude<PaletteMode, 'all'>,
+  { label: string; placeholder: string; empty: string; groups: string[] }
+> = {
+  connect: {
+    label: 'Подключиться к серверу',
+    placeholder: 'Сервер: имя, хост или пользователь…',
+    empty: 'Нет таких серверов — добавьте их в разделе «Подключения»',
+    groups: ['Недавние', 'Серверы'],
+  },
+  workspaces: {
+    label: 'Открыть workspace',
+    placeholder: 'Название workspace…',
+    empty: 'Нет сохранённых workspaces',
+    groups: ['Workspaces'],
+  },
+};
+
 /** Ctrl+Shift+P / ⇧⌘P: every action, server, snippet, tunnel and workspace in one list. */
 export function CommandPalette() {
   const open = useUi((s) => s.palette);
   const setOpen = useUi((s) => s.setPalette);
+  const mode = usePaletteMode((s) => s.mode);
   const profiles = useProfiles((s) => s.profiles);
   const snippets = useSnippets((s) => s.snippets);
   const { tunnels, statuses } = useTunnels();
@@ -138,14 +159,28 @@ export function CommandPalette() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recent, profiles, snippets, tunnels, statuses, workspaces, bindings]);
 
+  const narrow = mode === 'all' ? null : MODES[mode];
+  const shown = useMemo(
+    () => (narrow ? items.filter((i) => i.group && narrow.groups.includes(i.group)) : items),
+    [items, narrow],
+  );
+
   return (
     <QuickPick
       open={open}
-      label="Палитра команд"
-      placeholder="Команда, сервер, сниппет, туннель…"
-      items={items}
-      onClose={() => setOpen(false)}
-      footer={`↑↓ — выбор · ${isMac ? '↩' : 'Enter'} — выполнить · ${formatChord(isMac ? 'Meta+Enter' : 'Ctrl+Enter')} — сниппет сразу выполнить · ${isMac ? '⎋' : 'Esc'} — закрыть`}
+      label={narrow?.label ?? 'Палитра команд'}
+      placeholder={narrow?.placeholder ?? 'Команда, сервер, сниппет, туннель…'}
+      items={shown}
+      empty={narrow?.empty}
+      onClose={() => {
+        setOpen(false);
+        usePaletteMode.setState({ mode: 'all' });
+      }}
+      footer={
+        narrow
+          ? `↑↓ — выбор · ${isMac ? '↩' : 'Enter'} — открыть · ${isMac ? '⎋' : 'Esc'} — закрыть`
+          : `↑↓ — выбор · ${isMac ? '↩' : 'Enter'} — выполнить · ${formatChord(isMac ? 'Meta+Enter' : 'Ctrl+Enter')} — сниппет сразу выполнить · ${isMac ? '⎋' : 'Esc'} — закрыть`
+      }
     />
   );
 }

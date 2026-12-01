@@ -7,8 +7,10 @@ import type {
   TunnelType,
 } from '@jafari-nexus/shared-types';
 
+import { confirmDestructive } from '../../app/confirm';
+import { contextMenuHandlers, type CtxItem } from '../../app/contextMenu';
 import { Button, IconButton } from '../../components/Button';
-import { Dialog } from '../../components/Dialog';
+import { Dialog, DialogActions } from '../../components/Dialog';
 import { Field, TextInput } from '../../components/Field';
 import { api, type Credentials } from '../../ipc/api';
 import { describeError, toIpcError } from '../../ipc/errors';
@@ -51,7 +53,6 @@ export function TunnelsPanel() {
   const profiles = useProfiles((s) => s.profiles);
   const [editing, setEditing] = useState<TunnelProfile | null | 'new'>(null);
   useCreateRequest('tunnel', () => setEditing('new'));
-  const [deleting, setDeleting] = useState<TunnelProfile | null>(null);
   const [prompt, setPrompt] = useState<{
     tunnel: TunnelProfile;
     kind: 'hostkey' | 'password';
@@ -68,6 +69,33 @@ export function TunnelsPanel() {
       toast.error(describeError(e));
     }
   };
+  const stop = (t: TunnelProfile) =>
+    api.tunnelStop(t.id).catch((e) => toast.error(describeError(e)));
+  const removeTunnel = async (t: TunnelProfile) => {
+    const ok = await confirmDestructive({
+      title: `Удалить туннель «${t.name}»?`,
+      message: 'Туннель будет остановлен и удалён.',
+      action: 'Удалить',
+    }).catch((e: unknown) => {
+      toast.error(describeError(e));
+      return false;
+    });
+    if (ok) await api.tunnelDelete(t.id).catch((e) => toast.error(describeError(e)));
+  };
+  /** Running (or getting there): stop is offered, editing is not. */
+  const isActive = (t: TunnelProfile) => {
+    const state = useTunnels.getState().statuses[t.id]?.state ?? 'stopped';
+    return state !== 'stopped' && state !== 'error';
+  };
+  const rowMenu = (t: TunnelProfile): CtxItem[] => [
+    isActive(t)
+      ? { label: 'Остановить', action: () => stop(t) }
+      : { label: 'Запустить', action: () => start(t) },
+    'separator',
+    !isActive(t) && { label: 'Изменить…', action: () => setEditing(t) },
+    'separator',
+    { label: 'Удалить', action: () => removeTunnel(t) },
+  ];
   // Errors that need the user open the right dialog (once per new error).
   useEffect(
     () =>
@@ -120,6 +148,7 @@ export function TunnelsPanel() {
                 key={t.id}
                 className="group rounded-xl bg-card px-4 py-3 ring-1 ring-foreground/10"
                 aria-label={t.name}
+                {...contextMenuHandlers(() => rowMenu(t))}
               >
                 <div className="flex items-center gap-3">
                   <span
@@ -150,13 +179,7 @@ export function TunnelsPanel() {
                     )}
                   </span>
                   {active ? (
-                    <Button
-                      size="sm"
-                      icon={<Square size={11} />}
-                      onClick={() =>
-                        void api.tunnelStop(t.id).catch((e) => toast.error(describeError(e)))
-                      }
-                    >
+                    <Button size="sm" icon={<Square size={11} />} onClick={() => void stop(t)}>
                       Стоп
                     </Button>
                   ) : (
@@ -179,7 +202,7 @@ export function TunnelsPanel() {
                     label={`Удалить ${t.name}`}
                     icon={<Trash2 size={14} />}
                     className="hover:bg-destructive/10 hover:text-destructive"
-                    onClick={() => setDeleting(t)}
+                    onClick={() => void removeTunnel(t)}
                   />
                 </div>
                 {state === 'running' && st && (
@@ -208,28 +231,6 @@ export function TunnelsPanel() {
         initial={editing === 'new' ? null : editing}
         onClose={() => setEditing(null)}
       />
-      <Dialog
-        open={deleting !== null}
-        title="Удалить туннель?"
-        onClose={() => setDeleting(null)}
-        footer={
-          <>
-            <Button onClick={() => setDeleting(null)}>Отмена</Button>
-            <Button
-              variant="danger"
-              onClick={async () => {
-                if (deleting)
-                  await api.tunnelDelete(deleting.id).catch((e) => toast.error(describeError(e)));
-                setDeleting(null);
-              }}
-            >
-              Удалить
-            </Button>
-          </>
-        }
-      >
-        <p className="text-[13px]">Туннель «{deleting?.name}» будет остановлен и удалён.</p>
-      </Dialog>
       {prompt && promptStatus?.error && (
         <>
           <HostKeyDialog
@@ -487,12 +488,11 @@ function TunnelForm({ initial, onDone }: { initial: TunnelProfile | null; onDone
           {error.text}
         </p>
       )}
-      <div className="col-span-6 flex justify-end gap-2">
-        <Button onClick={onDone}>Отмена</Button>
-        <Button type="submit" variant="primary">
-          {initial ? 'Сохранить' : 'Создать'}
-        </Button>
-      </div>
+      <DialogActions
+        className="col-span-6"
+        primary={{ label: initial ? 'Сохранить' : 'Создать', submit: true }}
+        cancel={onDone}
+      />
     </form>
   );
 }

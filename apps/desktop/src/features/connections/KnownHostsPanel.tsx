@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Download, FolderOpen, ShieldCheck, Trash2 } from 'lucide-react';
 
+import { confirmDestructive } from '../../app/confirm';
 import { Button, IconButton } from '../../components/Button';
 import { TextInput } from '../../components/Field';
 import { api } from '../../ipc/api';
@@ -135,7 +136,14 @@ export function KnownHostsPanel() {
                       className="hover:bg-destructive/10 hover:text-destructive"
                       onClick={async () => {
                         try {
-                          await api.knownHostDelete(k.id);
+                          const host = `${k.host}${k.port !== 22 ? `:${k.port}` : ''}`;
+                          const yes = await confirmDestructive({
+                            title: `Удалить ключ ${host}?`,
+                            message:
+                              'При следующем подключении отпечаток сервера придётся сверить заново.',
+                            action: 'Удалить',
+                          });
+                          if (yes) await api.knownHostDelete(k.id);
                         } catch (e) {
                           toast.error(describeError(e));
                         }

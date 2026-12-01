@@ -40,7 +40,20 @@ export type AppAction =
   | { type: 'settings' }
   /** Terminal font size: +1 / −1 point, 0 = back to the default. */
   | { type: 'fontZoom'; delta: 1 | -1 | 0 }
-  | { type: 'create'; what: 'server' | 'tunnel' | 'snippet' | 'group' };
+  | { type: 'create'; what: 'server' | 'tunnel' | 'snippet' | 'group' }
+  /** The palette narrowed to servers (File → Подключиться…). */
+  | { type: 'connect' }
+  /** The palette narrowed to saved workspaces. */
+  | { type: 'openWorkspace' }
+  /** Close the main window: through the close-with-sessions question. */
+  | { type: 'closeWindow' }
+  /** Quit: the same as closing the (only) window, question included. */
+  | { type: 'quit' }
+  | { type: 'minimize' }
+  | { type: 'toggleFullscreen' }
+  | { type: 'about' }
+  /** Settings → Горячие клавиши. */
+  | { type: 'showShortcuts' };
 
 /** Sections in rail order; Ctrl+Shift+<n> (⌥⌘<n> on macOS) opens the n-th. */
 export const SECTIONS: View[] = [
@@ -70,34 +83,53 @@ export interface ActionDef {
   readonly chord: string | null;
   /** More default chords (Ctrl+Tab next to ⇧⌘]); dropped once the action is rebound. */
   readonly also: readonly string[];
+  /** `chord` on a given OS (menu models are built per OS). */
+  chordOn(os: Os): string | null;
+  /** `also` on a given OS. */
+  alsoOn(os: Os): readonly string[];
   readonly action: AppAction;
   /** English words for the palette search (works with any keyboard layout). */
   readonly keywords?: string;
 }
 
-/** An action with its defaults: `pc` on Windows/Linux, `mac` on macOS. */
+/**
+ * An action with its defaults: `pc` on Windows/Linux, `mac` on macOS;
+ * `win` / `linux` override `pc` where the two differ (quit: Ctrl+Shift+Q is
+ * GNOME's, Windows closes with Alt+F4 on its own).
+ */
 interface Spec {
   id: string;
   label: string;
   group: string;
   pc: string | null;
   mac: string | null;
+  win?: string | null;
+  linux?: string | null;
   pcAlso?: string[];
   macAlso?: string[];
   action: AppAction;
   keywords?: string;
 }
 
-function def({ pc, mac, pcAlso = [], macAlso = [], ...rest }: Spec): ActionDef {
+function def({ pc, mac, win, linux, pcAlso = [], macAlso = [], ...rest }: Spec): ActionDef {
+  const chordOn = (os: Os): string | null => {
+    if (os === 'macos') return mac;
+    if (os === 'windows' && win !== undefined) return win;
+    if (os === 'linux' && linux !== undefined) return linux;
+    return pc;
+  };
+  const alsoOn = (os: Os): readonly string[] => (os === 'macos' ? macAlso : pcAlso);
   // Getters, so tests can switch the OS (`setOsForTesting`) after import.
   return {
     ...rest,
     get chord() {
-      return OS === 'macos' ? mac : pc;
+      return chordOn(OS);
     },
     get also() {
-      return OS === 'macos' ? macAlso : pcAlso;
+      return alsoOn(OS);
     },
+    chordOn,
+    alsoOn,
   };
 }
 
@@ -384,6 +416,84 @@ const SPECS: Spec[] = [
     keywords: 'font zoom reset default actual size',
     action: { type: 'fontZoom', delta: 0 },
   },
+  // Added with the menu bar (2026-12). Kept last: where a custom binding of an
+  // older action already uses one of these chords, the older action keeps it.
+  {
+    id: 'connect',
+    label: 'Подключиться к серверу…',
+    group: 'Общее',
+    pc: 'Ctrl+Shift+O',
+    mac: 'Meta+O',
+    keywords: 'connect open ssh server host',
+    action: { type: 'connect' },
+  },
+  {
+    id: 'openWorkspace',
+    label: 'Открыть workspace…',
+    group: 'Вкладки',
+    pc: null,
+    mac: null,
+    keywords: 'open workspace layout',
+    action: { type: 'openWorkspace' },
+  },
+  {
+    id: 'closeWindow',
+    label: 'Закрыть окно',
+    group: 'Окно',
+    pc: null,
+    mac: 'Shift+Meta+W',
+    keywords: 'close window',
+    action: { type: 'closeWindow' },
+  },
+  {
+    id: 'minimize',
+    label: 'Свернуть окно',
+    group: 'Окно',
+    // ⌘M: the Window menu's own Minimize (macOS keeps it, see MAC_RESERVED).
+    pc: null,
+    mac: null,
+    keywords: 'minimize window hide',
+    action: { type: 'minimize' },
+  },
+  {
+    id: 'toggleFullscreen',
+    label: 'На весь экран',
+    group: 'Окно',
+    pc: 'F11',
+    // ⌃⌘F (and 🌐F): the View menu's system item, native Full Screen.
+    mac: null,
+    keywords: 'full screen fullscreen',
+    action: { type: 'toggleFullscreen' },
+  },
+  {
+    id: 'quit',
+    label: 'Выйти из Jafari Nexus',
+    group: 'Окно',
+    pc: null,
+    linux: 'Ctrl+Shift+Q',
+    mac: 'Meta+Q',
+    keywords: 'quit exit close app',
+    action: { type: 'quit' },
+  },
+  {
+    id: 'showShortcuts',
+    label: 'Сочетания клавиш',
+    group: 'Справка',
+    // Ctrl+? (GNOME HIG «Keyboard Shortcuts»).
+    pc: 'Ctrl+Shift+Slash',
+    mac: null,
+    keywords: 'keyboard shortcuts hotkeys keybindings help',
+    action: { type: 'showShortcuts' },
+  },
+  {
+    id: 'about',
+    label: 'О программе',
+    group: 'Справка',
+    pc: null,
+    mac: null,
+    keywords: 'about version licence license',
+    action: { type: 'about' },
+  },
 ];
 
 export const ACTIONS: readonly ActionDef[] = SPECS.map(def);
@@ -518,25 +628,29 @@ export function validateChord(chord: string, os: Os = OS): string | null {
  * Whether a stored override can be used here. A binding saved on another OS
  * (⌘T on Linux) is ignored and the action keeps this OS's default.
  */
-function usable(a: ActionDef, chord: string): boolean {
+function usable(a: ActionDef, chord: string, os: Os): boolean {
   return (
-    chord === 'none' || chord === a.chord || a.also.includes(chord) || validateChord(chord) === null
+    chord === 'none' ||
+    chord === a.chordOn(os) ||
+    a.alsoOn(os).includes(chord) ||
+    validateChord(chord, os) === null
   );
 }
 
 /** True when `overrides` rebinds (or unbinds) the action in a way this OS accepts. */
-export function isRebound(a: ActionDef, overrides: Record<string, string>): boolean {
+export function isRebound(a: ActionDef, overrides: Record<string, string>, os: Os = OS): boolean {
   const own = overrides[a.id];
-  return own !== undefined && usable(a, own);
+  return own !== undefined && usable(a, own, os);
 }
 
 /** Every chord the action answers to under `overrides`; the first is the one to show. */
-export function chordsOf(a: ActionDef, overrides: Record<string, string>): string[] {
-  if (isRebound(a, overrides)) {
+export function chordsOf(a: ActionDef, overrides: Record<string, string>, os: Os = OS): string[] {
+  if (isRebound(a, overrides, os)) {
     const own = overrides[a.id]!;
     return own === 'none' ? [] : [own];
   }
-  return a.chord ? [a.chord, ...a.also] : [...a.also];
+  const chord = a.chordOn(os);
+  return chord ? [chord, ...a.alsoOn(os)] : [...a.alsoOn(os)];
 }
 
 function buildIndex(overrides: Record<string, string>): Map<string, ActionDef> {
@@ -570,7 +684,8 @@ export function setCustomBindings(map: Record<string, string> | undefined) {
   for (const f of listeners) f();
 }
 
-function subscribe(f: () => void) {
+/** Calls `f` whenever the bindings change; returns the unsubscribe. */
+export function subscribeBindings(f: () => void): () => void {
   listeners.add(f);
   return () => {
     listeners.delete(f);
@@ -579,7 +694,17 @@ function subscribe(f: () => void) {
 
 /** Re-renders the caller when bindings change (for components that show chords). */
 export function useBindings(): number {
-  return useSyncExternalStore(subscribe, () => version);
+  return useSyncExternalStore(subscribeBindings, () => version);
+}
+
+/** The applied `settings.keybindings` (id → chord, `none` = unbound). */
+export function currentBindings(): Readonly<Record<string, string>> {
+  return custom;
+}
+
+/** The action with this id, if any. */
+export function actionById(id: string): ActionDef | undefined {
+  return BY_ID.get(id);
 }
 
 /** The chord currently bound to an action (custom or default), or null. */
@@ -632,7 +757,8 @@ const TEXT_EDITING: Record<'mac' | 'pc', RegExp> = {
   pc: /^Ctrl\+(Shift\+)?(A|C|V|X|Z|Y|Left|Right|Home|End|Backspace|Delete)$/,
 };
 
-export function appShortcut(e: Chord): AppAction | null {
+/** The action a key press runs, or null (the key goes to the terminal / field). */
+export function appShortcutDef(e: Chord): ActionDef | null {
   const chord = chordOf(e);
   if (!chord) return null;
   const owner = currentIndex().get(chord);
@@ -644,7 +770,11 @@ export function appShortcut(e: Chord): AppAction | null {
       TEXT_EDITING[isMac ? 'mac' : 'pc'].test(chord))
   )
     return null;
-  return owner.action;
+  return owner;
+}
+
+export function appShortcut(e: Chord): AppAction | null {
+  return appShortcutDef(e)?.action ?? null;
 }
 
 function label(id: string): string {

@@ -850,9 +850,18 @@ fn capability_grants_only_the_window_calls_the_ui_makes() {
         .filter(|p| p.starts_with("core:window:"))
         .collect();
     window.sort_unstable();
-    // Title follows the active tab; destroy = close confirmed by the user.
+    // Title follows the active tab; destroy = close confirmed by the user;
+    // close = File → Закрыть окно / Quit (asks first, via CloseRequested);
+    // minimize and fullscreen = the Window and View menu commands.
     assert_eq!(
         window,
-        ["core:window:allow-destroy", "core:window:allow-set-title"]
+        [
+            "core:window:allow-close",
+            "core:window:allow-destroy",
+            "core:window:allow-is-fullscreen",
+            "core:window:allow-minimize",
+            "core:window:allow-set-fullscreen",
+            "core:window:allow-set-title",
+        ]
     );
 }

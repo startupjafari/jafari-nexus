@@ -3,7 +3,8 @@ import { Download, FolderOpen, Trash2 } from 'lucide-react';
 import type { LogFileInfo, SessionLogSettings } from '@jafari-nexus/shared-types';
 
 import { Button, IconButton } from '../../components/Button';
-import { Dialog } from '../../components/Dialog';
+import { confirmDestructive } from '../../app/confirm';
+import { Dialog, DialogActions } from '../../components/Dialog';
 import { Field, TextInput } from '../../components/Field';
 import { api } from '../../ipc/api';
 import { openDirectory } from '../../ipc/dialog';
@@ -28,6 +29,18 @@ export function LogsSection({
   useEffect(() => {
     void refresh();
   }, [refresh]);
+  async function removeLog(name: string) {
+    try {
+      const yes = await confirmDestructive({
+        title: `Удалить лог «${name}»?`,
+        message: 'Файл будет удалён без корзины.',
+        action: 'Удалить',
+      });
+      if (yes) await api.sessionLogDelete(name).then(refresh);
+    } catch (e) {
+      fail(e);
+    }
+  }
   return (
     <Section
       title="Логи сессий"
@@ -98,7 +111,7 @@ export function LogsSection({
                   label={`Удалить ${f.name}`}
                   icon={<Trash2 size={13} />}
                   className="hover:bg-destructive/10 hover:text-destructive"
-                  onClick={() => void api.sessionLogDelete(f.name).then(refresh, fail)}
+                  onClick={() => void removeLog(f.name)}
                 />
               </li>
             ))}
@@ -181,12 +194,10 @@ function ExportForm({ name, onDone }: { name: string; onDone: () => void }) {
           </div>
         )}
       </Field>
-      <div className="flex justify-end gap-2">
-        <Button onClick={onDone}>Отмена</Button>
-        <Button type="submit" variant="primary" disabled={!dir.trim()}>
-          Сохранить копию
-        </Button>
-      </div>
+      <DialogActions
+        primary={{ label: 'Сохранить копию', submit: true, disabled: !dir.trim() }}
+        cancel={onDone}
+      />
     </form>
   );
 }

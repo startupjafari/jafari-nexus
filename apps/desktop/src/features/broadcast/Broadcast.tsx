@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Radio, X } from 'lucide-react';
 
 import { Button } from '../../components/Button';
-import { Dialog } from '../../components/Dialog';
+import { Dialog, DialogActions } from '../../components/Dialog';
 import { useBroadcast } from '../../stores/broadcast';
 import { useLayout } from '../../stores/layout';
 import { sessionTitle, useSessions } from '../../stores/sessions';
@@ -81,22 +81,26 @@ function Picker() {
           ))}
         </ul>
       )}
-      <div className="flex justify-end gap-2">
-        {ids.length > 0 && (
-          <Button
-            onClick={() => {
-              disable();
-              setPicking(false);
-            }}
-          >
-            Выключить broadcast
-          </Button>
-        )}
-        <Button onClick={() => setPicking(false)}>Отмена</Button>
-        <Button variant="danger" disabled={chosen.length < 2} onClick={() => enable(chosen)}>
-          Включить для {chosen.length}
-        </Button>
-      </div>
+      <DialogActions
+        primary={{
+          label: `Включить для ${chosen.length}`,
+          disabled: chosen.length < 2,
+          onClick: () => enable(chosen),
+        }}
+        cancel={() => setPicking(false)}
+        extra={
+          ids.length > 0 && (
+            <Button
+              onClick={() => {
+                disable();
+                setPicking(false);
+              }}
+            >
+              Выключить broadcast
+            </Button>
+          )
+        }
+      />
     </div>
   );
 }

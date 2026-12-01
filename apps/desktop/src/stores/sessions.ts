@@ -6,6 +6,7 @@ import type {
   TerminalSettings,
 } from '@jafari-nexus/shared-types';
 
+import { onSessionChanged } from '../app/notices';
 import { SHORTCUT_LABELS } from '../app/shortcuts';
 import { currentTheme } from '../app/theme';
 import { createTerm, getTerm, terminalOptions, writeFrame } from '../features/terminal/registry';
@@ -122,6 +123,8 @@ export const useSessions = create<SessionsState>((set, get) => ({
         );
       }
       set((s) => ({ sessions: { ...s.sessions, [session.id]: session } }));
+      // Lost for good while the window is in the background: tell the OS.
+      onSessionChanged(known, session);
       if (session.state === 'connected' && known.state !== 'connected') {
         // After a dialog (host key, password) the user expects to type at once.
         setTimeout(() => focusIfActive(session.id), 0);

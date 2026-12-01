@@ -1,7 +1,6 @@
 import { useState } from 'react';
 
-import { Button } from '../../components/Button';
-import { Dialog } from '../../components/Dialog';
+import { Dialog, DialogActions } from '../../components/Dialog';
 import { Field, TextInput } from '../../components/Field';
 import { api } from '../../ipc/api';
 import { describeError } from '../../ipc/errors';
@@ -104,12 +103,11 @@ function VaultForm({
           )}
         </Field>
       )}
-      <div className="flex justify-end gap-2 pt-1">
-        <Button onClick={onCancel}>Отмена</Button>
-        <Button type="submit" variant="primary" busy={busy}>
-          {mode === 'create' ? 'Создать' : 'Разблокировать'}
-        </Button>
-      </div>
+      <DialogActions
+        className="pt-1"
+        primary={{ label: mode === 'create' ? 'Создать' : 'Разблокировать', submit: true, busy }}
+        cancel={onCancel}
+      />
     </form>
   );
 }

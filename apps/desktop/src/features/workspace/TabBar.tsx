@@ -1,28 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  Circle,
-  Columns2,
-  FolderTree,
-  Globe,
-  MoreHorizontal,
-  Pencil,
-  Pin,
-  PinOff,
-  Plus,
-  Rows2,
-  SquareArrowOutUpRight,
-  SquareTerminal,
-  Star,
-  X,
-} from 'lucide-react';
+import { Globe, MoreHorizontal, Pin, Plus, SquareTerminal, Star, X } from 'lucide-react';
 
-import { SHORTCUT_LABELS } from '../../app/shortcuts';
+import { confirmDestructive } from '../../app/confirm';
+import {
+  belowElement,
+  openContextMenuFromKey,
+  openContextMenuFromPointer,
+  showContextMenu,
+  type CtxItem,
+} from '../../app/contextMenu';
+import { SHORTCUT_LABELS, useBindings } from '../../app/shortcuts';
 import { cn } from '../../shared/lib/utils';
 import { MenuButton, type MenuEntry } from '../../components/Menu';
 import { api } from '../../ipc/api';
+import { describeError } from '../../ipc/errors';
 import { useLayout } from '../../stores/layout';
 import { useProfiles } from '../../stores/profiles';
 import { useSessions } from '../../stores/sessions';
+import { toast } from '../../stores/toasts';
 import { useUi } from '../../stores/ui';
 import { useFiles } from '../../stores/files';
 import { toggleLogging } from '../terminal/logging';
@@ -41,12 +36,126 @@ const STATE_DOT: Record<string, string> = {
   idle: 'bg-muted-foreground/50',
 };
 
+/** Names for the tab colours (a native menu shows text, not swatches). */
+const COLOR_NAMES: Record<string, string> = {
+  '#ef4444': 'Красный',
+  '#f59e0b': 'Оранжевый',
+  '#34d399': 'Зелёный',
+  '#22d3ee': 'Бирюзовый',
+  '#38bdf8': 'Голубой',
+  '#6366f1': 'Синий',
+  '#a78bfa': 'Фиолетовый',
+  '#f472b6': 'Розовый',
+  '#cbd5e1': 'Серый',
+};
+
+/** Closes several tabs; asks first when that ends more than one tab's sessions. */
+async function closeTabs(tabs: TabState[], title: string) {
+  if (tabs.length > 1) {
+    const ok = await confirmDestructive({
+      title,
+      message: 'Сессии в этих вкладках будут завершены. Закреплённые вкладки останутся.',
+      action: 'Закрыть',
+    }).catch((e: unknown) => {
+      toast.error(describeError(e));
+      return false;
+    });
+    if (!ok) return;
+  }
+  const { closeTab } = useLayout.getState();
+  await Promise.all(tabs.map((t) => closeTab(t.id)));
+}
+
+/**
+ * The tab's context menu (right click, Shift+F10, the Menu key, the «…» button),
+ * built from the current state when it opens.
+ */
+function tabMenu(tabId: string, startRename: (tabId: string) => void): CtxItem[] {
+  const store = useLayout.getState();
+  const { layout } = store;
+  const index = layout.tabs.findIndex((t) => t.id === tabId);
+  const tab = layout.tabs[index];
+  if (!tab) return [];
+  const pane = layout.panes[tab.activePane];
+  const spec = pane?.spec;
+  const session = pane?.sessionId ? useSessions.getState().sessions[pane.sessionId] : undefined;
+  const ssh = session?.kind.type === 'ssh' ? session : undefined;
+  const others = layout.tabs.filter((t) => t.id !== tab.id);
+  const closableOthers = others.filter((t) => !t.pinned);
+  const closableRight = layout.tabs.slice(index + 1).filter((t) => !t.pinned);
+  const canDuplicate =
+    spec?.type === 'local' ||
+    (spec?.type === 'ssh' && useProfiles.getState().profiles.some((p) => p.id === spec.profileId));
+
+  return [
+    { label: 'Переименовать', action: () => startRename(tab.id) },
+    { label: tab.pinned ? 'Открепить' : 'Закрепить', action: () => store.togglePin(tab.id) },
+    {
+      label: 'Цвет',
+      items: [null, ...GROUP_COLORS].map((c) => ({
+        label: c ? (COLOR_NAMES[c] ?? c) : 'Без цвета',
+        checked: tab.color === c,
+        action: () => store.setTabColor(tab.id, c),
+      })),
+    },
+    'separator',
+    canDuplicate && spec && { label: 'Дублировать', action: () => store.newTab(spec) },
+    pane &&
+      !pane.sessionId &&
+      !store.starting[pane.id] && {
+        label: spec?.type === 'ssh' ? 'Подключить' : 'Запустить',
+        action: () => store.startPane(pane.id),
+      },
+    ssh &&
+      (ssh.state === 'disconnected' || ssh.state === 'error') && {
+        label: 'Переподключить',
+        action: () => useSessions.getState().reconnect(ssh.id),
+      },
+    ssh?.state === 'connected' && {
+      label: 'Открыть SFTP',
+      action: () => {
+        useUi.getState().setView('files');
+        return useFiles.getState().openFor(ssh.id);
+      },
+    },
+    session && {
+      label: session.logging ? 'Остановить запись лога' : 'Записывать лог сессии…',
+      action: () => toggleLogging(session.id),
+    },
+    leaves(tab.root).length > 1 && {
+      label: 'Активную панель — в новую вкладку',
+      action: () => store.movePaneToNewTab(tab.activePane),
+    },
+    others.length > 0 && {
+      label: 'Активную панель — во вкладку',
+      items: others.map((o) => ({
+        label: `«${tabTitle(layout, o)}»`,
+        action: () => store.movePaneToTab(tab.activePane, o.id),
+      })),
+    },
+    'separator',
+    { label: 'Закрыть', action: () => store.closeTab(tab.id) },
+    closableOthers.length > 0 && {
+      label: 'Закрыть другие',
+      action: () => closeTabs(closableOthers, `Закрыть другие вкладки (${closableOthers.length})?`),
+    },
+    closableRight.length > 0 && {
+      label: 'Закрыть вкладки справа',
+      action: () => closeTabs(closableRight, `Закрыть вкладки справа (${closableRight.length})?`),
+    },
+  ];
+}
+
+const TAB_KEYS = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
+
 export function TabBar() {
   const layout = useLayout((s) => s.layout);
   const store = useLayout();
   const sessions = useSessions((s) => s.sessions);
   useSessions((s) => s.remoteTitles); // re-render on title changes
   const profiles = useProfiles((s) => s.profiles);
+  // Tooltips show the current shortcut bindings.
+  useBindings();
   const [renaming, setRenaming] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [shells, setShells] = useState<{ id: string; name: string }[]>([]);
@@ -92,112 +201,7 @@ export function TabBar() {
     },
   ];
 
-  const tabMenu = (tab: TabState): MenuEntry[] => {
-    const panes = leaves(tab.root);
-    const activeSid = layout.panes[tab.activePane]?.sessionId;
-    const session = activeSid ? sessions[activeSid] : undefined;
-    const others = layout.tabs.filter((t) => t.id !== tab.id);
-    return [
-      {
-        label: 'Переименовать',
-        hint: SHORTCUT_LABELS.renameTab,
-        icon: <Pencil size={13} />,
-        onSelect: () => setRenaming(tab.id),
-      },
-      {
-        label: tab.pinned ? 'Открепить' : 'Закрепить',
-        icon: tab.pinned ? <PinOff size={13} /> : <Pin size={13} />,
-        onSelect: () => store.togglePin(tab.id),
-      },
-      {
-        custom: (
-          <div
-            className="flex items-center gap-1.5 px-3 py-1.5"
-            role="group"
-            aria-label="Цвет вкладки"
-          >
-            {[null, ...GROUP_COLORS].map((c) => (
-              <button
-                key={c ?? 'none'}
-                type="button"
-                aria-label={c ? `Цвет ${c}` : 'Без цвета'}
-                aria-pressed={tab.color === c}
-                onClick={() => store.setTabColor(tab.id, c)}
-                className={`size-4 rounded-full border ${tab.color === c ? 'border-foreground' : 'border-border'}`}
-                style={{ background: c ?? 'transparent' }}
-              />
-            ))}
-          </div>
-        ),
-      },
-      'separator',
-      {
-        label: 'Разделить вправо',
-        hint: SHORTCUT_LABELS.splitRight,
-        icon: <Columns2 size={13} />,
-        onSelect: () => {
-          store.activateTab(tab.id);
-          void store.split('row');
-        },
-      },
-      {
-        label: 'Разделить вниз',
-        hint: SHORTCUT_LABELS.splitDown,
-        icon: <Rows2 size={13} />,
-        onSelect: () => {
-          store.activateTab(tab.id);
-          void store.split('column');
-        },
-      },
-      {
-        label: 'Активную панель — в новую вкладку',
-        icon: <SquareArrowOutUpRight size={13} />,
-        disabled: panes.length < 2,
-        onSelect: () => store.movePaneToNewTab(tab.activePane),
-      },
-      ...others.map((o) => ({
-        label: `Активную панель — во вкладку «${tabTitle(layout, o)}»`,
-        icon: <SquareArrowOutUpRight size={13} />,
-        onSelect: () => store.movePaneToTab(tab.activePane, o.id),
-      })),
-      ...(session
-        ? [
-            'separator' as const,
-            {
-              label: session.logging ? 'Остановить запись лога' : 'Записывать лог сессии…',
-              icon: (
-                <Circle
-                  size={13}
-                  className={session.logging ? 'fill-destructive text-destructive' : ''}
-                />
-              ),
-              onSelect: () => toggleLogging(session.id),
-            },
-          ]
-        : []),
-      ...(session?.kind.type === 'ssh'
-        ? [
-            'separator' as const,
-            {
-              label: 'Открыть SFTP для этой сессии',
-              icon: <FolderTree size={13} />,
-              disabled: session.state !== 'connected',
-              onSelect: () => {
-                useUi.getState().setView('files');
-                void useFiles.getState().openFor(session.id);
-              },
-            },
-          ]
-        : []),
-      'separator',
-      {
-        label: 'Закрыть вкладку',
-        icon: <X size={13} />,
-        danger: true,
-        onSelect: () => void store.closeTab(tab.id),
-      },
-    ];
-  };
+  const menuFor = (tabId: string) => () => tabMenu(tabId, setRenaming);
 
   return (
     <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border bg-sidebar px-2">
@@ -238,6 +242,32 @@ export function TabBar() {
               onClick={() => store.activateTab(tab.id)}
               onDoubleClick={() => setRenaming(tab.id)}
               onAuxClick={(e) => e.button === 1 && !tab.pinned && void store.closeTab(tab.id)}
+              onContextMenu={(e) => openContextMenuFromPointer(e, menuFor(tab.id))}
+              onKeyDown={(e) => {
+                // Keys typed into the rename field are not tab navigation.
+                if (e.target !== e.currentTarget) return;
+                if (openContextMenuFromKey(e, menuFor(tab.id), e.currentTarget)) return;
+                if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+                // WAI-ARIA tabs, manual activation: arrows move focus, Enter/Space
+                // activates (activating moves focus into the terminal).
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  store.activateTab(tab.id);
+                  return;
+                }
+                if (!TAB_KEYS.includes(e.key)) return;
+                e.preventDefault();
+                const n = layout.tabs.length;
+                const next =
+                  e.key === 'Home'
+                    ? 0
+                    : e.key === 'End'
+                      ? n - 1
+                      : (index + (e.key === 'ArrowRight' ? 1 : -1) + n) % n;
+                const tabs =
+                  e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="tab"]');
+                tabs?.[next]?.focus();
+              }}
               className={cn(
                 'group relative flex h-8 max-w-60 min-w-0 shrink-0 cursor-default items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors outline-none focus-visible:ring-4 focus-visible:ring-ring/20',
                 active
@@ -294,23 +324,42 @@ export function TabBar() {
                   {count}
                 </span>
               )}
-              <MenuButton
-                label={`Меню вкладки «${title}»`}
-                items={() => tabMenu(tab)}
-                className="rounded-md p-0.5 text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-accent hover:text-foreground focus:opacity-100"
+              {/* Both buttons are for the mouse; the keyboard has Shift+F10 / the Menu key. */}
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label={`Меню вкладки «${title}»`}
+                aria-haspopup="menu"
+                title={`Меню вкладки «${title}»`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void showContextMenu(menuFor(tab.id)(), belowElement(e.currentTarget));
+                }}
+                onDoubleClick={(e) => e.stopPropagation()}
+                className="rounded-md p-0.5 text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-accent hover:text-foreground"
               >
                 <MoreHorizontal size={12} />
-              </MenuButton>
+              </button>
               {!tab.pinned && (
                 <button
                   type="button"
+                  tabIndex={-1}
                   aria-label={`Закрыть «${title}»`}
-                  title={`Закрыть (${SHORTCUT_LABELS.closePane} — панель)`}
+                  title={
+                    SHORTCUT_LABELS.closePane === '—'
+                      ? 'Закрыть'
+                      : `Закрыть (${SHORTCUT_LABELS.closePane} — панель)`
+                  }
                   onClick={(e) => {
                     e.stopPropagation();
                     void store.closeTab(tab.id);
                   }}
-                  className="rounded-md p-0.5 text-muted-foreground opacity-0 group-hover:opacity-100 group-aria-selected:opacity-100 hover:bg-accent hover:text-foreground"
+                  onDoubleClick={(e) => e.stopPropagation()}
+                  className={cn(
+                    'rounded-md p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground',
+                    // Always visible on the active tab, on hover elsewhere.
+                    active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
+                  )}
                 >
                   <X size={12} />
                 </button>

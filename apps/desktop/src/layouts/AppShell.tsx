@@ -11,8 +11,9 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
-import { ariaChord, formatChord } from '../app/platform';
+import { ariaChord, formatChord, isMac } from '../app/platform';
 import { chordFor, SECTIONS, useBindings } from '../app/shortcuts';
+import { MainMenu } from '../components/MainMenu';
 import { cn } from '../shared/lib/utils';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../shared/ui/tooltip';
 import { useUi, type View } from '../stores/ui';
@@ -79,18 +80,26 @@ export function AppShell({ children }: { children: ReactNode }) {
             collapsed ? 'w-16' : 'w-60',
           )}
         >
+          {/* Windows/Linux have no menu bar: «≡» opens the same menus (macOS
+              keeps them in its menu bar). Folded, it takes the logo's place. */}
           <div
-            className={cn('flex h-14 items-center gap-2.5', collapsed ? 'justify-center' : 'px-5')}
+            className={cn(
+              'flex h-14 items-center gap-2.5',
+              collapsed ? 'justify-center' : isMac ? 'px-5' : 'pr-2.5 pl-5',
+            )}
           >
-            <img src="/icon.png" alt="" className="size-7 shrink-0" draggable={false} />
+            {!(collapsed && !isMac) && (
+              <img src="/icon.png" alt="" className="size-7 shrink-0" draggable={false} />
+            )}
             {!collapsed && (
-              <div className="min-w-0 leading-tight">
+              <div className="min-w-0 flex-1 leading-tight">
                 <p className="truncate text-sm font-bold tracking-tight">Jafari Nexus</p>
                 <p className="truncate text-[11px] text-muted-foreground">
                   Infrastructure Management
                 </p>
               </div>
             )}
+            {!isMac && <MainMenu side={collapsed ? 'right' : 'bottom'} />}
           </div>
 
           <nav

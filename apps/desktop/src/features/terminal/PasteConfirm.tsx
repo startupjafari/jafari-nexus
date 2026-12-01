@@ -1,5 +1,4 @@
-import { Button } from '../../components/Button';
-import { Dialog } from '../../components/Dialog';
+import { Dialog, DialogActions } from '../../components/Dialog';
 import { useSessions } from '../../stores/sessions';
 import { previewPaste } from './sanitize';
 
@@ -14,12 +13,10 @@ export function PasteConfirm() {
       onClose={() => resolvePaste(false)}
       width={560}
       footer={
-        <>
-          <Button onClick={() => resolvePaste(false)}>Отмена</Button>
-          <Button variant="primary" autoFocus onClick={() => resolvePaste(true)}>
-            Вставить
-          </Button>
-        </>
+        <DialogActions
+          primary={{ label: 'Вставить', onClick: () => resolvePaste(true) }}
+          cancel={() => resolvePaste(false)}
+        />
       }
     >
       <p className="mb-2 text-[13px] text-muted-foreground">

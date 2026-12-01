@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { History, RotateCw, Trash2 } from 'lucide-react';
 import type { HistoryEntry } from '@jafari-nexus/shared-types';
 
+import { confirmDestructive } from '../../app/confirm';
+import { contextMenuHandlers } from '../../app/contextMenu';
 import { Button } from '../../components/Button';
-import { Dialog } from '../../components/Dialog';
 import { api } from '../../ipc/api';
 import { describeError } from '../../ipc/errors';
 import { useProfiles } from '../../stores/profiles';
@@ -36,7 +37,6 @@ const STATUS: Record<
 /** Recent SSH connections (no passwords are ever stored). */
 export function HistoryPanel() {
   const [rows, setRows] = useState<HistoryEntry[] | null>(null);
-  const [clearing, setClearing] = useState(false);
   const profiles = useProfiles((s) => s.profiles);
   // "Now" for rows still connected; refreshed with the list.
   const [now, setNow] = useState(0);
@@ -51,6 +51,18 @@ export function HistoryPanel() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  const clearAll = async () => {
+    const ok = await confirmDestructive({
+      title: 'Очистить историю подключений?',
+      message: 'Все записи истории будут удалены.',
+      action: 'Очистить',
+    }).catch((e: unknown) => {
+      fail(e);
+      return false;
+    });
+    if (ok) await api.historyClear().then(refresh, fail);
+  };
 
   if (rows === null) return <ListSkeleton />;
   return (
@@ -67,7 +79,7 @@ export function HistoryPanel() {
           <Button
             icon={<Trash2 size={13} />}
             disabled={rows.length === 0}
-            onClick={() => setClearing(true)}
+            onClick={() => void clearAll()}
           >
             Очистить
           </Button>
@@ -98,6 +110,13 @@ export function HistoryPanel() {
                   <tr
                     key={h.id}
                     className="border-t border-border transition-colors hover:bg-muted/50"
+                    // The core keeps no per-entry delete, so the menu only reconnects.
+                    {...contextMenuHandlers(() => [
+                      exists && {
+                        label: 'Подключиться',
+                        action: () => connectProfile(h.profileId!),
+                      },
+                    ])}
                   >
                     <td className="px-4 py-2.5">
                       <p className="font-medium">{h.profileName}</p>
@@ -138,27 +157,6 @@ export function HistoryPanel() {
           </table>
         </div>
       )}
-      <Dialog
-        open={clearing}
-        title="Очистить историю?"
-        onClose={() => setClearing(false)}
-        footer={
-          <>
-            <Button onClick={() => setClearing(false)}>Отмена</Button>
-            <Button
-              variant="danger"
-              onClick={async () => {
-                await api.historyClear().then(refresh, fail);
-                setClearing(false);
-              }}
-            >
-              Очистить
-            </Button>
-          </>
-        }
-      >
-        <p className="text-[13px]">Все записи истории подключений будут удалены.</p>
-      </Dialog>
     </>
   );
 }

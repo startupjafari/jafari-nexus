@@ -3,7 +3,7 @@ import { FolderOpen } from 'lucide-react';
 import type { SshProfile, SshProfileInput } from '@jafari-nexus/shared-types';
 
 import { Button } from '../../components/Button';
-import { Dialog } from '../../components/Dialog';
+import { Dialog, DialogActions } from '../../components/Dialog';
 import { Field, TextInput } from '../../components/Field';
 import { api } from '../../ipc/api';
 import { openFile } from '../../ipc/dialog';
@@ -285,12 +285,11 @@ function ProfileForm({ initial, onDone }: { initial: SshProfile | null; onDone: 
             {error.text}
           </p>
         )}
-      <div className="col-span-6 flex justify-end gap-2 pt-1">
-        <Button onClick={onDone}>Отмена</Button>
-        <Button type="submit" variant="primary" busy={busy}>
-          {initial ? 'Сохранить' : 'Создать'}
-        </Button>
-      </div>
+      <DialogActions
+        className="col-span-6 pt-1"
+        primary={{ label: initial ? 'Сохранить' : 'Создать', submit: true, busy }}
+        cancel={onDone}
+      />
     </form>
   );
 }

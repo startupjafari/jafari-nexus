@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { TunnelProfile, TunnelStatus } from '@jafari-nexus/shared-types';
 
+import { onTunnelChanged } from '../app/notices';
 import { api } from '../ipc/api';
 
 interface TunnelsState {
@@ -22,5 +23,6 @@ export const useTunnels = create<TunnelsState>((set, get) => ({
     // A stop resets the revision; otherwise drop stale snapshots.
     if (prev && s.state !== 'stopped' && s.revision < prev.revision) return;
     set((st) => ({ statuses: { ...st.statuses, [s.id]: s } }));
+    onTunnelChanged(prev, s, get().tunnels.find((t) => t.id === s.id)?.name);
   },
 }));

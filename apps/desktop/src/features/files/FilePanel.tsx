@@ -18,11 +18,19 @@ import {
   Upload,
 } from 'lucide-react';
 
+import { confirmDestructive } from '../../app/confirm';
+import {
+  belowElement,
+  openContextMenuFromKey,
+  openContextMenuFromPointer,
+  type CtxItem,
+} from '../../app/contextMenu';
 import { Button, IconButton } from '../../components/Button';
-import { Dialog } from '../../components/Dialog';
 import { cn } from '../../shared/lib/utils';
 import { Input } from '../../shared/ui/input';
+import { describeError } from '../../ipc/errors';
 import { parentPath, useFiles, type Side } from '../../stores/files';
+import { toast } from '../../stores/toasts';
 import { ChmodDialog, NameDialog } from './FileDialogs';
 import { formatMode, formatSize, formatTime } from './format';
 
@@ -42,7 +50,7 @@ export function FilePanel({
   const store = useFiles();
   const other: Side = side === 'local' ? 'remote' : 'local';
   const [pathDraft, setPathDraft] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<'mkdir' | 'rename' | 'chmod' | 'delete' | null>(null);
+  const [dialog, setDialog] = useState<'mkdir' | 'rename' | 'chmod' | null>(null);
   const [dropping, setDropping] = useState(false);
   const list = useRef<HTMLDivElement>(null);
 
@@ -54,7 +62,78 @@ export function FilePanel({
   };
   const canCopy = !disabled && !!useFiles.getState().browser && target.length > 0;
 
+  const removeEntries = async (paths: string[]) => {
+    if (paths.length === 0) return;
+    const first = useFiles.getState()[side].entries.find((x) => x.path === paths[0]);
+    const what =
+      paths.length > 1
+        ? 'Папки удаляются со всем содержимым, символьные ссылки — без цели.'
+        : first?.kind === 'dir'
+          ? 'Папка удаляется вместе со всем содержимым.'
+          : first?.kind === 'symlink'
+            ? 'Удаляется только ссылка, не её цель.'
+            : '';
+    const ok = await confirmDestructive({
+      title:
+        paths.length > 1
+          ? `Удалить объекты (${paths.length})?`
+          : `Удалить «${first?.name ?? paths[0]}»?`,
+      message: [
+        paths.length === 1 ? paths[0] : '',
+        what,
+        side === 'remote' ? 'Действие на сервере необратимо.' : 'Файлы удаляются без корзины.',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      action: 'Удалить',
+    }).catch((e: unknown) => {
+      toast.error(describeError(e));
+      return false;
+    });
+    if (ok) await store.remove(side, paths);
+  };
+
+  /** The menu for the selection (or the row under the cursor), built when it opens. */
+  const selectionMenu = (): CtxItem[] => {
+    const state = useFiles.getState();
+    const p = state[side];
+    const paths = p.selected.length ? p.selected : p.cursor ? [p.cursor] : [];
+    const one = paths.length === 1 ? p.entries.find((x) => x.path === paths[0]) : undefined;
+    // Rename and chmod act on the cursor row.
+    const onOne = (d: 'rename' | 'chmod') => () => {
+      if (one) state.setCursor(side, one.path);
+      setDialog(d);
+    };
+    return [
+      one?.kind === 'dir' && { label: 'Открыть', action: () => state.navigate(side, one.path) },
+      !!state.browser &&
+        paths.length > 0 && {
+          label: side === 'local' ? 'Загрузить на сервер' : 'Скачать на компьютер',
+          action: () => state.copy(side, paths),
+        },
+      'separator',
+      one && { label: 'Переименовать…', action: onOne('rename') },
+      { label: 'Новая папка…', action: () => setDialog('mkdir') },
+      one?.permissions != null && { label: 'Права…', action: onOne('chmod') },
+      'separator',
+      paths.length > 0 && { label: 'Удалить', action: () => removeEntries(paths) },
+    ];
+  };
+
+  /** The menu for the folder itself (a click on empty space). */
+  const folderMenu = (): CtxItem[] => [
+    { label: 'Новая папка…', action: () => setDialog('mkdir') },
+    { label: 'Обновить', action: () => store.refresh(side) },
+  ];
+
   const onKeyDown = (e: React.KeyboardEvent) => {
+    if (disabled) return;
+    const row = () =>
+      panel.cursor
+        ? list.current?.querySelector(`[data-path="${CSS.escape(panel.cursor)}"]`)
+        : null;
+    const anchor = () => belowElement(row() ?? e.currentTarget);
+    if (openContextMenuFromKey(e, selectionMenu, anchor)) return;
     const ids = panel.entries.map((x) => x.path);
     const i = panel.cursor ? ids.indexOf(panel.cursor) : -1;
     const move = (j: number) => {
@@ -74,8 +153,8 @@ export function FilePanel({
       F5: () => canCopy && void store.copy(side, target),
       F7: () => setDialog('mkdir'),
       F2: () => current && setDialog('rename'),
-      Delete: () => target.length && setDialog('delete'),
-      F8: () => target.length && setDialog('delete'),
+      Delete: () => void removeEntries(target),
+      F8: () => void removeEntries(target),
     };
     const f = keys[e.key];
     if (f && !e.ctrlKey && !e.altKey) {
@@ -182,7 +261,7 @@ export function FilePanel({
             icon={<Trash2 size={15} />}
             disabled={disabled || target.length === 0}
             className="hover:bg-destructive/10 hover:text-destructive"
-            onClick={() => setDialog('delete')}
+            onClick={() => void removeEntries(target)}
           />
         </div>
       </header>
@@ -193,6 +272,7 @@ export function FilePanel({
         aria-multiselectable
         tabIndex={0}
         onKeyDown={onKeyDown}
+        onContextMenu={(e) => !disabled && openContextMenuFromPointer(e, folderMenu)}
         className="min-h-0 flex-1 overflow-auto focus:outline-none"
       >
         {disabled ? (
@@ -251,6 +331,12 @@ export function FilePanel({
                       )
                     }
                     onDoubleClick={() => open(e.path)}
+                    onContextMenu={(ev) => {
+                      // A row outside the selection becomes the selection (as in file managers).
+                      if (!useFiles.getState()[side].selected.includes(e.path))
+                        store.select(side, e.path, 'single');
+                      openContextMenuFromPointer(ev, selectionMenu);
+                    }}
                     className={cn(
                       'h-8 cursor-default transition-colors',
                       selected ? 'bg-primary/10' : 'hover:bg-muted/70',
@@ -329,41 +415,6 @@ export function FilePanel({
           if (current) void store.chmod(side, current.path, m);
         }}
       />
-      <Dialog
-        open={dialog === 'delete'}
-        title="Удалить?"
-        onClose={() => setDialog(null)}
-        footer={
-          <>
-            <Button onClick={() => setDialog(null)}>Отмена</Button>
-            <Button
-              variant="danger"
-              onClick={() => {
-                setDialog(null);
-                void store.remove(side, target);
-              }}
-            >
-              Удалить
-            </Button>
-          </>
-        }
-      >
-        <p className="text-[13px]">
-          {target.length === 1 ? (
-            <>
-              <b>{target[0]}</b> будет удалён
-              {panel.entries.find((x) => x.path === target[0])?.kind === 'dir'
-                ? ' вместе со всем содержимым'
-                : ''}
-              .
-            </>
-          ) : (
-            <>Будет удалено объектов: {target.length} (папки — со всем содержимым).</>
-          )}{' '}
-          Символьные ссылки удаляются сами, без цели.{' '}
-          {side === 'remote' ? 'Действие на сервере необратимо.' : 'Файлы удаляются без корзины.'}
-        </p>
-      </Dialog>
     </section>
   );
 }

@@ -4,8 +4,9 @@ import { SearchAddon } from '@xterm/addon-search';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { WebglAddon } from '@xterm/addon-webgl';
 import '@xterm/xterm/css/xterm.css';
-import type { TerminalSettings } from '@jafari-nexus/shared-types';
+import type { TerminalRenderer, TerminalSettings } from '@jafari-nexus/shared-types';
 
+import { reportToCore } from '../../boot';
 import { api } from '../../ipc/api';
 import { InputQueue } from './input';
 import { DEFAULT_FONT_STACK, TERMINAL_THEMES } from './theme';
@@ -22,6 +23,10 @@ export interface TermHandle {
   readonly input: InputQueue;
   readonly search: SearchAddon;
   renderer: 'webgl' | 'dom';
+  /** The WebGL addon while the terminal is on screen with WebGL (Phase 8). */
+  webgl: WebglAddon | null;
+  /** Canvases the WebGL addon added (their contexts are released explicitly). */
+  webglCanvases: HTMLCanvasElement[];
   /** Bytes received from the core so far (diagnostics / tests). */
   received: number;
   opened: boolean;
@@ -137,6 +142,8 @@ export function createTerm(
     input,
     search,
     renderer: 'dom',
+    webgl: null,
+    webglCanvases: [],
     received: 0,
     opened: false,
     fit() {
@@ -150,6 +157,7 @@ export function createTerm(
     },
     dispose() {
       handles.delete(sessionId);
+      detachWebgl(handle);
       term.dispose();
       host.remove();
     },
@@ -164,9 +172,10 @@ export function mountTerm(handle: TermHandle, container: HTMLElement) {
   if (!handle.opened) {
     handle.term.open(handle.host);
     handle.opened = true;
-    handle.renderer = tryWebgl(handle.term) ? 'webgl' : 'dom';
+    attachRenderer(handle);
     return;
   }
+  attachRenderer(handle);
   // Re-attached (split, tab switch, moved pane): the renderer keeps showing
   // a blank canvas until the next output unless the screen is redrawn.
   requestAnimationFrame(() => {
@@ -174,15 +183,119 @@ export function mountTerm(handle: TermHandle, container: HTMLElement) {
   });
 }
 
-function tryWebgl(term: Terminal): boolean {
+/**
+ * Takes the terminal off screen. Its WebGL context (GPU/driver memory and a
+ * glyph atlas per terminal) is released; the buffer and scrollback stay, and
+ * the context is created again when the terminal is shown (Phase 8: memory
+ * with many visited tabs).
+ */
+export function unmountTerm(handle: TermHandle) {
+  handle.host.remove();
+  detachWebgl(handle);
+}
+
+let preference: TerminalRenderer = 'auto';
+
+/** Applies the renderer setting to every terminal on screen. */
+export function setRendererPreference(p: TerminalRenderer) {
+  if (p === preference) return;
+  preference = p;
+  reapply();
+}
+
+function reapply() {
+  for (const h of handles.values()) {
+    if (!h.opened || !h.host.isConnected) continue;
+    detachWebgl(h);
+    attachRenderer(h);
+    h.term.refresh(0, h.term.rows - 1);
+  }
+}
+
+export function wantsWebgl(p: TerminalRenderer, software: boolean): boolean {
+  return p === 'webgl' || (p === 'auto' && !software);
+}
+
+let softwareHint = false;
+/**
+ * The core's view of the platform (`AppInfo.softwareGl`): WebKitGTK and
+ * WKWebView mask the GPU name, so the WebView alone cannot tell.
+ */
+export function setSoftwareGlHint(software: boolean) {
+  if (software === softwareHint) return;
+  softwareHint = software;
+  reapply();
+}
+
+let softwareGlCache: boolean | null = null;
+/** True when WebGL is (or is likely) backed by a software rasteriser. */
+export function softwareGl(): boolean {
+  if (softwareHint) return true;
+  if (softwareGlCache !== null) return softwareGlCache;
+  softwareGlCache = false;
   try {
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl');
+    if (!gl) {
+      softwareGlCache = true; // no WebGL at all: the DOM renderer it is
+      return true;
+    }
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = String(
+      info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
+    );
+    softwareGlCache = isSoftwareRenderer(name);
+    reportToCore('info', `WebGL renderer: ${name.slice(0, 200)} (software: ${softwareGlCache})`);
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+  } catch {
+    softwareGlCache = false;
+  }
+  return softwareGlCache;
+}
+
+export function isSoftwareRenderer(name: string): boolean {
+  return /llvmpipe|softpipe|lavapipe|swiftshader|software|microsoft basic render/i.test(name);
+}
+
+function attachRenderer(handle: TermHandle) {
+  // Probe the GPU only when the choice depends on it.
+  const webglWanted = wantsWebgl(preference, preference === 'auto' && softwareGl());
+  if (handle.webgl || !webglWanted) {
+    handle.renderer = handle.webgl ? 'webgl' : 'dom';
+    return;
+  }
+  try {
+    const before = new Set(handle.host.querySelectorAll('canvas'));
     const webgl = new WebglAddon();
     // Lost GPU context (driver reset, VM): fall back to the DOM renderer.
-    webgl.onContextLoss(() => webgl.dispose());
-    term.loadAddon(webgl);
-    return true;
+    webgl.onContextLoss(() => detachWebgl(handle));
+    handle.term.loadAddon(webgl);
+    handle.webgl = webgl;
+    handle.webglCanvases = [...handle.host.querySelectorAll('canvas')].filter(
+      (c) => !before.has(c),
+    );
+    handle.renderer = 'webgl';
   } catch {
-    return false;
+    handle.renderer = 'dom';
+  }
+}
+
+function detachWebgl(handle: TermHandle) {
+  const webgl = handle.webgl;
+  const canvases = handle.webglCanvases;
+  handle.webgl = null;
+  handle.webglCanvases = [];
+  handle.renderer = 'dom';
+  try {
+    webgl?.dispose();
+  } catch {
+    // Already gone with its context.
+  }
+  // The addon leaves its context to the garbage collector; release it now
+  // (memory, and WebViews cap the number of live WebGL contexts).
+  for (const c of canvases) {
+    const gl = c.getContext('webgl2') ?? c.getContext('webgl');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
   }
 }
 

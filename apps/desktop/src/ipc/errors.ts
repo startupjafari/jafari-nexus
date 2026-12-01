@@ -26,9 +26,17 @@ function isPayload(value: unknown): value is ErrorPayload {
 export function toIpcError(raw: unknown): IpcError {
   if (raw instanceof IpcError) return raw;
   if (isPayload(raw)) return new IpcError(raw);
-  // Tauri itself rejects with a plain string (e.g. missing permission).
+  // Tauri itself rejects with a plain string (missing permission, or a serde
+  // message that quotes the offending argument — possibly a secret typed by
+  // the user). Drop quoted values and keep it short: such text can end up
+  // in the application log through unhandled-rejection reporting.
   const message = raw instanceof Error ? raw.message : String(raw);
-  return new IpcError({ code: 'ipc.failure', message });
+  return new IpcError({ code: 'ipc.failure', message: scrubTauriMessage(message) });
+}
+
+export function scrubTauriMessage(message: string): string {
+  const scrubbed = message.replace(/"(?:[^"\\]|\\.)*"/g, '"…"').replace(/`[^`]*`/g, '`…`');
+  return scrubbed.length > 300 ? `${scrubbed.slice(0, 300)}…` : scrubbed;
 }
 
 /** Human text for an error, in the UI language. */

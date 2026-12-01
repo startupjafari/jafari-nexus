@@ -89,6 +89,8 @@ jobs:
       - run: pnpm test
       - name: JS dependency licences
         run: node scripts/check-js-licenses.mjs
+      - name: One version everywhere (ADR-0016)
+        run: node scripts/version.mjs check
 
   supply-chain:
     name: cargo-deny

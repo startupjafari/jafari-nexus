@@ -30,6 +30,8 @@ import type {
   BroadcastResult,
   LogFileInfo,
   HistoryEntry,
+  ProfileProbe,
+  ReportOptions,
 } from '@jafari-nexus/shared-types';
 
 /** Secrets typed for one connection attempt: sent to the core, never returned. */
@@ -204,6 +206,11 @@ export const api = {
   sessionLogDelete: (name: string) => call<void>('session_log_delete', { name }),
   historyList: (limit?: number) => call<HistoryEntry[]>('history_list', { limit: limit ?? null }),
   historyClear: () => call<void>('history_clear'),
+  appTakeStartupWorkspace: () => call<string | null>('app_take_startup_workspace'),
+  profileProbe: (id: string) => call<ProfileProbe>('profile_probe', { id }),
+  diagnosticReport: (options: ReportOptions) => call<string>('diagnostic_report', { options }),
+  diagnosticReportExport: (destDir: string, options: ReportOptions) =>
+    call<string>('diagnostic_report_export', { destDir, options }),
 
   /** Streams binary frames to `onFrame`; each frame is acknowledged after processing. */
   ipcBenchmark: (

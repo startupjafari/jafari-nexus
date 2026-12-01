@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 
 import { api } from '../../ipc/api';
-import { getTerm, mountTerm } from './registry';
+import { getTerm, mountTerm, unmountTerm } from './registry';
 
 /** Hosts one session's xterm instance and keeps the PTY size in sync. */
 export function TerminalPane({ sessionId, focused }: { sessionId: string; focused: boolean }) {
@@ -33,7 +33,7 @@ export function TerminalPane({ sessionId, focused }: { sessionId: string; focuse
     return () => {
       observer.disconnect();
       clearTimeout(timer);
-      handle.host.remove();
+      unmountTerm(handle);
     };
   }, [sessionId]);
 

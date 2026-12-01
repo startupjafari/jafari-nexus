@@ -1,7 +1,7 @@
 //! Core errors with stable codes (ADR-0007). The code is the contract: the UI
 //! and CLI exit codes switch on it; the message is for humans and may change.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use jafari_storage::StorageError;
@@ -30,12 +30,12 @@ pub enum CoreError {
 }
 
 /// Wire form of every error crossing IPC: `{ code, message, details? }`.
-#[derive(Clone, Debug, PartialEq, Serialize, TS)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export)]
 pub struct ErrorPayload {
     pub code: String,
     pub message: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "Record<string, unknown>")]
     pub details: Option<serde_json::Value>,
 }
@@ -88,10 +88,23 @@ impl CoreError {
         };
         ErrorPayload {
             code: self.code().to_owned(),
-            message: self.to_string(),
+            message: bounded(self.to_string()),
             details,
         }
     }
+}
+
+/// Longest error message sent to the UI. Messages may quote input (an id, a
+/// name); an oversized input must not come back whole.
+pub const MAX_MESSAGE_CHARS: usize = 512;
+
+fn bounded(message: String) -> String {
+    if message.chars().count() <= MAX_MESSAGE_CHARS {
+        return message;
+    }
+    let mut cut: String = message.chars().take(MAX_MESSAGE_CHARS).collect();
+    cut.push('…');
+    cut
 }
 
 impl From<StorageError> for CoreError {
@@ -131,6 +144,10 @@ mod tests {
         }
         .into();
         assert_eq!(e.code(), "not_found");
+        let long = CoreError::NotFound(format!("profile not found: {}", "Я".repeat(10_000)));
+        let msg = long.payload().message;
+        assert_eq!(msg.chars().count(), MAX_MESSAGE_CHARS + 1);
+        assert!(msg.ends_with('…'));
         let e: CoreError = StorageError::Conflict("dup".into()).into();
         assert_eq!(e.payload().code, "conflict");
         let e: CoreError = StorageError::Invalid {

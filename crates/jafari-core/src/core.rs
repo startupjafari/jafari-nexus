@@ -34,6 +34,10 @@ pub struct AppInfo {
     pub database: String,
     pub schema_version: u32,
     pub sqlite_version: String,
+    /// The UI should avoid GPU-heavy rendering ([`crate::platform`]).
+    pub software_gl: bool,
+    /// Portable Mode (data next to the executable, vault only).
+    pub portable: bool,
 }
 
 /// Options for opening the core.
@@ -42,6 +46,9 @@ pub struct CoreOptions {
     /// Use the OS keychain when available (tests turn it off).
     pub use_keychain: bool,
     pub vault_kdf: KdfParams,
+    /// Mark history rows still "connected" as ended (a crash left them).
+    /// Only the Desktop does this: for the CLI they may be live sessions.
+    pub recover_history: bool,
 }
 
 impl Default for CoreOptions {
@@ -49,7 +56,20 @@ impl Default for CoreOptions {
         Self {
             use_keychain: std::env::var_os("JAFARI_NEXUS_NO_KEYCHAIN").is_none(),
             vault_kdf: KdfParams::default(),
+            recover_history: true,
         }
+    }
+}
+
+impl CoreOptions {
+    /// Defaults for a data location: Portable Mode never touches the OS
+    /// keychain — secrets go only to the vault next to the data (T23).
+    pub fn for_paths(paths: &Paths) -> Self {
+        let mut o = Self::default();
+        if paths.portable {
+            o.use_keychain = false;
+        }
+        o
     }
 }
 
@@ -69,14 +89,17 @@ pub struct Core {
 impl Core {
     /// Opens the database under `paths` (creating directories as needed).
     pub fn open(paths: Paths) -> CoreResult<Arc<Self>> {
-        Self::open_with(paths, CoreOptions::default())
+        let options = CoreOptions::for_paths(&paths);
+        Self::open_with(paths, options)
     }
 
     pub fn open_with(paths: Paths, options: CoreOptions) -> CoreResult<Arc<Self>> {
         paths.ensure()?;
         let (storage, report) = Storage::open(&paths.database())?;
         // Rows left "connected" by a crash are closed.
-        let _ = storage.history_close_dangling();
+        if options.recover_history {
+            let _ = storage.history_close_dangling();
+        }
         tracing::info!(
             db = %paths.database().display(),
             schema = report.schema_version,
@@ -147,6 +170,10 @@ impl Core {
         &self.paths
     }
 
+    pub(crate) fn storage(&self) -> &Storage {
+        &self.storage
+    }
+
     /// Runs blocking storage work off the async workers (ADR-0005).
     async fn db<T, F>(&self, f: F) -> CoreResult<T>
     where
@@ -174,6 +201,8 @@ impl Core {
                 .unwrap_or_else(|| ":memory:".into()),
             schema_version,
             sqlite_version: Storage::sqlite_version().into(),
+            software_gl: crate::platform::software_gl_likely(),
+            portable: self.paths.portable,
         })
     }
 
@@ -692,5 +721,27 @@ mod tests {
         s.theme = jafari_storage::Theme::Light;
         core.save_settings(s.clone()).await.unwrap();
         assert_eq!(core.settings().await.unwrap(), s);
+    }
+
+    #[test]
+    fn portable_mode_never_uses_the_os_keychain() {
+        let tmp = tempfile::tempdir().unwrap();
+        let o = CoreOptions::for_paths(&Paths::portable(tmp.path()));
+        assert!(!o.use_keychain);
+        assert!(o.recover_history);
+    }
+
+    #[tokio::test]
+    async fn portable_core_reports_itself_and_keeps_secrets_in_the_vault() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Paths::portable(tmp.path());
+        let core = Core::open(paths).unwrap();
+        assert!(core.app_info().await.unwrap().portable);
+        let st = core.secret_status();
+        assert!(!st.keychain_available, "no keychain in Portable Mode");
+        core.create_vault(SecretString::new("portable-master-1"))
+            .await
+            .unwrap();
+        assert!(tmp.path().join("data/vault.json").is_file());
     }
 }

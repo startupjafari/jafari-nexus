@@ -6,4 +6,4 @@ import type { TunnelStatus } from "./TunnelStatus";
 /**
  * Every event the core publishes.
  */
-export type CoreEvent = { "type": "groupsChanged" } | { "type": "settingsChanged" } | { "type": "sessionChanged", session: SessionInfo, } | { "type": "sessionClosed", id: string, } | { "type": "profilesChanged" } | { "type": "knownHostsChanged" } | { "type": "secretsChanged" } | { "type": "workspacesChanged" } | { "type": "transferChanged", transfer: TransferInfo, } | { "type": "tunnelChanged", status: TunnelStatus, } | { "type": "tunnelsChanged" } | { "type": "snippetsChanged" };
+export type CoreEvent = { "type": "groupsChanged" } | { "type": "settingsChanged" } | { "type": "sessionChanged", session: SessionInfo, } | { "type": "sessionClosed", id: string, } | { "type": "profilesChanged" } | { "type": "knownHostsChanged" } | { "type": "secretsChanged" } | { "type": "workspacesChanged" } | { "type": "transferChanged", transfer: TransferInfo, } | { "type": "tunnelChanged", status: TunnelStatus, } | { "type": "tunnelsChanged" } | { "type": "snippetsChanged" } | { "type": "workspaceOpenRequested", id: string, };

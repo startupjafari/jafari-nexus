@@ -117,9 +117,9 @@ localhost:
 | 5 SFTP | малые/большие файлы, параллельные передачи, обрыв, отмена, retry, конфликты имён, нет прав, Unicode, traversal/symlinks (property-тесты) | DnD из ОС |
 | 6 Tunnels | доступ через local/remote/SOCKS; занятый порт; неверная конфигурация; обрыв SSH; stop/restart; нет оставшихся слушающих портов | — |
 | 7 Productivity | палитра команд реально выполняет действия; broadcast выключен по умолчанию и только в выбранные сессии; опасные snippets требуют подтверждения; логи без секретов и с лимитом | — |
-| 8 Hardening | стресс, флуд, сетевые сбои, повторные подключения, очистка ресурсов, canary-секреты, бенчмарки §5 | — |
-| 9 CLI | все команды; неверные аргументы; отсутствующие профили; ошибки подключения; exit codes; пароль не в argv | на 3 ОС |
-| 10 Release | — | чистая установка, первый запуск, обновление, удаление, portable, на 3 ОС (чек-лист) |
+| 8 Hardening | стресс, флуд, сетевые сбои, повторные подключения, очистка ресурсов, canary-секреты, бенчмарки §5 — **реализовано**: `ssh_churn`, `ssh_flood`, `secrets_canary`, `sftp_bench`, IPC hostile-args, `tests/performance/bench-window.sh`, `soak.sh` | бенчмарк окна на каждой ОС |
+| 9 CLI | все команды; неверные аргументы; отсутствующие профили; ошибки подключения; exit codes; пароль не в argv — **реализовано**: `apps/cli` unit + `tests/cli.rs`, `control_channel.rs`, `tests/manual/cli_pty.py` (PTY) | на 3 ОС |
+| 10 Release | `paths::resolution_order`, portable-тесты ядра, миграция с копией, `version.mjs` | [RELEASE_CHECKLIST](../release/RELEASE_CHECKLIST.md) на 3 ОС |
 
 ## 7. Отчёт по этапу
 

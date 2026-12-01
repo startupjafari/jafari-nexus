@@ -693,3 +693,34 @@ pub async fn history_list(
 pub async fn history_clear(core: CoreState<'_>) -> CmdResult<()> {
     core.clear_history().await.map_err(err)
 }
+
+// ---- connection diagnostics and report -------------------------------------
+
+use jafari_core::diagnostics::{ProfileProbe, ReportOptions};
+
+#[tauri::command]
+pub async fn profile_probe(core: CoreState<'_>, id: String) -> CmdResult<ProfileProbe> {
+    core.probe_profile(id).await.map_err(err)
+}
+#[tauri::command]
+pub async fn diagnostic_report(core: CoreState<'_>, options: ReportOptions) -> CmdResult<String> {
+    core.diagnostic_report(options).await.map_err(err)
+}
+#[tauri::command]
+pub async fn diagnostic_report_export(
+    core: CoreState<'_>,
+    dest_dir: String,
+    options: ReportOptions,
+) -> CmdResult<String> {
+    core.export_diagnostic_report(dest_dir.into(), options)
+        .await
+        .map_err(err)
+}
+
+/// The workspace the app was started with (`--workspace <id>`), once.
+#[tauri::command]
+pub fn app_take_startup_workspace(
+    startup: tauri::State<'_, crate::StartupWorkspace>,
+) -> Option<String> {
+    startup.0.lock().unwrap_or_else(|p| p.into_inner()).take()
+}

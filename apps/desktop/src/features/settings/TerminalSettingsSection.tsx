@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import type { ShellSpec, TerminalSettings } from '@jafari-nexus/shared-types';
+import type { ShellSpec, TerminalRenderer, TerminalSettings } from '@jafari-nexus/shared-types';
 
 import { TextInput } from '../../components/Field';
 import { api } from '../../ipc/api';
+import { softwareGl } from '../terminal/registry';
 import { Row, Section } from './SettingsView';
 
 export const SCROLLBACK_MIN = 100;
@@ -69,6 +70,21 @@ export function TerminalSettingsSection({
           step={1000}
           onCommit={(scrollback) => onChange({ scrollback })}
         />
+      </Row>
+      <Row
+        label="Отрисовка"
+        hint={`Авто: WebGL, если есть видеоускорение (сейчас: ${softwareGl() ? 'программный GL — DOM' : 'WebGL'})`}
+      >
+        <select
+          aria-label="Отрисовка"
+          value={value.renderer}
+          onChange={(e) => onChange({ renderer: e.target.value as TerminalRenderer })}
+          className="h-8 min-w-48 rounded border border-border bg-surface-2 px-2 text-[13px]"
+        >
+          <option value="auto">Авто</option>
+          <option value="webgl">WebGL</option>
+          <option value="dom">DOM</option>
+        </select>
       </Row>
       <Toggle
         label="Мигающий курсор"

@@ -1,0 +1,102 @@
+//! Exit codes of `jafari` (documented in docs/user/CLI.md). Scripts may rely
+//! on them; they only ever get new values, never change meaning.
+
+use jafari_core::control::ControlError;
+use jafari_core::{CoreError, ErrorPayload};
+
+pub const OK: u8 = 0;
+/// Unexpected failure (I/O, database, internal).
+pub const FAILURE: u8 = 1;
+/// Wrong arguments or usage (clap uses 2 as well).
+pub const USAGE: u8 = 2;
+/// Profile, workspace, tunnel or snippet not found.
+pub const NOT_FOUND: u8 = 3;
+/// Network or SSH connection failure (DNS, refused, timeout, dropped).
+pub const CONNECTION: u8 = 4;
+/// Authentication failed, or credentials are needed and cannot be asked.
+pub const AUTH: u8 = 5;
+/// Host key unknown (not confirmed) or changed.
+pub const HOST_KEY: u8 = 6;
+/// The command needs a running Nexus Desktop.
+pub const DESKTOP: u8 = 7;
+/// Interrupted with Ctrl+C.
+pub const INTERRUPTED: u8 = 130;
+
+/// Exit code for a stable core error code.
+pub fn for_code(code: &str) -> u8 {
+    match code {
+        "not_found" => NOT_FOUND,
+        "validation.invalid" => USAGE,
+        "ssh.auth_failed"
+        | "ssh.password_required"
+        | "ssh.passphrase_required"
+        | "ssh.wrong_passphrase"
+        | "ssh.key_unreadable"
+        | "ssh.agent_unavailable"
+        | "vault.wrong_password"
+        | "vault.locked"
+        | "secrets.unavailable" => AUTH,
+        c if c.starts_with("ssh.hostkey") => HOST_KEY,
+        c if c.starts_with("ssh.") || c.starts_with("tunnel.") => CONNECTION,
+        _ => FAILURE,
+    }
+}
+
+/// An error on its way to the user: message on stderr, then exit.
+#[derive(Debug)]
+pub struct CliError {
+    pub code: u8,
+    pub message: String,
+}
+
+impl CliError {
+    pub fn new(code: u8, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+
+    pub fn payload(p: &ErrorPayload) -> Self {
+        Self::new(for_code(&p.code), format!("{} [{}]", p.message, p.code))
+    }
+}
+
+impl From<CoreError> for CliError {
+    fn from(e: CoreError) -> Self {
+        Self::payload(&e.payload())
+    }
+}
+
+impl From<ControlError> for CliError {
+    fn from(e: ControlError) -> Self {
+        match e {
+            ControlError::NotRunning => Self::new(
+                DESKTOP,
+                "Nexus Desktop is not running (this command needs it; start Nexus Desktop first)",
+            ),
+            ControlError::Remote(p) => Self::payload(&p),
+            ControlError::Io(m) => Self::new(FAILURE, format!("cannot talk to Nexus Desktop: {m}")),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn codes() {
+        assert_eq!(for_code("not_found"), NOT_FOUND);
+        assert_eq!(for_code("ssh.hostkey_unknown"), HOST_KEY);
+        assert_eq!(for_code("ssh.hostkey_changed"), HOST_KEY);
+        assert_eq!(for_code("ssh.auth_failed"), AUTH);
+        assert_eq!(for_code("ssh.password_required"), AUTH);
+        assert_eq!(for_code("ssh.refused"), CONNECTION);
+        assert_eq!(for_code("ssh.timeout"), CONNECTION);
+        assert_eq!(for_code("validation.invalid"), USAGE);
+        assert_eq!(for_code("storage.failure"), FAILURE);
+        let e: CliError = ControlError::NotRunning.into();
+        assert_eq!(e.code, DESKTOP);
+    }
+}

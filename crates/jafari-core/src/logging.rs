@@ -26,20 +26,37 @@ pub struct LoggingGuard {
 }
 
 pub fn init(log_dir: &Path) -> CoreResult<LoggingGuard> {
+    init_with_default(log_dir, "info")
+}
+
+/// Like [`init`], with the filter used when `NEXUS_LOG` is not set.
+pub fn init_with_default(log_dir: &Path, default_filter: &str) -> CoreResult<LoggingGuard> {
+    init_for(log_dir, "nexus", default_filter, cfg!(debug_assertions))
+}
+
+/// Full control: file name prefix (`nexus`, `nexus-cli`), default filter and
+/// whether to mirror to stderr (never for the CLI: stderr is the user's).
+pub fn init_for(
+    log_dir: &Path,
+    prefix: &str,
+    default_filter: &str,
+    stderr: bool,
+) -> CoreResult<LoggingGuard> {
     let appender = Builder::new()
         .rotation(Rotation::DAILY)
-        .filename_prefix("nexus")
+        .filename_prefix(prefix)
         .filename_suffix("log")
         .max_log_files(MAX_LOG_FILES)
         .build(log_dir)
         .map_err(|e| CoreError::Internal(format!("cannot open log directory: {e}")))?;
     let (writer, guard) = tracing_appender::non_blocking(appender);
-    let filter = EnvFilter::try_from_env(LOG_ENV).unwrap_or_else(|_| EnvFilter::new("info"));
+    let filter =
+        EnvFilter::try_from_env(LOG_ENV).unwrap_or_else(|_| EnvFilter::new(default_filter));
     let file_layer = tracing_subscriber::fmt::layer()
         .with_writer(writer)
         .with_ansi(false)
         .with_target(true);
-    let stderr_layer = cfg!(debug_assertions).then(|| {
+    let stderr_layer = stderr.then(|| {
         tracing_subscriber::fmt::layer()
             .with_writer(std::io::stderr)
             .with_target(true)

@@ -34,7 +34,7 @@ pub use groups::{ConnectionGroup, GroupInput};
 pub use history::{HistoryEntry, HistoryStatus};
 pub use known_hosts::{HostKeyVerdict, KnownHost, PresentedKey};
 pub use profiles::{AuthMethod, SshProfile, SshProfileInput};
-pub use settings::{SessionLogSettings, Settings, TerminalSettings, Theme};
+pub use settings::{SessionLogSettings, Settings, TerminalRenderer, TerminalSettings, Theme};
 pub use snippets::{Snippet, SnippetInput};
 pub use tunnels::{TunnelInput, TunnelProfile, TunnelType};
 pub use workspaces::{LayoutNode, PaneSpec, SplitDirection, TabLayout, Workspace, WorkspaceLayout};

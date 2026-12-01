@@ -8,6 +8,8 @@ import { api } from '../../ipc/api';
 import { describeError } from '../../ipc/errors';
 import { toast } from '../../stores/toasts';
 import { Row, Section } from '../settings/SettingsView';
+import { ConnectionCheck } from './ConnectionCheck';
+import { ReportSection } from './ReportSection';
 import { measureLatency, measureThroughput, type LatencyStats } from './measure';
 
 const MiB = 1 << 20;
@@ -37,7 +39,7 @@ export function DiagnosticsView() {
 
   return (
     <>
-      <PageHeader title="Диагностика" subtitle="Сведения о сборке и замеры IPC" />
+      <PageHeader title="Диагностика" subtitle="Сборка, проверка подключений, отчёт и замеры IPC" />
       <div className="flex-1 overflow-auto px-6 py-5">
         <div className="flex max-w-3xl flex-col gap-6">
           <Section title="Приложение">
@@ -46,6 +48,15 @@ export function DiagnosticsView() {
                 <Item k="Версия" v={`${info.version}${info.debugBuild ? ' (debug)' : ''}`} />
                 <Item k="Платформа" v={`${info.os} / ${info.arch}`} />
                 <Item k="SQLite" v={`${info.sqliteVersion}, схема v${info.schemaVersion}`} />
+                <Item
+                  k="Графика"
+                  v={
+                    info.softwareGl
+                      ? 'программный GL: терминалы без WebGL, композитинг выключен'
+                      : 'аппаратное ускорение'
+                  }
+                />
+                {info.portable && <Item k="Режим" v="Portable (данные рядом с программой)" />}
                 <Item k="База данных" v={info.database} mono />
                 <Item k="Журналы" v={info.logDir} mono />
               </dl>
@@ -53,6 +64,9 @@ export function DiagnosticsView() {
               <p className="px-4 py-3 text-muted">Загрузка…</p>
             )}
           </Section>
+
+          <ConnectionCheck />
+          <ReportSection />
 
           <Section title="IPC: задержка команды">
             <Row label="200 последовательных вызовов ipc_ping" hint="UI → Core → UI">

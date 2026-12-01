@@ -7,8 +7,10 @@
 #![forbid(unsafe_code)]
 
 pub mod bench;
+pub mod control;
 mod core;
 pub mod danger;
+pub mod diagnostics;
 mod error;
 pub mod events;
 pub mod files;
@@ -16,6 +18,7 @@ pub mod flow;
 mod hostkeys;
 pub mod logging;
 pub mod paths;
+pub mod platform;
 pub mod session;
 pub mod tunnels;
 

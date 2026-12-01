@@ -413,3 +413,34 @@ async fn thirty_concurrent_shells() {
         started.elapsed()
     );
 }
+
+#[tokio::test]
+async fn probe_real_openssh() {
+    let e = fixture!();
+    let _g = GATE.read().await;
+    let known = Arc::new(Known::default());
+    let opts = Options {
+        connect_timeout: Duration::from_secs(5),
+        ..Default::default()
+    };
+    let r = jafari_ssh::probe::probe(&e.host, e.port, &e.user, &opts, known.clone()).await;
+    assert!(
+        r.banner.as_deref().unwrap().starts_with("SSH-2.0-OpenSSH"),
+        "{r:?}"
+    );
+    let key = r.host_key.clone().unwrap();
+    assert!(
+        e.bastion_fps.contains(&key.fingerprint),
+        "{} not in {}",
+        key.fingerprint,
+        e.bastion_fps
+    );
+    assert_eq!(r.failure.unwrap().code, "ssh.hostkey_unknown");
+
+    known.trust(&e.host, e.port, &key);
+    let r = jafari_ssh::probe::probe(&e.host, e.port, &e.user, &opts, known).await;
+    assert!(r.ok(), "{r:?}");
+    let methods = r.auth_methods.unwrap();
+    assert!(methods.contains(&"publickey".to_owned()), "{methods:?}");
+    assert!(methods.contains(&"password".to_owned()), "{methods:?}");
+}

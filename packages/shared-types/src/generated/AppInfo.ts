@@ -3,4 +3,12 @@
 /**
  * Static facts about this build and installation (shown in Diagnostics).
  */
-export type AppInfo = { name: string, version: string, os: string, arch: string, debugBuild: boolean, dataDir: string, logDir: string, database: string, schemaVersion: number, sqliteVersion: string, };
+export type AppInfo = { name: string, version: string, os: string, arch: string, debugBuild: boolean, dataDir: string, logDir: string, database: string, schemaVersion: number, sqliteVersion: string, 
+/**
+ * The UI should avoid GPU-heavy rendering ([`crate::platform`]).
+ */
+softwareGl: boolean, 
+/**
+ * Portable Mode (data next to the executable, vault only).
+ */
+portable: boolean, };

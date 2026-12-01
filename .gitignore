@@ -23,3 +23,6 @@ test-results/
 
 # Tauri-generated schemas (rebuilt by tauri-build)
 apps/desktop/src-tauri/gen/
+
+# Release sidecar copies (scripts/build-release.sh)
+apps/desktop/src-tauri/binaries/

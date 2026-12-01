@@ -126,7 +126,7 @@ impl AnsiStripper {
 }
 
 /// Civil date from a Unix time (UTC), for file names.
-fn stamp(secs: i64) -> String {
+pub(crate) fn stamp(secs: i64) -> String {
     let days = secs.div_euclid(86_400);
     let rem = secs.rem_euclid(86_400);
     // Howard Hinnant's days-from-civil inverse.

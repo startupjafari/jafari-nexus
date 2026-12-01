@@ -18,11 +18,13 @@
 | [0007](0007-ipc-contract.md) | IPC: Tauri commands + Channels, типы через `ts-rs` | Accepted |
 | [0008](0008-terminal-renderer-xterm.md) | Рендерер терминала: xterm.js 6 | Accepted |
 | [0009](0009-crate-layout-and-process-model.md) | Раскладка crates и процессная модель | Accepted |
-| [0010](0010-cli-desktop-interaction.md) | Взаимодействие CLI ↔ Desktop | Proposed (Phase 9) |
+| [0010](0010-cli-desktop-interaction.md) | Взаимодействие CLI ↔ Desktop | Accepted (Phase 9) |
 | [0011](0011-dependency-and-license-policy.md) | Политика зависимостей, лицензий и supply chain | Accepted |
 | [0012](0012-frontend-toolchain.md) | Frontend-toolchain | Accepted |
 | [0013](0013-mpl-transitive-exception.md) | Исключение MPL-2.0 для транзитивных зависимостей Tauri и `dirs` | Accepted |
 | [0014](0014-productivity-safety-model.md) | Модель безопасности broadcast, snippets, логов сессий, истории и горячих клавиш | Accepted |
+| [0015](0015-terminal-rendering-software-gl.md) | Отрисовка терминалов и композитинг WebView без GPU | Accepted |
+| [0016](0016-release-update-portable.md) | Версии, сборки, обновления и Portable Mode | Accepted |
 
 ## Шаблон
 

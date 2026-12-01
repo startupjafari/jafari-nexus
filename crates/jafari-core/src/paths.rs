@@ -4,9 +4,12 @@ use std::path::{Path, PathBuf};
 
 use crate::{CoreError, CoreResult};
 
-/// Overrides every location with one directory (tests, and the base for
-/// Portable Mode in Phase 10).
+/// Overrides every location with one directory (tests, scripts).
 pub const HOME_ENV: &str = "JAFARI_NEXUS_HOME";
+/// Portable Mode marker: a file with this name next to the executable.
+pub const PORTABLE_MARKER: &str = "nexus-portable";
+/// Portable Mode data directory, next to the executable.
+pub const PORTABLE_DIR: &str = "nexus-data";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Paths {
@@ -14,6 +17,9 @@ pub struct Paths {
     pub data_dir: PathBuf,
     /// Rotated application logs.
     pub log_dir: PathBuf,
+    /// Portable Mode: everything lives next to the executable and secrets
+    /// go only to the vault (threat model T23).
+    pub portable: bool,
 }
 
 impl Paths {
@@ -22,13 +28,34 @@ impl Paths {
         Self {
             data_dir: root.join("data"),
             log_dir: root.join("logs"),
+            portable: false,
         }
     }
 
-    /// OS conventions (via `directories`), unless `JAFARI_NEXUS_HOME` is set.
+    /// Where the data lives, in this order: `JAFARI_NEXUS_HOME`; Portable
+    /// Mode (a `nexus-portable` file next to the executable → `nexus-data/`
+    /// there); otherwise the OS conventions (via `directories`).
     pub fn detect() -> CoreResult<Self> {
-        if let Some(root) = std::env::var_os(HOME_ENV).filter(|v| !v.is_empty()) {
-            return Ok(Self::under(Path::new(&root)));
+        let exe_dir = std::env::current_exe()
+            .ok()
+            .and_then(|e| e.parent().map(Path::to_path_buf));
+        Self::resolve(
+            std::env::var_os(HOME_ENV)
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from),
+            exe_dir.as_deref(),
+        )
+    }
+
+    /// [`Paths::detect`] with its inputs explicit (testable).
+    pub fn resolve(home: Option<PathBuf>, exe_dir: Option<&Path>) -> CoreResult<Self> {
+        if let Some(root) = home {
+            return Ok(Self::under(&root));
+        }
+        if let Some(dir) = exe_dir
+            && dir.join(PORTABLE_MARKER).is_file()
+        {
+            return Ok(Self::portable(&dir.join(PORTABLE_DIR)));
         }
         let dirs = directories::ProjectDirs::from("dev", "Jafari", "Jafari Nexus")
             .ok_or_else(|| CoreError::Internal("cannot determine the home directory".into()))?;
@@ -36,6 +63,25 @@ impl Paths {
             data_dir: dirs.data_local_dir().to_path_buf(),
             // Logs are disposable: keep them out of roaming/synced profiles.
             log_dir: dirs.cache_dir().join("logs"),
+            portable: false,
+        })
+    }
+
+    /// Portable Mode layout under `root` (everything, WebView data included).
+    pub fn portable(root: &Path) -> Self {
+        Self {
+            portable: true,
+            ..Self::under(root)
+        }
+    }
+
+    /// WebView storage for Portable Mode (the OS profile is not touched).
+    pub fn webview_dir(&self) -> Option<PathBuf> {
+        self.portable.then(|| {
+            self.data_dir
+                .parent()
+                .unwrap_or(&self.data_dir)
+                .join("webview")
         })
     }
 
@@ -77,6 +123,33 @@ mod tests {
         let p = Paths::under(Path::new("/tmp/nx"));
         assert_eq!(p.database(), Path::new("/tmp/nx/data/nexus.sqlite"));
         assert_eq!(p.log_dir, Path::new("/tmp/nx/logs"));
+    }
+
+    #[test]
+    fn resolution_order() {
+        let tmp = tempfile::tempdir().unwrap();
+        let exe = tmp.path().join("app");
+        std::fs::create_dir(&exe).unwrap();
+        // Plain install: OS directories.
+        let p = Paths::resolve(None, Some(&exe)).unwrap();
+        assert!(!p.portable);
+        assert!(!p.data_dir.starts_with(&exe));
+        assert_eq!(p.webview_dir(), None);
+        // Marker next to the executable: portable, everything beside it.
+        std::fs::write(exe.join(PORTABLE_MARKER), "").unwrap();
+        let p = Paths::resolve(None, Some(&exe)).unwrap();
+        assert!(p.portable);
+        assert_eq!(p.data_dir, exe.join("nexus-data/data"));
+        assert_eq!(p.log_dir, exe.join("nexus-data/logs"));
+        assert_eq!(p.webview_dir(), Some(exe.join("nexus-data/webview")));
+        // A directory with the marker's name is not a marker.
+        let other = tmp.path().join("other");
+        std::fs::create_dir_all(other.join(PORTABLE_MARKER)).unwrap();
+        assert!(!Paths::resolve(None, Some(&other)).unwrap().portable);
+        // JAFARI_NEXUS_HOME wins over everything.
+        let home = tmp.path().join("h");
+        let p = Paths::resolve(Some(home.clone()), Some(&exe)).unwrap();
+        assert_eq!(p, Paths::under(&home));
     }
 
     #[cfg(unix)]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-app-take-startup-workspace"
+description = "Enables the app_take_startup_workspace command without any pre-configured scope."
+commands.allow = ["app_take_startup_workspace"]
+
+[[permission]]
+identifier = "deny-app-take-startup-workspace"
+description = "Denies the app_take_startup_workspace command without any pre-configured scope."
+commands.deny = ["app_take_startup_workspace"]

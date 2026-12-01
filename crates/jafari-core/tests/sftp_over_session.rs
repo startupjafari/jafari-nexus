@@ -36,6 +36,7 @@ async fn sftp_browser_and_transfer_through_a_session() {
         CoreOptions {
             use_keychain: false,
             vault_kdf: KdfParams::insecure_fast_for_tests(),
+            ..Default::default()
         },
     )
     .unwrap();

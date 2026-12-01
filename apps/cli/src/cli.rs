@@ -1,0 +1,184 @@
+//! Command line grammar. There is deliberately no option that takes a
+//! password or passphrase (threat model T6).
+
+use clap::{Parser, Subcommand, ValueEnum};
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "jafari",
+    version,
+    about = "Nexus CLI — SSH sessions, workspaces and tunnels of Jafari Nexus from the terminal",
+    long_about = "Nexus CLI works on the same profiles, known hosts, vault and workspaces as \
+                  Nexus Desktop. `sessions`, `workspace open` and tunnels without \
+                  --foreground talk to the running Desktop.\n\n\
+                  Exit codes: 0 ok · 1 failure · 2 usage · 3 not found · 4 connection · \
+                  5 authentication · 6 host key · 7 Desktop not running · 130 interrupted. \
+                  `connect` exits with the remote shell's status.",
+    after_help = "Data directory: the Desktop's, or $JAFARI_NEXUS_HOME, or Portable Mode \
+                  (a `nexus-portable` file next to the executable)."
+)]
+pub struct Cli {
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// List saved profiles (default), workspaces, tunnels, snippets or known hosts
+    List {
+        #[arg(value_enum)]
+        what: Option<ListWhat>,
+        /// Machine-readable output
+        #[arg(long)]
+        json: bool,
+    },
+    /// Open an SSH session to a saved profile in this terminal (`~.` disconnects)
+    Connect {
+        /// Profile name or id
+        profile: String,
+        /// Read the password from the first line of stdin (for scripts)
+        #[arg(long)]
+        password_stdin: bool,
+        /// Save a typed password in the keychain/vault after a successful login
+        #[arg(long)]
+        save_password: bool,
+        /// Trust an unknown host key only if its fingerprint is exactly this (SHA256:…)
+        #[arg(long, value_name = "FINGERPRINT")]
+        accept_host_key: Option<String>,
+    },
+    /// Sessions open in the running Nexus Desktop
+    Sessions {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Saved workspaces
+    #[command(subcommand)]
+    Workspace(WorkspaceCmd),
+    /// SSH tunnels
+    #[command(subcommand)]
+    Tunnel(TunnelCmd),
+    /// Check DNS, TCP, the SSH server, its host key and login methods of a profile (no login)
+    Diagnose {
+        /// Profile name or id
+        profile: String,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ListWhat {
+    Profiles,
+    Workspaces,
+    Tunnels,
+    Snippets,
+    #[value(name = "known-hosts")]
+    KnownHosts,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum WorkspaceCmd {
+    /// List saved workspaces
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Open a workspace in Nexus Desktop (starting it if needed)
+    Open {
+        /// Workspace name or id
+        name: String,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum TunnelCmd {
+    /// List tunnels and, if Nexus Desktop runs, their state
+    List {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Start a tunnel: in Nexus Desktop if it runs, else here until Ctrl+C
+    Start {
+        /// Tunnel name or id
+        name: String,
+        /// Run in this process until Ctrl+C even if Nexus Desktop runs
+        #[arg(long)]
+        foreground: bool,
+        /// Read the SSH password from the first line of stdin
+        #[arg(long)]
+        password_stdin: bool,
+        /// Trust an unknown host key only if its fingerprint is exactly this
+        #[arg(long, value_name = "FINGERPRINT")]
+        accept_host_key: Option<String>,
+    },
+    /// Stop a tunnel running in Nexus Desktop
+    Stop {
+        /// Tunnel name or id
+        name: String,
+    },
+}
+
+impl Command {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::List { .. } => "list",
+            Self::Connect { .. } => "connect",
+            Self::Sessions { .. } => "sessions",
+            Self::Workspace(_) => "workspace",
+            Self::Tunnel(_) => "tunnel",
+            Self::Diagnose { .. } => "diagnose",
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::CommandFactory;
+
+    #[test]
+    fn grammar_is_consistent() {
+        Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn no_option_takes_a_secret() {
+        fn walk(c: &clap::Command) {
+            for a in c.get_arguments() {
+                let id = a.get_id().as_str().to_ascii_lowercase();
+                let takes_value = a.get_action().takes_values();
+                assert!(
+                    !(takes_value && (id.contains("password") || id.contains("passphrase"))),
+                    "{} --{id} would put a secret in argv",
+                    c.get_name()
+                );
+            }
+            for s in c.get_subcommands() {
+                walk(s);
+            }
+        }
+        walk(&Cli::command());
+    }
+
+    #[test]
+    fn parses_examples() {
+        let c = Cli::try_parse_from(["jafari", "connect", "prod", "--password-stdin"]).unwrap();
+        assert!(matches!(
+            c.command,
+            Command::Connect {
+                password_stdin: true,
+                ..
+            }
+        ));
+        let c = Cli::try_parse_from(["jafari", "list", "known-hosts", "--json"]).unwrap();
+        assert!(matches!(
+            c.command,
+            Command::List {
+                what: Some(ListWhat::KnownHosts),
+                json: true
+            }
+        ));
+        assert!(Cli::try_parse_from(["jafari", "connect", "prod", "--password", "x"]).is_err());
+        assert!(Cli::try_parse_from(["jafari", "tunnel", "stop"]).is_err());
+    }
+}

@@ -1,5 +1,10 @@
 import { create } from 'zustand';
-import type { CoreEvent, PaneSpec, SessionInfo } from '@jafari-nexus/shared-types';
+import type {
+  CoreEvent,
+  PaneSpec,
+  SessionInfo,
+  TerminalSettings,
+} from '@jafari-nexus/shared-types';
 
 import { currentTheme } from '../app/theme';
 import { createTerm, getTerm, terminalOptions, writeFrame } from '../features/terminal/registry';
@@ -154,7 +159,7 @@ function forget(id: string) {
   });
 }
 
-const DEFAULT_TERMINAL = {
+const DEFAULT_TERMINAL: TerminalSettings = {
   fontSize: 13,
   fontFamily: '',
   scrollback: 5000,
@@ -162,6 +167,7 @@ const DEFAULT_TERMINAL = {
   copyOnSelect: false,
   confirmMultilinePaste: true,
   defaultShell: '',
+  renderer: 'auto',
 };
 
 function termHooks(sessionId: string) {

@@ -41,6 +41,9 @@ pub enum CoreEvent {
     TunnelsChanged,
     /// Snippets were created, edited, deleted or imported.
     SnippetsChanged,
+    /// Nexus CLI asked the Desktop window to open a saved workspace
+    /// (`jafari workspace open`, ADR-0010).
+    WorkspaceOpenRequested { id: String },
 }
 
 /// Broadcast bus. A slow subscriber loses old events (and is told how many)

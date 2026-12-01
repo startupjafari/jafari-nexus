@@ -21,6 +21,7 @@ fn core() -> (tempfile::TempDir, Arc<Core>) {
         CoreOptions {
             use_keychain: false,
             vault_kdf: KdfParams::insecure_fast_for_tests(),
+            ..Default::default()
         },
     )
     .unwrap();

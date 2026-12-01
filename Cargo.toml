@@ -9,6 +9,7 @@ members = [
     "crates/jafari-sftp",
     "crates/jafari-tunnels",
     "apps/desktop/src-tauri",
+    "apps/cli",
 ]
 # The Phase 0 spike is standalone and stays out of the product workspace.
 exclude = ["prototypes"]

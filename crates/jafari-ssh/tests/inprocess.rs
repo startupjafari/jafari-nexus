@@ -303,3 +303,88 @@ async fn keepalive_detects_a_frozen_server() {
     eprintln!("frozen server detected after {took:?}");
     server.stop();
 }
+
+#[tokio::test]
+async fn probe_reports_each_stage() {
+    use jafari_ssh::probe::{ProbeStage, probe};
+    let server = TestServer::start(HOST_KEY_1, "pw").await;
+    let known = Arc::new(Known::default());
+
+    // Unknown key: every stage up to the key, then a host-key failure.
+    let r = probe("127.0.0.1", server.port(), "tester", &opts(), known.clone()).await;
+    assert_eq!(r.addresses, vec!["127.0.0.1"]);
+    assert!(r.dns_ms.is_some() && r.tcp_ms.is_some());
+    assert!(
+        r.banner.as_deref().unwrap().starts_with("SSH-2.0-"),
+        "{r:?}"
+    );
+    assert_eq!(
+        r.host_key.as_ref().unwrap().fingerprint,
+        server.key.fingerprint
+    );
+    assert_eq!(r.verification, Some(Verification::Unknown));
+    let f = r.failure.as_ref().unwrap();
+    assert_eq!(
+        (f.stage, f.code.as_str()),
+        (ProbeStage::HostKey, "ssh.hostkey_unknown")
+    );
+    assert!(r.auth_methods.is_none());
+    // The probe never trusts anything by itself.
+    assert_eq!(
+        known.verify("127.0.0.1", server.port(), &server.key),
+        Verification::Unknown
+    );
+
+    // Trusted: methods offered, no login.
+    known.trust("127.0.0.1", server.port(), &server.key);
+    let r = probe("127.0.0.1", server.port(), "tester", &opts(), known.clone()).await;
+    assert!(r.ok(), "{r:?}");
+    assert_eq!(r.verification, Some(Verification::Trusted));
+    assert_eq!(r.auth_methods, Some(vec!["password".to_owned()]));
+    assert!(r.handshake_ms.is_some());
+
+    // Changed key.
+    let port = server.port();
+    server.stop();
+    tokio::time::sleep(Duration::from_millis(100)).await; // abort is asynchronous
+    let impostor = TestServer::start_on(
+        format!("127.0.0.1:{port}").parse().unwrap(),
+        HOST_KEY_2,
+        "pw",
+    )
+    .await;
+    let r = probe("127.0.0.1", port, "tester", &opts(), known.clone()).await;
+    assert!(matches!(r.verification, Some(Verification::Changed { .. })));
+    assert_eq!(r.failure.unwrap().code, "ssh.hostkey_changed");
+
+    // Nothing listening.
+    impostor.stop();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let r = probe("127.0.0.1", port, "tester", &opts(), known.clone()).await;
+    let f = r.failure.unwrap();
+    assert_eq!((f.stage, f.code.as_str()), (ProbeStage::Tcp, "ssh.refused"));
+
+    // Name that cannot resolve (RFC 6761 reserves .invalid).
+    let r = probe("no-such-host.invalid", 22, "tester", &opts(), known).await;
+    assert_eq!(r.failure.unwrap().stage, ProbeStage::Dns);
+}
+
+#[tokio::test]
+async fn probe_rejects_a_non_ssh_service() {
+    use jafari_ssh::probe::{ProbeStage, probe};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        use tokio::io::AsyncWriteExt;
+        while let Ok((mut s, _)) = listener.accept().await {
+            let _ = s.write_all(b"HTTP/1.1 400 Bad Request\r\n\r\n").await;
+            // Keep it open: the probe must not hang on a silent peer either.
+            tokio::time::sleep(Duration::from_secs(30)).await;
+        }
+    });
+    let mut o = opts();
+    o.connect_timeout = Duration::from_secs(1);
+    let r = probe("127.0.0.1", port, "tester", &o, Arc::new(Known::default())).await;
+    let f = r.failure.unwrap();
+    assert_eq!(f.stage, ProbeStage::Banner, "{f:?}");
+}

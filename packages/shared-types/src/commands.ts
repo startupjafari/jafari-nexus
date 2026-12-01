@@ -84,6 +84,10 @@ export const COMMANDS = [
   'session_log_delete',
   'history_list',
   'history_clear',
+  'app_take_startup_workspace',
+  'profile_probe',
+  'diagnostic_report',
+  'diagnostic_report_export',
 ] as const;
 
 export type CommandName = (typeof COMMANDS)[number];

@@ -74,6 +74,19 @@ impl Default for Settings {
     }
 }
 
+/// How terminals draw (Phase 8). `Auto` uses WebGL unless the WebView only
+/// has a software GL implementation (llvmpipe, SwiftShader…), where WebGL
+/// costs more memory and CPU than the DOM renderer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum TerminalRenderer {
+    #[default]
+    Auto,
+    Webgl,
+    Dom,
+}
+
 /// Terminal behaviour (spec §2 items 3 and 22).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
@@ -91,6 +104,7 @@ pub struct TerminalSettings {
     pub confirm_multiline_paste: bool,
     /// Shell id for new local terminals; the system default when empty.
     pub default_shell: String,
+    pub renderer: TerminalRenderer,
 }
 
 pub const SCROLLBACK_MIN: u32 = 100;
@@ -106,6 +120,7 @@ impl Default for TerminalSettings {
             copy_on_select: false,
             confirm_multiline_paste: true,
             default_shell: String::new(),
+            renderer: TerminalRenderer::Auto,
         }
     }
 }
@@ -297,5 +312,30 @@ mod tests {
             )
             .unwrap();
         assert_eq!(s.load_settings().unwrap().theme, Theme::Light);
+    }
+
+    #[test]
+    fn renderer_defaults_to_auto_and_round_trips() {
+        let s = Storage::open_in_memory().unwrap();
+        assert_eq!(
+            s.load_settings().unwrap().terminal.renderer,
+            TerminalRenderer::Auto
+        );
+        let mut d = Settings::default();
+        d.terminal.renderer = TerminalRenderer::Dom;
+        s.save_settings(&d).unwrap();
+        assert_eq!(
+            s.load_settings().unwrap().terminal.renderer,
+            TerminalRenderer::Dom
+        );
+        s.conn()
+            .execute(
+                "UPDATE settings SET value = ?2 WHERE key = ?1",
+                params![KEY, r#"{"terminal":{"renderer":"webgl"}}"#],
+            )
+            .unwrap();
+        let t = s.load_settings().unwrap().terminal;
+        assert_eq!(t.renderer, TerminalRenderer::Webgl);
+        assert_eq!(t.scrollback, 5_000);
     }
 }

@@ -679,3 +679,128 @@ fn snippets_history_danger_and_logs_over_ipc() {
     .unwrap_err();
     assert_eq!(e["code"], "not_found");
 }
+
+/// Phase 8 IPC audit: every command, fed hostile arguments, answers with an
+/// error (or a harmless result) and never takes the app down. Only relative
+/// paths are used, which the core refuses, so nothing outside the temp dir
+/// can be touched.
+#[test]
+fn every_command_survives_hostile_arguments() {
+    let (_dir, _app, w) = app();
+    let huge = "A".repeat(2 * 1024 * 1024);
+    let hostile = [
+        json!(null),
+        json!(-1),
+        json!(1e308),
+        json!(""),
+        json!("../../../../etc/passwd"),
+        json!("..\\..\\windows\\system32"),
+        json!("\u{0}\u{1b}]52;c;AAAA\u{7}"),
+        json!(huge),
+        json!({ "__proto__": { "polluted": true } }),
+        json!([1, 2, 3]),
+        json!(true),
+    ];
+    const KEYS: &[&str] = &[
+        "id",
+        "ids",
+        "path",
+        "name",
+        "input",
+        "data",
+        "host",
+        "port",
+        "sessionId",
+        "browserId",
+        "dir",
+        "mode",
+        "policy",
+        "token",
+        "master",
+        "limit",
+        "enable",
+        "destDir",
+        "command",
+        "shellId",
+        "profileId",
+        "cols",
+        "rows",
+        "credentials",
+        "layout",
+        "autoConnect",
+        "favorite",
+        "localPaths",
+        "remotePaths",
+        "remoteDir",
+        "localDir",
+        "streamId",
+        "bytes",
+        "settings",
+        "binary",
+        "request",
+        "level",
+        "message",
+        "onOutput",
+    ];
+    let mut errors = 0usize;
+    for cmd in COMMANDS {
+        for value in &hostile {
+            let args: serde_json::Map<String, Value> = KEYS
+                .iter()
+                .map(|k| ((*k).to_owned(), value.clone()))
+                .collect();
+            match invoke(&w, cmd, Value::Object(args)) {
+                Ok(_) => {}
+                Err(e) => {
+                    errors += 1;
+                    // Core errors are typed; argument errors come from Tauri as text.
+                    assert!(
+                        e.get("code").and_then(Value::as_str).is_some() || e.is_string(),
+                        "{cmd}: untyped error {e}"
+                    );
+                    // Typed core errors never echo the input back. (Tauri's own
+                    // argument errors quote it; the UI scrubs those, see
+                    // `scrubTauriMessage` in errors.ts.)
+                    if e.get("code").is_some() {
+                        assert!(e.to_string().len() < 4096, "{cmd}: error echoes the input");
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        errors > COMMANDS.len() * 5,
+        "most hostile calls are refused ({errors})"
+    );
+    // Still alive and consistent.
+    assert_eq!(invoke(&w, "ipc_ping", json!({"seq": 7})).unwrap(), 7);
+    assert!(invoke(&w, "profiles_list", json!({})).unwrap().is_array());
+    assert!(invoke(&w, "app_info", json!({})).is_ok());
+}
+
+#[test]
+fn startup_workspace_argument() {
+    use crate::startup_workspace_arg as arg;
+    let v = |a: &[&str]| a.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    assert_eq!(arg(v(&["--workspace", "w1"])), Some("w1".into()));
+    assert_eq!(arg(v(&["-x", "--workspace=w2"])), Some("w2".into()));
+    assert_eq!(arg(v(&["--workspace"])), None);
+    assert_eq!(arg(v(&["--workspace", ""])), None);
+    assert_eq!(arg(v(&["--workspace", &"x".repeat(65)])), None);
+    assert_eq!(arg(v(&[])), None);
+}
+
+#[test]
+fn startup_workspace_is_taken_once() {
+    use tauri::Manager;
+    let (_dir, app, w) = app();
+    *app.state::<crate::StartupWorkspace>().0.lock().unwrap() = Some("w9".into());
+    assert_eq!(
+        invoke(&w, "app_take_startup_workspace", json!({})).unwrap(),
+        "w9"
+    );
+    assert_eq!(
+        invoke(&w, "app_take_startup_workspace", json!({})).unwrap(),
+        Value::Null
+    );
+}

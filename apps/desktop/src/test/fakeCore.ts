@@ -28,6 +28,7 @@ export function installFakeCore(seed: Partial<ConnectionGroup>[] = []) {
       copyOnSelect: false,
       confirmMultilinePaste: true,
       defaultShell: '',
+      renderer: 'auto',
     },
     sessionLogging: { autoLog: false, stripAnsi: true, maxFileMib: 10, keepFiles: 5 },
     keybindings: {},

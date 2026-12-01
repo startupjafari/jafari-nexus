@@ -24,6 +24,7 @@ use tokio::net::TcpStream;
 use ts_rs::TS;
 
 pub mod known_hosts;
+pub mod probe;
 #[cfg(feature = "test-server")]
 pub mod testing;
 

@@ -90,6 +90,10 @@
     "allow-session-log-export",
     "allow-session-log-delete",
     "allow-history-list",
-    "allow-history-clear"
+    "allow-history-clear",
+    "allow-app-take-startup-workspace",
+    "allow-profile-probe",
+    "allow-diagnostic-report",
+    "allow-diagnostic-report-export"
   ]
 }

@@ -1,5 +1,8 @@
 import { useEffect } from 'react';
 
+import { reportToCore } from '../boot';
+import { api } from '../ipc/api';
+
 import { Toasts } from '../components/Toasts';
 import { ConnectionsView } from '../features/connections/ConnectionsView';
 import { DiagnosticsView } from '../features/diagnostics/DiagnosticsView';
@@ -10,7 +13,11 @@ import { SnippetPicker } from '../features/snippets/SnippetPicker';
 import { SnippetRunDialog } from '../features/snippets/SnippetRunDialog';
 import { SnippetsView } from '../features/snippets/SnippetsView';
 import { LogConfirm } from '../features/terminal/LogConfirm';
-import { setInputRouter } from '../features/terminal/registry';
+import {
+  setInputRouter,
+  setRendererPreference,
+  setSoftwareGlHint,
+} from '../features/terminal/registry';
 import { routeInput, useBroadcast } from '../stores/broadcast';
 import { useSnippets } from '../stores/snippets';
 import { useFiles } from '../stores/files';
@@ -24,7 +31,7 @@ import { describeError } from '../ipc/errors';
 import { AppShell } from '../layouts/AppShell';
 import { useGroups } from '../stores/groups';
 import { useProfiles } from '../stores/profiles';
-import { restoreLastSession, startAutosave } from '../stores/layout';
+import { restoreLastSession, startAutosave, useLayout } from '../stores/layout';
 import { setAppChordFilter, useSessions } from '../stores/sessions';
 import { useSettings } from '../stores/settings';
 import { toast } from '../stores/toasts';
@@ -57,6 +64,7 @@ export function App() {
       h.term.options.cursorBlink = t.cursorBlink;
       h.fit();
     }
+    setRendererPreference(t.renderer);
   }, [settings?.terminal]);
 
   useEffect(() => {
@@ -72,9 +80,22 @@ export function App() {
           fail(e);
           return restoreLastSession(false);
         },
-      );
-    useGroups.getState().load().catch(fail);
-    useProfiles.getState().load().catch(fail);
+      )
+      // Started by `jafari workspace open` (ADR-0010).
+      .then(() => api.appTakeStartupWorkspace())
+      .then((id) => (id ? openRequestedWorkspace(id) : undefined))
+      .catch(fail);
+    // WebViews mask the GPU name; the core knows whether GL is software.
+    api.appInfo().then((info) => setSoftwareGlHint(info.softwareGl), fail);
+    const initial = [
+      useGroups.getState().load().catch(fail),
+      useProfiles.getState().load().catch(fail),
+    ];
+    // Startup mark for the cold-start benchmark (Phase 8): the first frame
+    // after the initial data is on screen. Local log only.
+    void Promise.allSettled(initial).then(() =>
+      requestAnimationFrame(() => markReady(performance.now())),
+    );
     const unlisten = onCoreEvent((event) => {
       switch (event.type) {
         case 'groupsChanged':
@@ -111,6 +132,9 @@ export function App() {
           break;
         case 'secretsChanged':
           useProfiles.getState().loadSecrets().catch(fail);
+          break;
+        case 'workspaceOpenRequested':
+          openRequestedWorkspace(event.id).catch(fail);
           break;
       }
     });
@@ -150,4 +174,18 @@ export function App() {
       <Toasts />
     </AppShell>
   );
+}
+
+let readyReported = false;
+function markReady(ms: number) {
+  if (readyReported) return;
+  readyReported = true;
+  reportToCore('info', `ui ready ${Math.round(ms)} ms after navigation start`);
+}
+
+/** Opens a saved workspace the CLI asked for (as the palette does). */
+async function openRequestedWorkspace(id: string) {
+  const ws = await api.workspaceOpen(id);
+  useUi.getState().setView('terminals');
+  await useLayout.getState().openWorkspace(ws);
 }

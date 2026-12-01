@@ -1,6 +1,8 @@
-import { useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
+import type { FileEntry } from '@jafari-nexus/shared-types';
 import {
   ArrowUp,
+  CornerLeftUp,
   Download,
   File,
   FilePen,
@@ -19,22 +21,105 @@ import {
 } from 'lucide-react';
 
 import { confirmDestructive } from '../../app/confirm';
-import {
-  belowElement,
-  openContextMenuFromKey,
-  openContextMenuFromPointer,
-  type CtxItem,
-} from '../../app/contextMenu';
+import type { CtxItem } from '../../app/contextMenu';
 import { Button, IconButton } from '../../components/Button';
+import {
+  DataTable,
+  type DataTableColumn,
+  type DataTableRowProps,
+} from '../../components/DataTable';
 import { cn } from '../../shared/lib/utils';
 import { Input } from '../../shared/ui/input';
 import { describeError } from '../../ipc/errors';
-import { parentPath, useFiles, type Side } from '../../stores/files';
+import { parentPath, useFiles, type PanelState, type Side } from '../../stores/files';
 import { toast } from '../../stores/toasts';
 import { ChmodDialog, NameDialog } from './FileDialogs';
 import { formatMode, formatSize, formatTime } from './format';
 
 const DRAG_TYPE = 'application/x-nexus-files';
+
+/** Id of the `..` row: never a real path on either side. */
+const UP = '\u0000..';
+const UP_ENTRY: FileEntry = {
+  name: '..',
+  path: UP,
+  kind: 'dir',
+  size: 0,
+  modified: null,
+  permissions: null,
+  linkTarget: null,
+};
+const isUp = (e: FileEntry) => e.path === UP;
+const pathOf = (e: FileEntry) => e.path;
+/** `..` on top, then folders, then files — in either sort direction. */
+const rank = (e: FileEntry) => (isUp(e) ? 0 : e.kind === 'dir' ? 1 : 2);
+const nameOf = (e: FileEntry) => e.name;
+const BY_NAME = { column: 'name', direction: 'asc' } as const;
+
+/** What a command acts on: the selection, else the cursor row (never `..`). */
+function targetOf(p: PanelState): string[] {
+  const paths = p.selected.length ? p.selected : p.cursor ? [p.cursor] : [];
+  return paths.filter((x) => x !== UP);
+}
+
+function EntryIcon({ entry }: { entry: FileEntry }) {
+  if (isUp(entry)) return <CornerLeftUp size={14} className="shrink-0 text-muted-foreground" />;
+  if (entry.kind === 'dir')
+    return <Folder size={15} className="shrink-0 fill-primary/15 text-primary" />;
+  if (entry.kind === 'symlink') return <Link2 size={14} className="shrink-0 text-warning" />;
+  return <File size={14} className="shrink-0 text-muted-foreground" />;
+}
+
+const COLUMNS: DataTableColumn<FileEntry>[] = [
+  {
+    id: 'name',
+    header: 'Имя',
+    width: 200,
+    minWidth: 100,
+    grow: true,
+    selectable: true,
+    sortValue: nameOf,
+    cellTitle: (e) =>
+      isUp(e) ? 'На уровень вверх' : e.linkTarget ? `${e.name} → ${e.linkTarget}` : e.name,
+    cell: (e) => (
+      <span className="flex min-w-0 items-center gap-2">
+        <EntryIcon entry={e} />
+        <span className="truncate">
+          {e.name}
+          {e.linkTarget && <span className="text-muted-foreground/70"> → {e.linkTarget}</span>}
+        </span>
+      </span>
+    ),
+  },
+  {
+    id: 'size',
+    header: 'Размер',
+    width: 84,
+    align: 'end',
+    descFirst: true,
+    className: 'text-xs text-muted-foreground tabular-nums',
+    sortValue: (e) => (e.kind === 'file' ? e.size : null),
+    cell: (e) => (e.kind === 'file' ? formatSize(e.size) : ''),
+  },
+  {
+    id: 'modified',
+    header: 'Изменён',
+    width: 128,
+    descFirst: true,
+    className: 'text-xs text-muted-foreground tabular-nums',
+    sortValue: (e) => e.modified,
+    cell: (e) => formatTime(e.modified),
+  },
+  {
+    id: 'perms',
+    header: 'Права',
+    width: 84,
+    optional: true,
+    className: 'font-mono text-[11px] text-muted-foreground/70',
+    sortValue: (e) => e.permissions,
+    cell: (e) => formatMode(e.permissions),
+  },
+];
 
 /** One side of the two-panel manager. */
 export function FilePanel({
@@ -52,15 +137,41 @@ export function FilePanel({
   const [pathDraft, setPathDraft] = useState<string | null>(null);
   const [dialog, setDialog] = useState<'mkdir' | 'rename' | 'chmod' | null>(null);
   const [dropping, setDropping] = useState(false);
-  const list = useRef<HTMLDivElement>(null);
 
-  const target = panel.selected.length ? panel.selected : panel.cursor ? [panel.cursor] : [];
+  const target = targetOf(panel);
   const current = panel.entries.find((e) => e.path === (panel.cursor ?? target[0]));
-  const open = (path: string) => {
-    const e = panel.entries.find((x) => x.path === path);
+  const canCopy = !disabled && !!store.browser && target.length > 0;
+
+  /** Selection and cursor straight into the store (the table keeps the order). */
+  const setPanel = (patch: Partial<PanelState>) =>
+    useFiles.setState((s) =>
+      side === 'local'
+        ? { local: { ...s.local, ...patch } }
+        : { remote: { ...s.remote, ...patch } },
+    );
+
+  const goUp = async () => {
+    const from = useFiles.getState()[side].path;
+    const to = parentPath(side, from);
+    if (!from || to === from) return;
+    await store.navigate(side, to);
+    // Land on the folder we came from, as file managers do.
+    if (useFiles.getState()[side].entries.some((e) => e.path === from)) setPanel({ cursor: from });
+  };
+
+  const openPath = (path: string | null) => {
+    if (path === UP) return void goUp();
+    const e = useFiles.getState()[side].entries.find((x) => x.path === path);
     if (e?.kind === 'dir') void store.navigate(side, e.path);
   };
-  const canCopy = !disabled && !!useFiles.getState().browser && target.length > 0;
+
+  // `..` heads a listing that has a parent; an empty folder shows its hint instead.
+  const hasParent = !!panel.path && parentPath(side, panel.path) !== panel.path;
+  const hidden = !!disabled || !!panel.error;
+  const rows = useMemo(() => {
+    if (hidden) return [];
+    return panel.entries.length > 0 && hasParent ? [UP_ENTRY, ...panel.entries] : panel.entries;
+  }, [hidden, panel.entries, hasParent]);
 
   const removeEntries = async (paths: string[]) => {
     if (paths.length === 0) return;
@@ -97,7 +208,7 @@ export function FilePanel({
   const selectionMenu = (): CtxItem[] => {
     const state = useFiles.getState();
     const p = state[side];
-    const paths = p.selected.length ? p.selected : p.cursor ? [p.cursor] : [];
+    const paths = targetOf(p);
     const one = paths.length === 1 ? p.entries.find((x) => x.path === paths[0]) : undefined;
     // Rename and chmod act on the cursor row.
     const onOne = (d: 'rename' | 'chmod') => () => {
@@ -126,42 +237,41 @@ export function FilePanel({
     { label: 'Обновить', action: () => store.refresh(side) },
   ];
 
+  /**
+   * Norton keys on top of the table's own (arrows, Shift ranges, Ctrl+A,
+   * Enter, Delete, Shift+F10): F5 copy to the other side, F7 new folder,
+   * F2 rename, F8 delete, Backspace up a level.
+   */
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (disabled) return;
-    const row = () =>
-      panel.cursor
-        ? list.current?.querySelector(`[data-path="${CSS.escape(panel.cursor)}"]`)
-        : null;
-    const anchor = () => belowElement(row() ?? e.currentTarget);
-    if (openContextMenuFromKey(e, selectionMenu, anchor)) return;
-    const ids = panel.entries.map((x) => x.path);
-    const i = panel.cursor ? ids.indexOf(panel.cursor) : -1;
-    const move = (j: number) => {
-      const p = ids[Math.max(0, Math.min(ids.length - 1, j))];
-      if (p) store.select(side, p, e.shiftKey ? 'range' : 'single');
-      list.current
-        ?.querySelector(`[data-path="${CSS.escape(p ?? '')}"]`)
-        ?.scrollIntoView({ block: 'nearest' });
-    };
+    if (disabled || e.ctrlKey || e.altKey || e.metaKey) return;
+    const paths = targetOf(useFiles.getState()[side]);
     const keys: Record<string, () => void> = {
-      ArrowDown: () => move(i + 1),
-      ArrowUp: () => move(i - 1),
-      Home: () => move(0),
-      End: () => move(ids.length - 1),
-      Enter: () => panel.cursor && open(panel.cursor),
-      Backspace: () => void store.navigate(side, parentPath(side, panel.path)),
-      F5: () => canCopy && void store.copy(side, target),
+      Backspace: () => void goUp(),
+      F5: () => canCopy && void store.copy(side, paths),
       F7: () => setDialog('mkdir'),
       F2: () => current && setDialog('rename'),
-      Delete: () => void removeEntries(target),
-      F8: () => void removeEntries(target),
+      F8: () => void removeEntries(paths),
     };
     const f = keys[e.key];
-    if (f && !e.ctrlKey && !e.altKey) {
+    if (f) {
       e.preventDefault();
       f();
     }
   };
+
+  const rowProps = (e: FileEntry): DataTableRowProps =>
+    isUp(e)
+      ? {}
+      : {
+          'data-path': e.path,
+          draggable: true,
+          onDragStart: (ev) => {
+            const sel = useFiles.getState()[side].selected;
+            const paths = sel.includes(e.path) ? sel : [e.path];
+            ev.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ from: side, paths }));
+            ev.dataTransfer.effectAllowed = 'copy';
+          },
+        };
 
   return (
     <section
@@ -211,7 +321,7 @@ export function FilePanel({
             label="Вверх (Backspace)"
             icon={<ArrowUp size={15} />}
             disabled={disabled}
-            onClick={() => void store.navigate(side, parentPath(side, panel.path))}
+            onClick={() => void goUp()}
           />
           <form
             className="min-w-0 flex-1"
@@ -265,119 +375,57 @@ export function FilePanel({
           />
         </div>
       </header>
-      <div
-        ref={list}
-        role="listbox"
-        aria-label={`Файлы: ${title}`}
-        aria-multiselectable
-        tabIndex={0}
+      <DataTable
+        label={`Файлы: ${title}`}
+        tableId={`files-${side}`}
+        className="flex-1"
+        rows={rows}
+        columns={COLUMNS}
+        getRowId={pathOf}
+        defaultSort={BY_NAME}
+        sortGroup={rank}
+        typeahead={nameOf}
+        selected={panel.selected}
+        focused={panel.cursor}
+        onSelectionChange={(selected, cursor) =>
+          setPanel({ selected: selected.filter((x) => x !== UP), cursor })
+        }
+        onActivate={(rs) =>
+          openPath(rs.length === 1 ? rs[0]!.path : useFiles.getState()[side].cursor)
+        }
+        onDelete={(rs) => void removeEntries(rs.map(pathOf).filter((x) => x !== UP))}
         onKeyDown={onKeyDown}
-        onContextMenu={(e) => !disabled && openContextMenuFromPointer(e, folderMenu)}
-        className="min-h-0 flex-1 overflow-auto focus:outline-none"
-      >
-        {disabled ? (
-          <PanelState
-            icon={<Plug size={20} />}
-            title="Сервер не открыт"
-            text="Выберите подключённую SSH-сессию вверху — SFTP откроется без повторного входа."
-          />
-        ) : panel.error ? (
-          <div
-            role="alert"
-            className="m-3 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive"
-          >
-            {panel.error}
-          </div>
-        ) : panel.loading && panel.entries.length === 0 ? (
-          <PanelState icon={<Loader2 size={20} className="animate-spin" />} title="Загрузка…" />
-        ) : panel.entries.length === 0 ? (
-          <PanelState
-            icon={<FolderOpen size={20} />}
-            title="Папка пуста"
-            text="Перетащите сюда файлы из соседней панели или создайте папку (F7)."
-          />
-        ) : (
-          <table className="w-full text-[13px]">
-            <thead className="sticky top-0 z-10 bg-card/95 text-left text-[11px] font-medium text-muted-foreground backdrop-blur">
-              <tr className="border-b border-border">
-                <th className="w-8 py-1.5 pl-3 font-medium" aria-hidden />
-                <th className="py-1.5 pr-2 font-medium">Имя</th>
-                <th className="w-20 py-1.5 pr-2 text-right font-medium">Размер</th>
-                <th className="w-32 py-1.5 pr-2 font-medium">Изменён</th>
-                <th className="w-24 py-1.5 pr-3 font-medium">Права</th>
-              </tr>
-            </thead>
-            <tbody>
-              {panel.entries.map((e) => {
-                const selected = panel.selected.includes(e.path);
-                const cursor = panel.cursor === e.path;
-                return (
-                  <tr
-                    key={e.path}
-                    role="option"
-                    aria-selected={selected}
-                    data-path={e.path}
-                    draggable
-                    onDragStart={(ev) => {
-                      const paths = selected ? panel.selected : [e.path];
-                      ev.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ from: side, paths }));
-                      ev.dataTransfer.effectAllowed = 'copy';
-                    }}
-                    onClick={(ev) =>
-                      store.select(
-                        side,
-                        e.path,
-                        ev.shiftKey ? 'range' : ev.ctrlKey || ev.metaKey ? 'toggle' : 'single',
-                      )
-                    }
-                    onDoubleClick={() => open(e.path)}
-                    onContextMenu={(ev) => {
-                      // A row outside the selection becomes the selection (as in file managers).
-                      if (!useFiles.getState()[side].selected.includes(e.path))
-                        store.select(side, e.path, 'single');
-                      openContextMenuFromPointer(ev, selectionMenu);
-                    }}
-                    className={cn(
-                      'h-8 cursor-default transition-colors',
-                      selected ? 'bg-primary/10' : 'hover:bg-muted/70',
-                      cursor && 'outline outline-1 -outline-offset-1 outline-primary/60',
-                    )}
-                  >
-                    <td className="w-8 py-1 pl-3">
-                      {e.kind === 'dir' ? (
-                        <Folder size={15} className="fill-primary/15 text-primary" />
-                      ) : e.kind === 'symlink' ? (
-                        <Link2 size={14} className="text-warning" />
-                      ) : (
-                        <File size={14} className="text-muted-foreground" />
-                      )}
-                    </td>
-                    <td
-                      className="max-w-0 truncate py-1 pr-2"
-                      title={e.linkTarget ? `${e.name} → ${e.linkTarget}` : e.name}
-                      data-selectable
-                    >
-                      {e.name}
-                      {e.linkTarget && (
-                        <span className="text-muted-foreground/70"> → {e.linkTarget}</span>
-                      )}
-                    </td>
-                    <td className="w-20 py-1 pr-2 text-right text-xs text-muted-foreground">
-                      {e.kind === 'file' ? formatSize(e.size) : ''}
-                    </td>
-                    <td className="w-32 py-1 pr-2 text-xs text-muted-foreground">
-                      {formatTime(e.modified)}
-                    </td>
-                    <td className="w-24 py-1 pr-3 font-mono text-[11px] text-muted-foreground/70">
-                      {formatMode(e.permissions)}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </div>
+        contextMenu={
+          disabled
+            ? undefined
+            : (rs) => (rs.length === 0 || rs.every(isUp) ? folderMenu() : selectionMenu())
+        }
+        rowProps={rowProps}
+        empty={
+          disabled ? (
+            <PanelState
+              icon={<Plug size={20} />}
+              title="Сервер не открыт"
+              text="Выберите подключённую SSH-сессию вверху — SFTP откроется без повторного входа."
+            />
+          ) : panel.error ? (
+            <div
+              role="alert"
+              className="m-3 rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive"
+            >
+              {panel.error}
+            </div>
+          ) : panel.loading ? (
+            <PanelState icon={<Loader2 size={20} className="animate-spin" />} title="Загрузка…" />
+          ) : (
+            <PanelState
+              icon={<FolderOpen size={20} />}
+              title="Папка пуста"
+              text={`Перетащите сюда файлы из соседней панели или создайте папку (F7).${hasParent ? ' Backspace — на уровень вверх.' : ''}`}
+            />
+          )
+        }
+      />
       <footer className="border-t border-border px-3 py-1.5 text-[11px] text-muted-foreground">
         {panel.entries.length} объектов
         {panel.selected.length > 1 ? ` · выбрано ${panel.selected.length}` : ''} ·{' '}

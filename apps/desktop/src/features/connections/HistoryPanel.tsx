@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { History, RotateCw, Trash2 } from 'lucide-react';
 import type { HistoryEntry } from '@jafari-nexus/shared-types';
 
 import { confirmDestructive } from '../../app/confirm';
-import { contextMenuHandlers } from '../../app/contextMenu';
 import { Button } from '../../components/Button';
+import { DataTable, type DataTableColumn } from '../../components/DataTable';
 import { api } from '../../ipc/api';
 import { describeError } from '../../ipc/errors';
 import { useProfiles } from '../../stores/profiles';
@@ -33,6 +33,108 @@ const STATUS: Record<
   disconnected: { label: 'завершено', cls: 'text-muted-foreground', badge: 'secondary' },
   failed: { label: 'ошибка', cls: 'text-destructive', badge: 'destructive' },
 };
+
+const historyId = (h: HistoryEntry) => h.id;
+const BY_START = { column: 'started', direction: 'desc' } as const;
+const address = (h: HistoryEntry) => `${h.username}@${h.host}:${h.port}`;
+const duration = (h: HistoryEntry, now: number) =>
+  h.status === 'failed' ? null : (h.endedAt ?? now) - h.startedAt;
+
+/** Each saved profile among `rows` once (a profile may appear in many entries). */
+function connectable(rows: HistoryEntry[], known: ReadonlySet<string>): string[] {
+  return [
+    ...new Set(rows.flatMap((h) => (h.profileId && known.has(h.profileId) ? [h.profileId] : []))),
+  ];
+}
+
+function historyColumns(now: number, known: ReadonlySet<string>): DataTableColumn<HistoryEntry>[] {
+  return [
+    {
+      id: 'profile',
+      header: 'Профиль',
+      width: 150,
+      minWidth: 80,
+      grow: true,
+      className: 'font-medium',
+      sortValue: (h) => h.profileName,
+      cell: (h) => h.profileName,
+    },
+    {
+      id: 'address',
+      header: 'Адрес',
+      width: 200,
+      selectable: true,
+      className: 'font-mono text-xs text-muted-foreground',
+      sortValue: address,
+      cellTitle: address,
+      cell: address,
+    },
+    {
+      id: 'started',
+      header: 'Начало',
+      width: 150,
+      descFirst: true,
+      className: 'text-xs text-muted-foreground tabular-nums',
+      sortValue: (h) => h.startedAt,
+      cell: (h) => new Date(h.startedAt).toLocaleString('ru-RU'),
+    },
+    {
+      id: 'duration',
+      header: 'Длительность',
+      width: 110,
+      align: 'end',
+      descFirst: true,
+      className: 'text-xs text-muted-foreground tabular-nums',
+      sortValue: (h) => duration(h, now),
+      cell: (h) => {
+        const ms = duration(h, now);
+        return ms === null ? '—' : formatDuration(ms);
+      },
+    },
+    {
+      id: 'status',
+      header: 'Итог',
+      width: 240,
+      sortValue: (h) => STATUS[h.status].label,
+      cellTitle: (h) => h.errorCode ?? undefined,
+      cell: (h) => (
+        <span className={`flex min-w-0 items-center gap-2 text-xs ${STATUS[h.status].cls}`}>
+          <Badge variant={STATUS[h.status].badge} className="py-0 text-[11px]">
+            {STATUS[h.status].label}
+          </Badge>
+          {h.errorCode && (
+            <span className="truncate">
+              {describeError({ code: h.errorCode, message: h.errorCode })}
+            </span>
+          )}
+        </span>
+      ),
+    },
+    {
+      id: 'actions',
+      header: '',
+      width: 120,
+      align: 'end',
+      resizable: false,
+      cell: (h) => {
+        const exists = !!h.profileId && known.has(h.profileId);
+        return (
+          <Button
+            size="sm"
+            // Enter and double-click do the same; the grid stays one Tab stop.
+            tabIndex={-1}
+            className="h-5 rounded-md px-2 text-xs"
+            disabled={!exists}
+            title={exists ? undefined : 'Профиль удалён'}
+            onClick={() => connectProfile(h.profileId!)}
+          >
+            Подключиться
+          </Button>
+        );
+      },
+    },
+  ];
+}
 
 /** Recent SSH connections (no passwords are ever stored). */
 export function HistoryPanel() {
@@ -64,10 +166,14 @@ export function HistoryPanel() {
     if (ok) await api.historyClear().then(refresh, fail);
   };
 
+  const known = useMemo(() => new Set(profiles.map((p) => p.id)), [profiles]);
+  const columns = useMemo(() => historyColumns(now, known), [now, known]);
+  const connect = (picked: HistoryEntry[]) => connectable(picked, known).forEach(connectProfile);
+
   if (rows === null) return <ListSkeleton />;
   return (
-    <>
-      <div className="mb-4 flex items-center justify-between">
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="mb-4 flex shrink-0 items-center justify-between">
         <p className="text-xs text-muted-foreground">
           Последние SSH-подключения: когда, куда, сколько длилось и чем закончилось. Пароли не
           хранятся.
@@ -92,71 +198,29 @@ export function HistoryPanel() {
           description="Здесь появятся подключения: к чему, когда и чем закончилось."
         />
       ) : (
-        <div className="max-w-5xl overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
-          <table className="w-full text-[13px]" aria-label="История подключений">
-            <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
-              <tr>
-                <th className="px-4 py-2.5 font-medium">Сервер</th>
-                <th className="px-4 py-2.5 font-medium">Начало</th>
-                <th className="px-4 py-2.5 font-medium">Длительность</th>
-                <th className="px-4 py-2.5 font-medium">Итог</th>
-                <th className="px-4 py-2.5" />
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((h) => {
-                const exists = !!h.profileId && profiles.some((p) => p.id === h.profileId);
-                return (
-                  <tr
-                    key={h.id}
-                    className="border-t border-border transition-colors hover:bg-muted/50"
-                    // The core keeps no per-entry delete, so the menu only reconnects.
-                    {...contextMenuHandlers(() => [
-                      exists && {
-                        label: 'Подключиться',
-                        action: () => connectProfile(h.profileId!),
-                      },
-                    ])}
-                  >
-                    <td className="px-4 py-2.5">
-                      <p className="font-medium">{h.profileName}</p>
-                      <p className="font-mono text-xs text-muted-foreground">
-                        {h.username}@{h.host}:{h.port}
-                      </p>
-                    </td>
-                    <td className="px-4 text-xs text-muted-foreground">
-                      {new Date(h.startedAt).toLocaleString('ru-RU')}
-                    </td>
-                    <td className="px-4 text-xs text-muted-foreground tabular-nums">
-                      {h.status === 'failed'
-                        ? '—'
-                        : formatDuration((h.endedAt ?? now) - h.startedAt)}
-                    </td>
-                    <td className={`px-4 py-2.5 text-xs ${STATUS[h.status].cls}`}>
-                      <Badge variant={STATUS[h.status].badge}>{STATUS[h.status].label}</Badge>
-                      {h.errorCode && (
-                        <span className="mt-1 block text-[11px]" title={h.errorCode}>
-                          {describeError({ code: h.errorCode, message: h.errorCode })}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-3 text-right">
-                      <Button
-                        size="sm"
-                        disabled={!exists}
-                        title={exists ? undefined : 'Профиль удалён'}
-                        onClick={() => connectProfile(h.profileId!)}
-                      >
-                        Подключиться
-                      </Button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        <div className="flex min-h-0 max-w-5xl flex-col overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
+          <DataTable
+            label="История подключений"
+            tableId="history"
+            rows={rows}
+            columns={columns}
+            getRowId={historyId}
+            defaultSort={BY_START}
+            typeahead={(h) => h.profileName}
+            onActivate={connect}
+            // The core keeps no per-entry delete, so the menu only reconnects.
+            contextMenu={(picked) => {
+              const ids = connectable(picked, known);
+              return [
+                ids.length > 0 && {
+                  label: ids.length > 1 ? `Подключиться (${ids.length})` : 'Подключиться',
+                  action: () => ids.forEach(connectProfile),
+                },
+              ];
+            }}
+          />
         </div>
       )}
-    </>
+    </div>
   );
 }

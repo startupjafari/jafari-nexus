@@ -19,6 +19,7 @@ export function installFakeCore(seed: Partial<ConnectionGroup>[] = []) {
   }));
   let settings: Settings = {
     theme: 'dark',
+    uiDensity: 'compact',
     restoreOnStartup: true,
     confirmCloseWithSessions: true,
     systemNotifications: true,

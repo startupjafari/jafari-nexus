@@ -40,8 +40,9 @@ export interface SegmentedTabsProps<T extends string> {
    */
   collapsible?: boolean;
   /**
-   * Плотный ряд: на шкалу ниже по высоте (28 px вместо 32 px). Для рядов, которые стоят
-   * не в шапке страницы, а полосой над списком: там таб соседствует со строками списка.
+   * Плотный ряд: на шкалу ниже по высоте (`--control-sm` вместо `--control-md`). Для рядов,
+   * которые стоят не в шапке страницы, а полосой над списком: там таб соседствует со
+   * строками списка.
    */
   compact?: boolean;
   /**
@@ -81,7 +82,7 @@ export function SegmentedTabs<T extends string>({
 
   function countPill(isActive: boolean, tone?: SegmentedTabItem<T>['countTone']): string {
     return cn(
-      'shrink-0 rounded-full px-1.5 py-px text-center text-[0.6875rem] font-semibold tabular-nums',
+      'shrink-0 rounded-full px-1.5 py-px text-center text-xs font-semibold tabular-nums',
       tone === 'accent'
         ? 'bg-primary text-primary-foreground'
         : tone === 'muted'
@@ -101,7 +102,8 @@ export function SegmentedTabs<T extends string>({
       // затуханием у краёв и перетаскиванием (см. useScrollRow).
       className={cn(
         'flex min-w-0 max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-border bg-muted/50',
-        compact ? 'p-0.5' : 'p-1',
+        // Nexus: дорожка 2 px у обоих размеров — ряд встаёт в шапку страницы (44 px).
+        'p-0.5',
         stretch && 'w-full',
         '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
         row.overflowing && 'cursor-grab',
@@ -124,9 +126,10 @@ export function SegmentedTabs<T extends string>({
             onClick={() => onChange(item.value)}
             onContextMenu={onItemContextMenu ? (e) => onItemContextMenu(item.value, e) : undefined}
             className={cn(
-              // Высота под курсор: 32 px, `compact` — 28 px.
+              // Высота — токены десктопной плотности: `--control-md` (28 px), `compact` —
+              // `--control-sm` (24 px); «обычная» плотность прибавляет по 4 px.
               'flex shrink-0 cursor-pointer items-center gap-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-4 focus-visible:ring-ring/20',
-              compact ? 'min-h-7 px-2.5' : 'min-h-8 px-3',
+              compact ? 'min-h-(--control-sm) px-2.5' : 'min-h-(--control-md) px-3',
               stretch && 'flex-1 justify-center',
               isActive
                 ? 'bg-background text-foreground shadow-sm'

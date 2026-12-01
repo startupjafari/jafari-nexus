@@ -56,7 +56,7 @@ export function MenuButton({
             return (
               <DropdownMenuLabel
                 key={i}
-                className="text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
+                className="text-xs font-semibold tracking-wide text-muted-foreground uppercase"
               >
                 {entry.heading}
               </DropdownMenuLabel>

@@ -24,10 +24,10 @@ describe('file manager', () => {
     await useFiles.getState().initLocal();
     await useFiles.getState().openFor('s1');
     render(<FilePanel side="local" title="Этот компьютер" />);
-    const list = screen.getByRole('listbox', { name: 'Файлы: Этот компьютер' });
+    const list = screen.getByRole('grid', { name: 'Файлы: Этот компьютер' });
     expect(
       within(list)
-        .getAllByRole('option')
+        .getAllByRole('row')
         .map((o) => o.textContent),
     ).toEqual(
       expect.arrayContaining([expect.stringContaining('docs'), expect.stringContaining('a.txt')]),

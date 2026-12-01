@@ -9,6 +9,7 @@ import { DiagnosticsView } from '../features/diagnostics/DiagnosticsView';
 import { FilesView } from '../features/files/FilesView';
 import { BroadcastDialog } from '../features/broadcast/Broadcast';
 import { CommandPalette } from '../features/palette/CommandPalette';
+import { ShortcutsDialog } from '../features/shortcuts/ShortcutsDialog';
 import { SnippetPicker } from '../features/snippets/SnippetPicker';
 import { SnippetRunDialog } from '../features/snippets/SnippetRunDialog';
 import { SnippetsView } from '../features/snippets/SnippetsView';
@@ -39,6 +40,7 @@ import { useUi } from '../stores/ui';
 import { AboutDialog } from './About';
 import { runActionFrom } from './actions';
 import { CloseConfirm } from './CloseConfirm';
+import { cachedTheme } from './appearance';
 import { startCloseGuard } from './closeGuard';
 import { startNativeMenu } from './menu';
 import { startNotifications } from './notify';
@@ -50,7 +52,7 @@ export function App() {
   const view = useUi((s) => s.view);
   const settings = useSettings((s) => s.settings);
   // Until settings arrive: what index.html paints (no flash for saved choices).
-  const theme = settings?.theme ?? 'dark';
+  const theme = settings?.theme ?? cachedTheme();
 
   // "system" switches with the OS while the app runs: terminals follow too.
   useEffect(
@@ -193,6 +195,7 @@ export function App() {
       <LogConfirm />
       <CloseConfirm />
       <AboutDialog />
+      <ShortcutsDialog />
       <Toasts />
     </AppShell>
   );

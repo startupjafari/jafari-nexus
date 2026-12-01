@@ -52,7 +52,9 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        'flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-sidebar px-6 py-2',
+        // Nexus: 16 px до краёв окна (Windows Content basics), а не 24 px веба; высоту полосы
+        // держит min-h `--header-height` обёртки (components/PageHeader), а не отступы.
+        'flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border bg-sidebar px-4 py-0.5',
         // Значения зеркалят padding области контента: p-6.
         bleed && '-mx-6 -mt-6',
         className,
@@ -74,11 +76,11 @@ export function PageHeader({
         {/* Вертикальная полоса вместо иконки раздела: та же опора для заголовка, но без
             картинки, которая на каждой странице своя и спорит с иконкой того же раздела
             в сайдбаре. */}
-        <span className="h-8 w-1 shrink-0 rounded-full bg-primary" aria-hidden />
+        <span className="h-7 w-1 shrink-0 rounded-full bg-primary" aria-hidden />
         {/* `leading-tight` — полоса шапки не должна расти: с обычной высотой строки
             заголовок с подзаголовком добавляют к ней лишние ~6 px. */}
         <div className="min-w-0">
-          <h1 className="truncate text-lg leading-tight font-bold">{title}</h1>
+          <h1 className="truncate text-lg leading-tight font-semibold">{title}</h1>
           {subtitle && (
             <p className="truncate text-xs leading-tight text-muted-foreground">{subtitle}</p>
           )}

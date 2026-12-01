@@ -13,9 +13,11 @@ import {
 
 import { ariaChord, formatChord, isMac } from '../app/platform';
 import { chordFor, SECTIONS, useBindings } from '../app/shortcuts';
+import { applyDensity } from '../app/appearance';
 import { MainMenu } from '../components/MainMenu';
 import { cn } from '../shared/lib/utils';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../shared/ui/tooltip';
+import { useSettings } from '../stores/settings';
 import { useUi, type View } from '../stores/ui';
 
 const META: Record<View, { label: string; hint: string; icon: LucideIcon }> = {
@@ -42,14 +44,22 @@ function readCollapsed(): boolean {
  * sidebar surface (brand, sections with icon + label, the active one tinted
  * `bg-primary/10 text-primary`), content on the right. The sidebar folds to an
  * icon rail (with tooltips) to give terminals the width; the choice is kept.
+ * Rows are desktop-sized (`--control-md`, 28 px) and the shell applies the
+ * interface density setting (`data-density` on <html>).
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const { view, setView } = useUi();
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
   const [collapsed, setCollapsed] = useState(readCollapsed);
+  const density = useSettings((s) => s.settings?.uiDensity);
   // Tooltips show the current binding (re-rendered when it changes).
   useBindings();
+
+  // Until the settings arrive <html> keeps the density of the last run (main.tsx).
+  useEffect(() => {
+    if (density) applyDensity(density);
+  }, [density]);
 
   // Switching sections moves keyboard focus to the start of the content.
   useEffect(() => {
@@ -77,26 +87,24 @@ export function AppShell({ children }: { children: ReactNode }) {
         <aside
           className={cn(
             'flex shrink-0 flex-col border-r border-border bg-sidebar transition-[width] duration-(--motion-panel)',
-            collapsed ? 'w-16' : 'w-60',
+            collapsed ? 'w-12' : 'w-60',
           )}
         >
           {/* Windows/Linux have no menu bar: «≡» opens the same menus (macOS
               keeps them in its menu bar). Folded, it takes the logo's place. */}
           <div
             className={cn(
-              'flex h-14 items-center gap-2.5',
-              collapsed ? 'justify-center' : isMac ? 'px-5' : 'pr-2.5 pl-5',
+              'flex h-(--header-height) shrink-0 items-center gap-2',
+              collapsed ? 'justify-center' : isMac ? 'px-4' : 'pr-2 pl-4',
             )}
           >
             {!(collapsed && !isMac) && (
-              <img src="/icon.png" alt="" className="size-7 shrink-0" draggable={false} />
+              <img src="/icon.png" alt="" className="size-6 shrink-0" draggable={false} />
             )}
             {!collapsed && (
               <div className="min-w-0 flex-1 leading-tight">
-                <p className="truncate text-sm font-bold tracking-tight">Jafari Nexus</p>
-                <p className="truncate text-[11px] text-muted-foreground">
-                  Infrastructure Management
-                </p>
+                <p className="truncate text-sm font-semibold tracking-tight">Jafari Nexus</p>
+                <p className="truncate text-xs text-muted-foreground">Infrastructure Management</p>
               </div>
             )}
             {!isMac && <MainMenu side={collapsed ? 'right' : 'bottom'} />}
@@ -104,7 +112,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           <nav
             aria-label="Разделы"
-            className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-2"
+            className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-1"
           >
             {SECTIONS.map((item) => {
               const { label, hint, icon: Icon } = META[item];
@@ -119,14 +127,16 @@ export function AppShell({ children }: { children: ReactNode }) {
                   aria-current={active ? 'page' : undefined}
                   onClick={() => setView(item)}
                   className={cn(
-                    'flex items-center gap-3 rounded-xl text-sm font-medium transition-colors',
-                    collapsed ? 'size-10 justify-center self-center' : 'px-3 py-2.5',
+                    'flex shrink-0 items-center gap-2 rounded-lg text-sm font-medium transition-colors',
+                    collapsed
+                      ? 'size-(--control-lg) justify-center self-center'
+                      : 'h-(--control-md) px-2',
                     active
                       ? 'bg-primary/10 text-primary'
                       : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                   )}
                 >
-                  <Icon className="size-5 shrink-0" aria-hidden />
+                  <Icon className="size-4 shrink-0" aria-hidden />
                   {!collapsed && <span className="min-w-0 flex-1 truncate text-left">{label}</span>}
                 </button>
               );
@@ -142,22 +152,22 @@ export function AppShell({ children }: { children: ReactNode }) {
             })}
           </nav>
 
-          <div className={cn('border-t border-border p-3', collapsed && 'flex justify-center')}>
+          <div className={cn('border-t border-border p-2', collapsed && 'flex justify-center')}>
             <button
               type="button"
               onClick={toggle}
               aria-label={collapsed ? 'Развернуть панель' : 'Свернуть панель'}
               title={collapsed ? 'Развернуть панель' : 'Свернуть панель'}
               className={cn(
-                'flex items-center gap-3 rounded-xl text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground',
-                collapsed ? 'size-10 justify-center' : 'w-full px-3 py-2',
+                'flex items-center gap-2 rounded-lg text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground',
+                collapsed ? 'size-(--control-lg) justify-center' : 'h-(--control-md) w-full px-2',
               )}
             >
               {collapsed ? (
-                <PanelLeftOpen className="size-5" aria-hidden />
+                <PanelLeftOpen className="size-4" aria-hidden />
               ) : (
                 <>
-                  <PanelLeftClose className="size-5" aria-hidden />
+                  <PanelLeftClose className="size-4" aria-hidden />
                   <span>Свернуть</span>
                 </>
               )}

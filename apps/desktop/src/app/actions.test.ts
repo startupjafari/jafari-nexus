@@ -2,6 +2,7 @@ import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { usePaletteMode } from '../features/palette/mode';
+import { useShortcuts } from '../features/shortcuts/store';
 import { useSettings } from '../stores/settings';
 import { useUi } from '../stores/ui';
 import { installFakeCore } from '../test/fakeCore';
@@ -76,12 +77,15 @@ describe('actions', () => {
     ]);
   });
 
-  it('opens About and the hotkeys part of settings', async () => {
+  it('opens About and the shortcuts window', async () => {
     useAbout.setState({ open: false });
     await runAction({ type: 'about' });
     expect(useAbout.getState().open).toBe(true);
+    // The shortcuts window opens over whatever is on screen.
+    useShortcuts.setState({ open: false });
     await runAction({ type: 'showShortcuts' });
-    expect(useUi.getState().view).toBe('settings');
+    expect(useShortcuts.getState().open).toBe(true);
+    expect(useUi.getState().view).toBe('terminals');
   });
 
   it('renames the tab where the tab bar is visible', async () => {

@@ -3,19 +3,23 @@
  * Токены, базовый слой и общие правила перенесены из studenthub
  * apps/web/src/app/globals.css; праздничные палитры, печать и экраны входа не нужны
  * десктопному приложению и не перенесены. Ниже — только своё: терминал и выделение.
+ * Десктопная плотность (высоты контролов, типографика по ОС, фокус, курсор, парящие
+ * слои) — отдельным слоем токенов в desktop.css (ADR-0017, дополнение 2026-12).
  */
 
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import './shadcn-tailwind.css';
+@import './desktop.css';
 @import '@fontsource-variable/inter/opsz.css';
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  /* Inter — бренд на всех ОС; запасные — системные шрифты macOS, Windows и GNOME. */
   --font-sans:
-    'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue',
-    Arial, sans-serif;
+    'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI',
+    'Adwaita Sans', Cantarell, ui-sans-serif, system-ui, sans-serif;
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -114,7 +118,9 @@
   --chart-3: oklch(0.696 0.149 162.5);
   --chart-4: oklch(0.769 0.165 70.1);
   --chart-5: oklch(0.637 0.208 25.3);
-  --radius: 0.625rem;
+  /* 4 px (в StudentHub 10 px): rounded-lg 4, -xl ≈ 6 — контролы, -2xl ≈ 7 (Windows Geometry:
+     4 px у контролов). Парящие слои — 8 px (`--radius-surface`, desktop.css). */
+  --radius: 0.25rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.546 0.215 262.9);
@@ -257,20 +263,13 @@
   background: var(--info);
 }
 
-/* Кликабельные элементы: курсор-указатель + плавный переход фона/цвета при наведении. */
-button:not(:disabled):not([aria-disabled='true']),
-a[href],
-[role='button']:not([aria-disabled='true']),
-[role='menuitem'],
-label[for],
-summary {
-  cursor: pointer;
-}
+/* Курсор: в StudentHub у всех кликабельных элементов была рука. В Nexus рука только
+   у ссылок, у кнопок и пунктов меню — стрелка, как в системе (desktop.css). */
 
 /* Токены движения — единый источник кривой и длительностей (DESIGN_SYSTEM §7). В классах —
-   `duration-(--motion-modal)`, в стилях — `var(--motion-modal)`, в JS — `MOTION` из
-   shared/lib/motion.ts (держать значения одинаковыми). Жесты сюда не относятся: у них
-   пружина shared/lib/spring.ts, а не длительность (§7.1). */
+   `duration-(--motion-modal)`, в стилях — `var(--motion-modal)`. JS-копии нет: если
+   длительность понадобится в коде, читать её отсюда (getComputedStyle), а не дублировать.
+   Жесты сюда не относятся: у них пружина shared/lib/spring.ts, а не длительность (§7.1). */
 :root {
   /* Быстрый старт, мягкая остановка — для всех обычных взаимодействий. */
   --motion-ease: cubic-bezier(0.16, 1, 0.3, 1);
@@ -477,42 +476,9 @@ summary {
   }
 }
 
-/* Плавающая хром-панель (apple-design §12): полупрозрачный слой, под которым едет контент,
-   вместо непрозрачной полосы, отъедающей край экрана. Отдельный класс, а не утилиты
-   Tailwind: у поверхности обязан быть плотный запасной вид, а утилитную прозрачность
-   медиазапросом не отменить. */
-.material-chrome {
-  background: color-mix(in oklch, var(--background) 72%, transparent);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-}
-
-/* Плавающие острова (нижняя навигация, панель ввода в чате): тот же материал, но плотнее.
-   Полоса во всю ширину стоит на краю экрана, а остров лежит прямо поверх ленты — на 72%
-   сквозь него читался текст под панелью, и капсула переставала быть поверхностью. */
-.material-island {
-  background: color-mix(in oklch, var(--background) 88%, transparent);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-}
-
-/* Нет поддержки backdrop-filter — полупрозрачность превратилась бы в просто мутный фон
-   с нечитаемым текстом поверх контента. Возвращаем плотную подложку. */
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .material-chrome,
-  .material-island {
-    background: var(--background);
-  }
-}
-
-/* Те же два сигнала, что глушат blur ниже, обязаны вернуть и плотность: панель без размытия,
-   но с 72% прозрачности читается хуже обоих вариантов. */
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  .material-chrome,
-  .material-island {
-    background: var(--background);
-  }
-}
+/* Материалы с размытием StudentHub (`.material-chrome`, `.material-island` — плавающие
+   панели и острова мобильного веба) в Nexus не используются и не перенесены: в окне
+   нет полупрозрачных панелей поверх контента. */
 
 /* Пониженная прозрачность: матовые поверхности становятся плотными. Blur снимаем
    целиком — он и есть источник «плавающего» эффекта, от которого отказываются. */
@@ -545,13 +511,16 @@ summary {
   /* Те же значения, что у темы xterm (features/terminal/theme.ts): без шва по краю. */
   --terminal-bg: #fafbfd;
   --terminal-fg: #1c2230;
-  /* Тени слоёв (меню, палитра) — мягкие, как у StudentHub. */
-  --shadow-float: 0 12px 32px -8px oklch(0.2 0.02 264 / 0.18), 0 2px 6px oklch(0.2 0.02 264 / 0.06);
+  /* Тени парящих слоёв (Fluent 2 Elevation): рамку 1 px слой рисует сам, тень небольшая.
+     `float` — меню, поповеры, палитра, поиск в терминале; `dialog` — модальные окна. */
+  --shadow-float: 0 0 2px oklch(0.2 0.02 264 / 0.08), 0 4px 10px -2px oklch(0.2 0.02 264 / 0.12);
+  --shadow-dialog: 0 0 2px oklch(0.2 0.02 264 / 0.08), 0 12px 28px -6px oklch(0.2 0.02 264 / 0.18);
 }
 .dark {
   --terminal-bg: #0f1115;
   --terminal-fg: #e4e8ef;
-  --shadow-float: 0 16px 40px -8px oklch(0 0 0 / 0.55), 0 2px 8px oklch(0 0 0 / 0.3);
+  --shadow-float: 0 0 2px oklch(0 0 0 / 0.3), 0 4px 12px -2px oklch(0 0 0 / 0.45);
+  --shadow-dialog: 0 0 2px oklch(0 0 0 / 0.3), 0 12px 32px -6px oklch(0 0 0 / 0.55);
 }
 
 @theme inline {
@@ -571,8 +540,9 @@ body,
 
 body {
   margin: 0;
-  font-size: 14px;
-  line-height: 1.45;
+  /* Основной текст платформы: 13/16 на macOS, 14/20 на Windows и Linux (desktop.css). */
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
   -webkit-font-smoothing: antialiased;
   /* Окно приложения, а не документ: текст выделяется только там, где это нужно. */
   user-select: none;
@@ -586,8 +556,17 @@ select,
   user-select: text;
 }
 
-/* Программные цели фокуса (контейнеры с tabIndex=-1) кольца не показывают. */
-[tabindex='-1']:focus-visible {
+/* Программные цели фокуса (контейнеры с tabIndex=-1) кольца не показывают. Элементы
+   с «бегущим» tabindex (вкладка, строка, ячейка, вариант) — показывают: на них фокус
+   переводят стрелки, и без кольца не видно, где он. */
+[tabindex='-1']:not(
+    [role='tab'],
+    [role='row'],
+    [role='gridcell'],
+    [role='option'],
+    [role='treeitem'],
+    [role='radio']
+  ):focus-visible {
   outline: none;
 }
 

@@ -2,8 +2,13 @@
 import type { SessionLogSettings } from "./SessionLogSettings";
 import type { TerminalSettings } from "./TerminalSettings";
 import type { Theme } from "./Theme";
+import type { UiDensity } from "./UiDensity";
 
-export type Settings = { theme: Theme, terminal: TerminalSettings, 
+export type Settings = { theme: Theme, 
+/**
+ * Interface density; settings saved before it existed get `Compact`.
+ */
+uiDensity: UiDensity, terminal: TerminalSettings, 
 /**
  * Reopen the last tabs and panes on start (SSH panes wait for the user).
  */

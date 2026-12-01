@@ -63,6 +63,7 @@ export type { TunnelSpec } from './generated/TunnelSpec';
 export type { TunnelState } from './generated/TunnelState';
 export type { TunnelStatus } from './generated/TunnelStatus';
 export type { TunnelType } from './generated/TunnelType';
+export type { UiDensity } from './generated/UiDensity';
 export type { Verification } from './generated/Verification';
 export type { Workspace } from './generated/Workspace';
 export type { WorkspaceLayout } from './generated/WorkspaceLayout';

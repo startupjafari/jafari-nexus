@@ -204,7 +204,7 @@ export function TabBar() {
   const menuFor = (tabId: string) => () => tabMenu(tabId, setRenaming);
 
   return (
-    <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border bg-sidebar px-2">
+    <div className="flex h-(--bar-height) shrink-0 items-center gap-1 border-b border-border bg-sidebar px-1.5">
       <div
         role="tablist"
         aria-label="Вкладки"
@@ -269,7 +269,7 @@ export function TabBar() {
                 tabs?.[next]?.focus();
               }}
               className={cn(
-                'group relative flex h-8 max-w-60 min-w-0 shrink-0 cursor-default items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors outline-none focus-visible:ring-4 focus-visible:ring-ring/20',
+                'group relative flex h-(--control-md) max-w-60 min-w-0 shrink-0 cursor-default items-center gap-1.5 rounded-lg px-2 text-sm font-medium transition-colors',
                 active
                   ? 'bg-card text-foreground shadow-sm ring-1 ring-foreground/10'
                   : 'text-muted-foreground hover:bg-muted hover:text-foreground',
@@ -314,13 +314,13 @@ export function TabBar() {
                   role="img"
                   aria-label="Идёт запись лога"
                   title="Идёт запись лога"
-                  className="rounded-md bg-destructive/15 px-1 text-[9px] font-semibold text-destructive"
+                  className="rounded-sm bg-destructive/15 px-1 text-xs font-semibold text-destructive"
                 >
                   REC
                 </span>
               )}
               {count > 1 && (
-                <span className="rounded-md bg-muted px-1.5 text-[10px] text-muted-foreground tabular-nums">
+                <span className="rounded-sm bg-muted px-1 text-xs text-muted-foreground tabular-nums">
                   {count}
                 </span>
               )}
@@ -373,7 +373,7 @@ export function TabBar() {
           label={`Новая вкладка (${SHORTCUT_LABELS.newTerminal} — терминал по умолчанию)`}
           items={newTabItems}
           align="right"
-          className="flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-expanded:bg-muted"
+          className="flex size-(--control-sm) items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-expanded:bg-muted"
         >
           <Plus size={16} />
         </MenuButton>
@@ -410,7 +410,7 @@ function RenameInput({
         if (e.key === 'Escape') onDone(null);
       }}
       onBlur={() => onDone(value)}
-      className="h-6 w-36 rounded-lg border border-primary bg-muted px-1 text-[13px] text-foreground focus:outline-none"
+      className="h-6 w-36 rounded-md border border-primary bg-muted px-1 text-sm text-foreground focus:outline-none"
     />
   );
 }

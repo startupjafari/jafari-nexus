@@ -62,11 +62,11 @@ export function MainMenu({
         aria-label={MAIN_MENU_LABEL}
         title={MAIN_MENU_LABEL}
         className={cn(
-          'flex size-9 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground',
+          'flex size-(--control-md) shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground',
           className,
         )}
       >
-        <MenuIcon className="size-5" aria-hidden />
+        <MenuIcon className="size-4" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent
         aria-label={MAIN_MENU_LABEL}

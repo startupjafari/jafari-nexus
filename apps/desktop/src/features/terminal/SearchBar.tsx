@@ -70,7 +70,7 @@ export function SearchBar({ sessionId }: { sessionId: string }) {
         setOpts(next);
         find('next', true, query, next);
       }}
-      className={`flex size-8 items-center justify-center rounded-lg transition-colors ${opts[k] ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
+      className={`flex size-(--control-sm) items-center justify-center rounded-lg transition-colors ${opts[k] ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
     >
       {icon}
     </button>
@@ -80,7 +80,7 @@ export function SearchBar({ sessionId }: { sessionId: string }) {
     <div
       role="search"
       aria-label="Поиск в терминале"
-      className="absolute top-2 right-4 z-10 flex flex-col gap-1 rounded-xl border border-border bg-popover p-1.5 shadow-float"
+      className="absolute top-2 right-4 z-10 flex flex-col gap-1 rounded-(--radius-surface) border border-border bg-popover p-1 shadow-float"
     >
       <div className="flex items-center gap-1">
         <input
@@ -102,13 +102,13 @@ export function SearchBar({ sessionId }: { sessionId: string }) {
               close();
             }
           }}
-          className={`h-8 w-60 rounded-lg border bg-background px-2.5 text-[13px] outline-none transition-[border-color,box-shadow] dark:bg-input/30 ${problem ? 'border-destructive ring-4 ring-destructive/15' : 'border-input focus:border-ring focus:ring-4 focus:ring-ring/15'}`}
+          className={`h-(--control-sm) w-60 rounded-lg border bg-background px-2 text-sm transition-[border-color] dark:bg-input/30 ${problem ? 'border-destructive [--focus-ring-color:var(--destructive)]' : 'border-input focus:border-ring'}`}
         />
         {toggle('caseSensitive', 'Учитывать регистр', <CaseSensitive size={14} />)}
         {toggle('wholeWord', 'Слово целиком', <WholeWord size={14} />)}
         {toggle('regex', 'Регулярное выражение', <Regex size={14} />)}
         <span
-          className="w-16 text-center text-[11px] text-muted-foreground tabular-nums"
+          className="w-16 text-center text-xs text-muted-foreground tabular-nums"
           aria-live="polite"
         >
           {result === null
@@ -130,7 +130,7 @@ export function SearchBar({ sessionId }: { sessionId: string }) {
         <IconButton label="Закрыть поиск (Esc)" icon={<X size={14} />} onClick={close} />
       </div>
       {problem && (
-        <p role="alert" className="px-1 text-[11px] text-destructive">
+        <p role="alert" className="px-1 text-xs text-destructive">
           {problem}
         </p>
       )}

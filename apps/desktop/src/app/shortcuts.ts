@@ -52,7 +52,7 @@ export type AppAction =
   | { type: 'minimize' }
   | { type: 'toggleFullscreen' }
   | { type: 'about' }
-  /** Settings → Горячие клавиши. */
+  /** The «Сочетания клавиш» window (Справка). */
   | { type: 'showShortcuts' };
 
 /** Sections in rail order; Ctrl+Shift+<n> (⌥⌘<n> on macOS) opens the n-th. */

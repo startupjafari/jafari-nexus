@@ -1,4 +1,4 @@
-import type { Theme } from '@jafari-nexus/shared-types';
+import type { Theme, UiDensity } from '@jafari-nexus/shared-types';
 
 import { PageHeader } from '../../components/PageHeader';
 import { cn } from '../../shared/lib/utils';
@@ -17,6 +17,11 @@ const THEMES: { value: Theme; label: string }[] = [
   { value: 'system', label: 'Как в системе' },
 ];
 
+const DENSITIES: { value: UiDensity; label: string }[] = [
+  { value: 'compact', label: 'Компактная' },
+  { value: 'comfortable', label: 'Обычная' },
+];
+
 export function SettingsView() {
   const { settings, save } = useSettings();
 
@@ -31,36 +36,30 @@ export function SettingsView() {
   return (
     <>
       <PageHeader title="Настройки" subtitle="Хранятся локально в базе Nexus" />
-      <div className="flex-1 overflow-auto bg-background px-6 py-6">
+      <div className="flex-1 overflow-auto bg-background p-4">
         {!settings ? (
           <ListSkeleton rows={4} className="mx-auto max-w-3xl" />
         ) : (
-          <div className="mx-auto flex max-w-3xl flex-col gap-5">
-            <Section title="Внешний вид" subtitle="Тема интерфейса и терминала">
+          <div className="mx-auto flex max-w-3xl flex-col gap-3">
+            <Section title="Внешний вид" subtitle="Тема и плотность интерфейса">
               <Row label="Тема">
-                <div
-                  role="radiogroup"
-                  aria-label="Тема"
-                  className="flex gap-1 rounded-xl bg-muted p-1"
-                >
-                  {THEMES.map((t) => (
-                    <button
-                      key={t.value}
-                      type="button"
-                      role="radio"
-                      aria-checked={settings.theme === t.value}
-                      onClick={() => apply({ theme: t.value })}
-                      className={cn(
-                        'h-7 rounded-lg px-3 text-sm font-medium transition-colors',
-                        settings.theme === t.value
-                          ? 'bg-card text-foreground shadow-sm ring-1 ring-foreground/10'
-                          : 'text-muted-foreground hover:text-foreground',
-                      )}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
-                </div>
+                <Segments
+                  label="Тема"
+                  options={THEMES}
+                  value={settings.theme}
+                  onChange={(theme) => apply({ theme })}
+                />
+              </Row>
+              <Row
+                label="Плотность интерфейса"
+                hint="Обычная — кнопки и строки крупнее, удобнее на сенсорном экране"
+              >
+                <Segments
+                  label="Плотность интерфейса"
+                  options={DENSITIES}
+                  value={settings.uiDensity}
+                  onChange={(uiDensity) => apply({ uiDensity })}
+                />
               </Row>
             </Section>
             <Section title="Запуск" subtitle="Что Nexus делает при открытии и закрытии">
@@ -107,6 +106,41 @@ export function SettingsView() {
   );
 }
 
+/** A choice of a few values shown side by side (radio group), applied at once. */
+function Segments<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className="flex gap-0.5 rounded-lg bg-muted p-0.5">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={value === o.value}
+          onClick={() => onChange(o.value)}
+          className={cn(
+            'h-(--control-sm) rounded-md px-3 text-sm font-medium transition-colors',
+            value === o.value
+              ? 'bg-card text-foreground shadow-sm ring-1 ring-foreground/10'
+              : 'text-muted-foreground hover:text-foreground',
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** Settings card in StudentHub's style: title (+ one-line purpose), rows below. */
 export function Section({
   title,
@@ -121,7 +155,7 @@ export function Section({
 }) {
   return (
     <section className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
-      <header className="flex items-start gap-3 border-b border-border px-5 py-3.5">
+      <header className="flex items-start gap-3 border-b border-border px-4 py-2.5">
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold">{title}</h2>
           {subtitle && <p className="text-xs text-muted-foreground">{subtitle}</p>}
@@ -143,7 +177,7 @@ export function Row({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex min-h-14 items-center justify-between gap-6 px-5 py-3">
+    <div className="flex min-h-(--row-height) items-center justify-between gap-4 px-4 py-1.5">
       <div className="min-w-0">
         <p className="text-sm font-medium">{label}</p>
         {hint && <p className="text-xs text-muted-foreground">{hint}</p>}

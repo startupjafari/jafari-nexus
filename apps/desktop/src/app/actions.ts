@@ -1,6 +1,7 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 
 import { openPalette } from '../features/palette/mode';
+import { openShortcuts } from '../features/shortcuts/store';
 import { toggleLogging } from '../features/terminal/logging';
 import { getTerm } from '../features/terminal/registry';
 import { describeError } from '../ipc/errors';
@@ -76,21 +77,6 @@ async function windowCall(f: (w: ReturnType<typeof getCurrentWindow>) => Promise
   } catch (e) {
     toast.error(describeError(e));
   }
-}
-
-/**
- * Settings → «Горячие клавиши»: the section scrolled into view and its first
- * row focused (rows carry `data-rebind`). Settings may still be loading: tries
- * for a few frames.
- */
-function revealHotkeys(tries = 60) {
-  const row = document.querySelector<HTMLElement>('[data-rebind]');
-  if (!row) {
-    if (tries > 0) requestAnimationFrame(() => revealHotkeys(tries - 1));
-    return;
-  }
-  row.closest('section')?.scrollIntoView({ block: 'start' });
-  row.focus({ preventScroll: true });
 }
 
 /** Executes an application action (from a shortcut or the Command Palette). */
@@ -173,8 +159,7 @@ export async function runAction(action: AppAction): Promise<void> {
       openAbout();
       return;
     case 'showShortcuts':
-      useUi.getState().setView('settings');
-      requestAnimationFrame(() => revealHotkeys());
+      openShortcuts();
       return;
     case 'create':
       useUi.getState().requestCreate(action.what);

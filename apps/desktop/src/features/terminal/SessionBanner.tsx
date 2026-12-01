@@ -111,7 +111,7 @@ export function SessionBanner({ session: info }: { session: SessionInfo }) {
     <>
       <div
         role="status"
-        className={`flex min-h-10 items-center gap-2.5 border-b px-4 py-1.5 text-[13px] ${tone}`}
+        className={`flex min-h-(--bar-height) items-center gap-2 border-b px-3 py-1 text-sm ${tone}`}
       >
         {icon}
         <span className="flex-1">{text}</span>
@@ -235,9 +235,9 @@ export function HostKeyDialog({
         )}
         <dl className="grid grid-cols-[96px_1fr] items-baseline gap-x-3 gap-y-2 rounded-xl bg-muted px-4 py-3">
           <dt className="text-xs text-muted-foreground">Алгоритм</dt>
-          <dd className="font-mono text-[13px]">{String(d.algorithm)}</dd>
+          <dd className="font-mono text-sm">{String(d.algorithm)}</dd>
           <dt className="text-xs text-muted-foreground">Отпечаток</dt>
-          <dd className="font-mono text-[13px] font-medium break-all" data-selectable>
+          <dd className="font-mono text-sm font-medium break-all" data-selectable>
             {String(d.fingerprint)}
           </dd>
         </dl>
@@ -309,7 +309,7 @@ export function CredentialDialog({
         </Field>
         {kind === 'password' && (
           <label
-            className={`flex items-center gap-2 text-[13px] ${canSave ? '' : 'text-muted-foreground/70'}`}
+            className={`flex items-center gap-2 text-sm ${canSave ? '' : 'text-muted-foreground/70'}`}
           >
             <Checkbox
               disabled={!canSave}

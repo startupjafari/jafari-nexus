@@ -34,11 +34,11 @@ export function Field({
   );
 }
 
-/** StudentHub's Input at the desktop's `md` size. */
+/** StudentHub's Input at the form-field size (`lg`: 32 px, `--control-lg`). */
 export function TextInput({
   className,
   size: _size,
   ...rest
 }: InputHTMLAttributes<HTMLInputElement>) {
-  return <Input size="md" className={className} {...rest} />;
+  return <Input size="lg" className={className} {...rest} />;
 }

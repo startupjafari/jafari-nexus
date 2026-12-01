@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { setOsForTesting } from '../../app/platform';
+import { useShortcuts } from '../shortcuts/store';
 import { HotkeysSection } from './HotkeysSection';
 
 function Harness({ onSave }: { onSave: (v: Record<string, string>) => void }) {
@@ -73,6 +74,32 @@ describe('hotkeys settings', () => {
     fireEvent.keyDown(capture, { code: 'KeyN', key: 'n', metaKey: true, shiftKey: true });
     expect(saved.at(-1)).toEqual({ newTerminal: 'Shift+Meta+N' });
     expect(row).toHaveTextContent('⇧⌘N');
+  });
+
+  it('comes into view with its first row focused when asked, once', () => {
+    const scrolled: Element[] = [];
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
+      this: Element,
+    ) {
+      scrolled.push(this);
+    });
+    try {
+      // Asked before the section exists (Settings still loading).
+      useShortcuts.setState({ revealHotkeys: true });
+      const { container } = render(<HotkeysSection value={{}} onChange={() => {}} />);
+      const anchor = container.querySelector('#hotkeys');
+      expect(anchor).toHaveAttribute('data-section', 'hotkeys');
+      expect(scrolled).toEqual([anchor]);
+      expect(document.activeElement).toBe(container.querySelector('[data-rebind]'));
+      expect(useShortcuts.getState().revealHotkeys).toBe(false);
+      // Asked again while on screen.
+      (document.activeElement as HTMLElement).blur();
+      act(() => useShortcuts.setState({ revealHotkeys: true }));
+      expect(scrolled).toEqual([anchor, anchor]);
+      expect(document.activeElement).toBe(container.querySelector('[data-rebind]'));
+    } finally {
+      scroll.mockRestore();
+    }
   });
 
   it('ignores a binding saved on another OS', () => {

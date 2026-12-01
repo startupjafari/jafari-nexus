@@ -1,11 +1,14 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockIPC } from '@tauri-apps/api/mocks';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useProfiles } from '../../stores/profiles';
 import { useToasts } from '../../stores/toasts';
+import { chooseMenuItem, menuLabels, resetMenus } from '../../test/nativeMenu';
 import { KnownHostsPanel } from './KnownHostsPanel';
+
+vi.mock('@tauri-apps/api/menu', () => import('../../test/nativeMenu'));
 
 function core(dialog: () => unknown, hosts: unknown[] = [], pressed = 'Отмена') {
   const calls: { cmd: string; args: unknown }[] = [];
@@ -124,5 +127,74 @@ describe('known host delete', () => {
         expect(calls.find((c) => c.cmd === 'known_host_delete')?.args).toEqual({ id: 'k1' }),
       );
     else expect(calls.some((c) => c.cmd === 'known_host_delete')).toBe(false);
+  });
+});
+
+describe('known hosts table', () => {
+  const host = (id: string, name: string, port = 22) => ({
+    id,
+    host: name,
+    port,
+    algorithm: 'ssh-ed25519',
+    publicKey: '',
+    fingerprint: `SHA256:${id}`,
+    source: 'confirmed',
+    comment: '',
+    addedAt: 0,
+    lastSeenAt: null,
+  });
+
+  beforeEach(() => {
+    localStorage.clear();
+    resetMenus();
+  });
+
+  it('sorted by host; Delete removes the selection after one confirmation', async () => {
+    const calls = core(
+      () => null,
+      [host('k1', 'web'), host('k2', 'db'), host('k3', 'api', 2222)],
+      'Удалить',
+    );
+    render(<KnownHostsPanel />);
+    const grid = await screen.findByRole('grid', { name: 'Доверенные ключи' });
+    const rows = () => within(grid).getAllByRole('row').slice(1);
+    expect(rows().map((r) => r.dataset.rowId)).toEqual(['k3', 'k2', 'k1']);
+
+    fireEvent.mouseDown(rows()[0]!, { button: 0 });
+    fireEvent.click(rows()[0]!, { button: 0 });
+    fireEvent.click(rows()[1]!, { button: 0, shiftKey: true });
+    fireEvent.contextMenu(rows()[1]!);
+    await waitFor(() => expect(menuLabels()).toEqual(['Удалить ключи (2)']));
+
+    fireEvent.keyDown(grid, { key: 'Delete' });
+    await waitFor(() =>
+      expect(calls.filter((c) => c.cmd === 'known_host_delete').map((c) => c.args)).toEqual([
+        { id: 'k3' },
+        { id: 'k2' },
+      ]),
+    );
+    expect(calls.filter((c) => c.cmd === 'plugin:dialog|message')).toHaveLength(1);
+    expect(calls.find((c) => c.cmd === 'plugin:dialog|message')?.args).toMatchObject({
+      title: 'Удалить ключи (2)?',
+    });
+  });
+
+  it('one key: copy its fingerprint or host from the menu', async () => {
+    core(() => null, [host('k1', 'web', 2222)]);
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(<KnownHostsPanel />);
+    const grid = await screen.findByRole('grid', { name: 'Доверенные ключи' });
+    fireEvent.contextMenu(within(grid).getAllByRole('row')[1]!);
+    await waitFor(() =>
+      expect(menuLabels()).toEqual([
+        'Копировать отпечаток',
+        'Копировать хост',
+        '---',
+        'Удалить ключ',
+      ]),
+    );
+    chooseMenuItem('Копировать хост');
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('web:2222'));
   });
 });

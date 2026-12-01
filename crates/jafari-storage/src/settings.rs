@@ -24,11 +24,25 @@ pub enum Theme {
     System,
 }
 
+/// How tightly the interface is laid out. `Compact` is the desktop density
+/// (28 px controls, 24 px toolbar and table rows); `Comfortable` adds about
+/// 4 px to controls and rows for touch screens and larger pointers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum UiDensity {
+    #[default]
+    Compact,
+    Comfortable,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct Settings {
     pub theme: Theme,
+    /// Interface density; settings saved before it existed get `Compact`.
+    pub ui_density: UiDensity,
     pub terminal: TerminalSettings,
     /// Reopen the last tabs and panes on start (SSH panes wait for the user).
     pub restore_on_startup: bool,
@@ -73,6 +87,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             theme: Theme::System,
+            ui_density: UiDensity::Compact,
             terminal: TerminalSettings::default(),
             restore_on_startup: true,
             confirm_close_with_sessions: true,
@@ -359,6 +374,43 @@ mod tests {
         // The wire name the WebView sends and reads.
         let json = serde_json::to_value(&off).unwrap();
         assert_eq!(json["systemNotifications"], serde_json::Value::Bool(false));
+    }
+
+    #[test]
+    fn ui_density_defaults_to_compact_and_round_trips() {
+        let s = Storage::open_in_memory().unwrap();
+        assert_eq!(s.load_settings().unwrap().ui_density, UiDensity::Compact);
+        // A document saved before the field existed keeps its choices and
+        // gets the compact density.
+        s.conn()
+            .execute(
+                "INSERT INTO settings (key, value, updated_at) VALUES (?1, ?2, 0)",
+                params![KEY, r#"{"theme":"light","restoreOnStartup":false}"#],
+            )
+            .unwrap();
+        let old = s.load_settings().unwrap();
+        assert_eq!(old.theme, Theme::Light);
+        assert!(!old.restore_on_startup);
+        assert_eq!(old.ui_density, UiDensity::Compact);
+        let comfortable = Settings {
+            ui_density: UiDensity::Comfortable,
+            ..old
+        };
+        assert_eq!(
+            s.save_settings(&comfortable).unwrap().ui_density,
+            UiDensity::Comfortable
+        );
+        assert_eq!(
+            s.load_settings().unwrap().ui_density,
+            UiDensity::Comfortable
+        );
+        // The wire name and values the WebView sends and reads.
+        let json = serde_json::to_value(&comfortable).unwrap();
+        assert_eq!(json["uiDensity"], "comfortable");
+        assert_eq!(
+            serde_json::to_value(Settings::default()).unwrap()["uiDensity"],
+            "compact"
+        );
     }
 
     #[test]

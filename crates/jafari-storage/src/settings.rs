@@ -36,6 +36,24 @@ pub enum UiDensity {
     Comfortable,
 }
 
+/// Who draws the main windows' title bar (ADR-0019). Settings and
+/// Diagnostics keep the system one either way.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum WindowChrome {
+    /// The system title bar above the tab row, as before.
+    Native,
+    /// The tab row is the title bar: macOS keeps its traffic lights over it,
+    /// Windows and Linux get the app's own window buttons. The default, also
+    /// for settings saved before the option existed. A value from a newer
+    /// build that this one does not know reads as this one, so the rest of
+    /// the settings survive (serde's `other` must be the last variant).
+    #[default]
+    #[serde(other)]
+    Integrated,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]
 #[ts(export)]
@@ -43,6 +61,9 @@ pub struct Settings {
     pub theme: Theme,
     /// Interface density; settings saved before it existed get `Compact`.
     pub ui_density: UiDensity,
+    /// The main windows' title bar. Windows and Linux switch at once; macOS
+    /// on the next start (ADR-0019).
+    pub window_chrome: WindowChrome,
     /// Paint primary controls, selection and focus in the accent picked in
     /// the OS instead of the brand blue. Off by default (and for settings
     /// saved before it existed); where the OS has no accent to follow (macOS
@@ -98,6 +119,7 @@ impl Default for Settings {
         Self {
             theme: Theme::System,
             ui_density: UiDensity::Compact,
+            window_chrome: WindowChrome::Integrated,
             use_system_accent: false,
             terminal: TerminalSettings::default(),
             restore_on_startup: true,
@@ -481,6 +503,64 @@ mod tests {
         // The wire name the WebView sends and reads.
         let json = serde_json::to_value(&on).unwrap();
         assert_eq!(json["runInBackground"], serde_json::Value::Bool(true));
+    }
+
+    #[test]
+    fn window_chrome_defaults_to_integrated_and_round_trips() {
+        let s = Storage::open_in_memory().unwrap();
+        assert_eq!(
+            s.load_settings().unwrap().window_chrome,
+            WindowChrome::Integrated
+        );
+        // A document saved before the field existed keeps its choices and
+        // gets the integrated title bar (the owner's default, ADR-0019).
+        s.conn()
+            .execute(
+                "INSERT INTO settings (key, value, updated_at) VALUES (?1, ?2, 0)",
+                params![KEY, r#"{"theme":"light","uiDensity":"comfortable"}"#],
+            )
+            .unwrap();
+        let old = s.load_settings().unwrap();
+        assert_eq!(old.theme, Theme::Light);
+        assert_eq!(old.ui_density, UiDensity::Comfortable);
+        assert_eq!(old.window_chrome, WindowChrome::Integrated);
+        let native = Settings {
+            window_chrome: WindowChrome::Native,
+            ..old
+        };
+        assert_eq!(
+            s.save_settings(&native).unwrap().window_chrome,
+            WindowChrome::Native
+        );
+        assert_eq!(
+            s.load_settings().unwrap().window_chrome,
+            WindowChrome::Native
+        );
+        // The wire name and values the WebView sends and reads.
+        let json = serde_json::to_value(&native).unwrap();
+        assert_eq!(json["windowChrome"], "native");
+        assert_eq!(
+            serde_json::to_value(Settings::default()).unwrap()["windowChrome"],
+            "integrated"
+        );
+    }
+
+    #[test]
+    fn a_window_chrome_from_a_newer_build_keeps_the_other_settings() {
+        let s = Storage::open_in_memory().unwrap();
+        s.conn()
+            .execute(
+                "INSERT INTO settings (key, value, updated_at) VALUES (?1, ?2, 0)",
+                params![
+                    KEY,
+                    r#"{"theme":"light","windowChrome":"floating","restoreOnStartup":false}"#
+                ],
+            )
+            .unwrap();
+        let loaded = s.load_settings().unwrap();
+        assert_eq!(loaded.window_chrome, WindowChrome::Integrated);
+        assert_eq!(loaded.theme, Theme::Light, "not reset to the defaults");
+        assert!(!loaded.restore_on_startup);
     }
 
     #[test]

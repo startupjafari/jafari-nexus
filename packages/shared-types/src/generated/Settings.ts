@@ -3,12 +3,18 @@ import type { SessionLogSettings } from "./SessionLogSettings";
 import type { TerminalSettings } from "./TerminalSettings";
 import type { Theme } from "./Theme";
 import type { UiDensity } from "./UiDensity";
+import type { WindowChrome } from "./WindowChrome";
 
 export type Settings = { theme: Theme, 
 /**
  * Interface density; settings saved before it existed get `Compact`.
  */
 uiDensity: UiDensity, 
+/**
+ * The main windows' title bar. Windows and Linux switch at once; macOS
+ * on the next start (ADR-0019).
+ */
+windowChrome: WindowChrome, 
 /**
  * Paint primary controls, selection and focus in the accent picked in
  * the OS instead of the brand blue. Off by default (and for settings

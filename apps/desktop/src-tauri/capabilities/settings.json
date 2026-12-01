@@ -30,6 +30,7 @@
     "allow-known-hosts-list",
     "allow-known-host-delete",
     "allow-known-hosts-import",
-    "allow-system-accent"
+    "allow-system-accent",
+    "allow-app-window-chrome"
   ]
 }

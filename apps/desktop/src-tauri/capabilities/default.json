@@ -16,6 +16,10 @@
     "core:window:allow-minimize",
     "core:window:allow-is-fullscreen",
     "core:window:allow-set-fullscreen",
+    "core:window:allow-is-maximized",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-start-dragging",
     "dialog:allow-open",
     "dialog:allow-save",
     "dialog:allow-message",
@@ -117,6 +121,8 @@
     "allow-app-send-tab",
     "allow-app-main-windows",
     "allow-app-quit",
-    "allow-system-accent"
+    "allow-system-accent",
+    "allow-app-window-chrome",
+    "allow-window-controls"
   ]
 }

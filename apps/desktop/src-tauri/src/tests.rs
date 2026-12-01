@@ -855,16 +855,24 @@ fn capability_grants_only_the_window_calls_the_ui_makes() {
     window.sort_unstable();
     // Title follows the active tab; destroy = close confirmed by the user;
     // close = File → Закрыть окно / Quit (asks first, via CloseRequested);
-    // minimize and fullscreen = the Window and View menu commands.
+    // minimize and fullscreen = the Window and View menu commands. The
+    // integrated title bar (ADR-0019): dragging the window by its empty part
+    // and double-clicking it (`data-tauri-drag-region` calls start-dragging
+    // and internal-toggle-maximize), the maximize/restore button and its
+    // glyph. No resize permission: Tauri resizes undecorated windows itself.
     assert_eq!(
         window,
         [
             "core:window:allow-close",
             "core:window:allow-destroy",
+            "core:window:allow-internal-toggle-maximize",
             "core:window:allow-is-fullscreen",
+            "core:window:allow-is-maximized",
             "core:window:allow-minimize",
             "core:window:allow-set-fullscreen",
             "core:window:allow-set-title",
+            "core:window:allow-start-dragging",
+            "core:window:allow-toggle-maximize",
         ]
     );
 }
@@ -896,6 +904,8 @@ fn auxiliary_windows_have_their_own_minimal_capabilities() {
         permissions(&settings),
         [
             "allow-app-info",
+            // «Заголовок окна»: whether a change waits for a restart (macOS).
+            "allow-app-window-chrome",
             "allow-known-host-delete",
             "allow-known-hosts-import",
             "allow-known-hosts-list",
@@ -1266,4 +1276,85 @@ fn closing_one_of_several_windows_keeps_the_others() {
         announced.lock().unwrap().as_slice(),
         [r#"{"primary":"main-2","windows":["main-2"]}"#]
     );
+}
+
+// ---- the title bar (chrome.rs, ADR-0019) ---------------------------------------
+
+/// Main windows and Settings know the title bar of this run; Diagnostics has
+/// no use for it. The window buttons are for main windows only.
+#[test]
+fn the_title_bar_is_known_to_main_windows_and_settings() {
+    let (_dir, app, main) = app();
+    invoke(&main, "app_open_window", json!({"kind": "settings"})).unwrap();
+    invoke(&main, "app_open_window", json!({"kind": "diagnostics"})).unwrap();
+    let live = !cfg!(target_os = "macos");
+    for w in [&main, &aux(&app, "settings")] {
+        assert_eq!(
+            invoke(w, "app_window_chrome", json!({})).unwrap(),
+            json!({"chrome": "integrated", "live": live}),
+            "{}",
+            w.label()
+        );
+    }
+    let controls = invoke(&main, "window_controls", json!({})).unwrap();
+    for side in ["start", "end"] {
+        for b in controls[side].as_array().unwrap() {
+            assert!(
+                ["minimize", "maximize", "close"].contains(&b.as_str().unwrap()),
+                "{controls}"
+            );
+        }
+    }
+    for (w, cmd) in [
+        (aux(&app, "diagnostics"), "app_window_chrome"),
+        (aux(&app, "diagnostics"), "window_controls"),
+        (aux(&app, "settings"), "window_controls"),
+    ] {
+        let err = invoke(&w, cmd, json!({})).unwrap_err();
+        assert!(
+            err.as_str().unwrap_or_default().contains("not allowed"),
+            "{cmd}: {err}"
+        );
+    }
+}
+
+/// A new main window is built with the run's title bar and its page learns
+/// it (the init script); a change of the setting switches open windows on
+/// Windows and Linux and waits for the next start on macOS.
+#[test]
+fn main_windows_follow_the_title_bar_setting() {
+    use crate::chrome::{ChromeState, WINDOW_CHROME_EVENT, sync};
+    use jafari_core::storage::settings::WindowChrome;
+    use tauri::{Listener, Manager};
+    let (_dir, app, main) = app();
+    let heard = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let sink = heard.clone();
+    app.listen(WINDOW_CHROME_EVENT, move |e| {
+        sink.lock().unwrap().push(e.payload().to_owned());
+    });
+    // A window built now has the run's title bar (integrated by default).
+    invoke(&main, "app_new_window", json!({})).unwrap();
+    assert!(app.get_webview_window("main-2").is_some());
+    assert_eq!(app.state::<ChromeState>().get(), WindowChrome::Integrated);
+
+    let mut settings = invoke(&main, "settings_get", json!({})).unwrap();
+    assert_eq!(settings["windowChrome"], "integrated");
+    settings["windowChrome"] = json!("native");
+    invoke(&main, "settings_save", json!({"settings": settings})).unwrap();
+    let core = app.state::<Arc<Core>>().inner().clone();
+    tauri::async_runtime::block_on(sync(app.handle(), &core));
+
+    let now = invoke(&main, "app_window_chrome", json!({})).unwrap();
+    if cfg!(target_os = "macos") {
+        assert_eq!(now, json!({"chrome": "integrated", "live": false}));
+        assert!(heard.lock().unwrap().is_empty());
+    } else {
+        assert_eq!(now, json!({"chrome": "native", "live": true}));
+        // Announced once (the settings watcher and this call race; the
+        // second finds nothing to do).
+        assert_eq!(
+            heard.lock().unwrap().as_slice(),
+            [r#"{"chrome":"native","live":true}"#]
+        );
+    }
 }

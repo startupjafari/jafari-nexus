@@ -99,4 +99,6 @@ pub const COMMANDS: &[&str] = &[
     "app_main_windows",
     "app_quit",
     "system_accent",
+    "app_window_chrome",
+    "window_controls",
 ];

@@ -45,7 +45,8 @@ ADR-0001 запрещает WebView прямой доступ к ОС (плаг�
    `@tauri-apps/plugin-notification` 2.4.0 — Tauri CLI сверяет major.minor крейта и
    npm-пакета плагина). Точные версии зафиксированы в `Cargo.lock`.
 
-3. **Права (capabilities/default.json, окно `main`):**
+3. **Права (capabilities/default.json, окно `main`; полный текущий список по окнам — в
+   разделе «Права отдельных окон» ниже):**
    `dialog:allow-open`, `dialog:allow-save`, `dialog:allow-message`,
    `notification:default`, а для поведения окна — `core:window:allow-destroy` и
    `core:window:allow-set-title`. Устаревшие в 2.9.0 псевдонимы `dialog:allow-ask` и
@@ -128,9 +129,9 @@ ADR-0001 запрещает WebView прямой доступ к ОС (плаг�
   Portable Mode (ADR-0016, T23) файл нужно направить в `nexus-data/` (абсолютный путь в
   `Builder::with_filename`); плагин при сохранении всё равно создаёт пустой
   `app_config_dir()` — это известное отступление, проверяется на этапе Portable.
-- `single-instance` фокусирует уже открытое окно; аргументы второго запуска
-  (`--workspace <id>`, ADR-0010) сейчас не передаются — CLI при запущенном Desktop и так
-  ходит через канал управления, но обработчик можно расширить. Две копии с разными
+- `single-instance` фокусирует уже открытое окно и передаёт ему `--workspace <id>` из
+  второго запуска (`on_second_instance` в `lib.rs`, тот же путь, что у запроса CLI по
+  каналу управления, ADR-0010). Две копии с разными
   каталогами данных (установленная и portable) одновременно больше не запускаются.
 - Повышение MSRV касается только десктопа; Core и CLI собираются прежним минимумом.
 
@@ -419,11 +420,44 @@ Settings/Diagnostics на Windows принадлежат основному ок
 **Ограничения, проверить руками.** HTML5-перетаскивание между WebView разных окон зависит
 от движка: на Windows обработчик файлов Tauri (`dragDropEnabled`) может перехватывать
 drop — тогда работает только меню; на WebKitGTK координаты `dragend` бывают нулевыми
-(есть запасной признак `dragleave`). Уведомления о туннелях и передачах шлёт каждое окно
-со своим фокусом — при нескольких окнах возможны дубли (`notify.ts`). Ручной прогон на
+(есть запасной признак `dragleave`). Уведомления о туннелях и передачах шлёт только
+основное окно (`setNotificationGate(isPrimaryWindow)` в `App.tsx`), поэтому дублей нет;
+но оно смотрит лишь на свой фокус — уведомление может прийти, пока человек работает во
+втором окне Nexus. Ручной прогон на
 каждой ОС: ⌘N/Ctrl+Shift+N, перенос меню и перетаскиванием (в новое окно и в соседнее),
 `vim`/`htop` во время переноса, закрытие одного из окон с сессиями, закрытие `main` при
 двух окнах, ⌘Q с несколькими окнами, строка меню macOS при переключении окон.
+
+## Права отдельных окон
+
+Phase 4 (задача 18, окна Settings и Diagnostics) и Phase 5 (`main-N`). По ADR-0001
+capabilities минимальные и по одному на окно: окно получает только команды, которые
+вызывают его экраны. Tauri проверяет право по метке окна ещё в оболочке, до Core; окну без
+capability отказано во всём (`window_without_a_capability_cannot_call_commands`).
+
+| Capability | Окна | Что выдано |
+|---|---|---|
+| `default.json` | `main`, `main-*` | команды рабочего окна: сессии, SSH, SFTP и передачи, туннели, профили и группы, сниппеты, workspaces, журналы, история, проверка подключения и отчёт; команды окон (`app_open_window`, `app_new_window`, `app_tab_detach`, `app_session_adopt`, `app_send_tab`, `app_quit`…); `core:menu:default`; узкий набор `core:window:*` (заголовок, закрыть, свернуть, полноэкранный режим); `dialog:allow-open/save/message`; `notification:default` |
+| `settings.json` | `settings` | `settings_get/save`, список shell, журналы сессий (список, экспорт, удаление), vault (статус, создать, открыть, закрыть), доверенные ключи (список, удаление, импорт), `local_home`; `core:menu:allow-new/allow-popup` и `core:resources:allow-close` — только для контекстного меню таблицы ключей; `core:window:allow-set-title` (название панели на macOS) и `allow-close`; `dialog:allow-open`, `dialog:allow-message` |
+| `diagnostics.json` | `diagnostics` | `settings_get` (тема и плотность), `profiles_list` и `profile_probe`, отчёт и его экспорт, `local_home`, замеры IPC (`ipc_ping`, `ipc_benchmark`, `stream_ack`); `core:window:allow-close`; `dialog:allow-open` (папка для отчёта) |
+
+Всем трём — `core:event:default`, `ui_log`, `app_info` и `system_accent` (ADR-0017). Права
+встроенного заголовка окна описывает ADR-0019.
+
+**Чего у Settings и Diagnostics нет:** сессий, SSH, SFTP, туннелей, команд окон и
+`app_quit`, уведомлений, `dialog:allow-save`. Settings удаляет и импортирует доверенные
+ключи, но не доверяет новому (`known_host_trust` — только главным окнам, в ответ на вопрос
+при подключении); Diagnostics проверяет подключение, не входя на сервер. `fs:*`, `shell:*`,
+`http:*` не получает ни одно окно (п. 4).
+
+**Правило.** Новая команда попадает в capability только того окна, чей экран её вызывает;
+вспомогательное окно не получает права рабочего «на всякий случай», а новое главное окно —
+права по шаблону `main-*`, без своего файла. Списки закреплены тестами `src-tauri/src/tests.rs`
+(`capability_grants_exactly_the_registered_commands`,
+`capability_grants_only_the_window_calls_the_ui_makes`,
+`auxiliary_windows_have_their_own_minimal_capabilities`,
+`main_windows_share_the_main_capability`); имена команд сверяются с реестром, так что
+опечатка не выдаст «пустое» право молча.
 
 ## Проверка
 

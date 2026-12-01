@@ -7,6 +7,7 @@ use std::sync::Arc;
 use jafari_core::{Core, CoreEvent, Paths, logging};
 use tauri::{AppHandle, Emitter, Listener, Manager, Runtime};
 
+pub mod chrome;
 mod command_names;
 pub mod commands;
 pub mod main_windows;
@@ -131,6 +132,8 @@ nexus_commands![
     app_main_windows,
     app_quit,
     system_accent,
+    app_window_chrome,
+    window_controls,
 ];
 
 /// A workspace for the UI to open as soon as it listens: `--workspace <id>`
@@ -214,6 +217,9 @@ pub fn build<R: Runtime>(builder: tauri::Builder<R>, core: Arc<Core>) -> tauri::
         .manage(CloseGuard::default())
         .manage(tray::Background::default())
         .manage(main_windows::MainWindows::default())
+        // The title bar of this run's main windows (ADR-0019); `run()` reads
+        // the setting before the first one is built.
+        .manage(chrome::ChromeState::default())
         // Closing a main window (`main`, `main-2`…) with live sessions asks
         // first; a window that is not the last one ends its own sessions.
         // Settings and Diagnostics close without asking and go with the last
@@ -231,6 +237,7 @@ pub fn build<R: Runtime>(builder: tauri::Builder<R>, core: Arc<Core>) -> tauri::
         })
         .setup(|app| {
             forward_core_events(app.handle().clone());
+            chrome::watch_settings(app.handle().clone());
             tray::setup(app.handle());
             let handle = app.handle().clone();
             app.listen(window::CLOSE_ACK_EVENT, move |event| {
@@ -365,6 +372,12 @@ pub fn run() {
         .filter(|dir| portable && !dir.exists());
     // Settings and Diagnostics open later with the same WebView storage.
     app.manage(window::WebviewDataDir(webview_dir));
+    // Every main window of this run gets the title bar the settings ask for
+    // now (Windows and Linux follow later changes live, chrome.rs).
+    match tauri::async_runtime::block_on(core.settings()) {
+        Ok(s) => app.state::<chrome::ChromeState>().set(s.window_chrome),
+        Err(e) => tracing::warn!(error = %e, "cannot read the title bar setting"),
+    }
     if let Err(e) = main_window(&app) {
         fatal(&format!("cannot open the window: {e}"));
     }

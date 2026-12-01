@@ -37,6 +37,7 @@ use serde::{Deserialize, Serialize};
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, Runtime, WebviewWindow};
 
+use crate::chrome;
 use crate::window::{self, WebviewDataDir};
 
 /// The first main window (`tauri.conf.json`); its entry is the template of
@@ -483,7 +484,9 @@ pub enum Placement {
 
 /// Builds a main window from the `main` entry of `tauri.conf.json` with the
 /// shared WebView data directory, hidden; places it; shows it. The one path
-/// for every main window, so the chrome of all of them stays the same.
+/// for every main window, so the chrome of all of them stays the same: the
+/// title bar of this run (`chrome.rs`, ADR-0019) goes into the config, and
+/// the page learns it before its first frame.
 pub fn build_main_window<R: Runtime>(
     app: &AppHandle<R>,
     label: &str,
@@ -502,7 +505,17 @@ pub fn build_main_window<R: Runtime>(
         return Err(tauri::Error::WindowNotFound);
     };
     config.label = label.to_owned();
-    let mut builder = tauri::WebviewWindowBuilder::from_config(app, &config)?.visible(false);
+    let chrome = app
+        .try_state::<chrome::ChromeState>()
+        .map(|s| s.info())
+        .unwrap_or_else(|| chrome::ChromeState::default().info());
+    chrome::configure(
+        &mut config,
+        chrome::frame(chrome::Platform::CURRENT, chrome.chrome),
+    );
+    let mut builder = tauri::WebviewWindowBuilder::from_config(app, &config)?
+        .visible(false)
+        .initialization_script(chrome::init_script(chrome));
     if let Some(dir) = app.try_state::<WebviewDataDir>().and_then(|d| d.0.clone()) {
         builder = builder.data_directory(dir);
     }

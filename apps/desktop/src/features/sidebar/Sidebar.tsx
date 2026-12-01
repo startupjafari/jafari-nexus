@@ -8,6 +8,7 @@ import { formatChord, isMac } from '../../app/platform';
 import { chordFor, useBindings } from '../../app/shortcuts';
 import { MainMenu } from '../../components/MainMenu';
 import { describeError } from '../../ipc/errors';
+import { dragRegion, useIntegratedChrome } from '../../layouts/windowChrome';
 import { Input } from '../../shared/ui/input';
 import { useGroups } from '../../stores/groups';
 import { useProfiles } from '../../stores/profiles';
@@ -140,6 +141,9 @@ export function Sidebar({ autoFocusFilter = false }: { autoFocusFilter?: boolean
   const [closed, setClosed] = useState(readClosed);
   const [selected, setSelected] = useState<string | null>(null);
   const treeBox = useRef<HTMLDivElement>(null);
+  // Integrated title bar (ADR-0019): the header's empty parts drag the window too.
+  const integrated = useIntegratedChrome();
+  const drag = dragRegion(integrated);
   useBindings();
 
   useEffect(() => {
@@ -330,9 +334,14 @@ export function Sidebar({ autoFocusFilter = false }: { autoFocusFilter?: boolean
   return (
     <div className="flex h-full min-h-0 flex-col">
       {/* Windows/Linux have no menu bar: «≡» opens the same menus (macOS keeps them in its menu bar). */}
-      <div className="flex h-(--header-height) shrink-0 items-center gap-2 pr-2 pl-3">
-        <img src="/icon.png" alt="" className="size-5 shrink-0" draggable={false} />
-        <p className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight">Jafari Nexus</p>
+      <div
+        className={`flex h-(--header-height) shrink-0 items-center gap-2 pr-2 pl-3${integrated ? ' select-none' : ''}`}
+        {...drag}
+      >
+        <img src="/icon.png" alt="" className="size-5 shrink-0" draggable={false} {...drag} />
+        <p className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight" {...drag}>
+          Jafari Nexus
+        </p>
         {!isMac && <MainMenu />}
         <button
           type="button"

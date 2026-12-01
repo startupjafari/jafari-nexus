@@ -311,8 +311,9 @@ fn parse_gnome(output: &str) -> Option<SystemAccent> {
 /// Runs `program` without a console window, stdin or stderr, and returns its
 /// standard output if it exits successfully within [`TIMEOUT`]. The output is
 /// read on its own thread, so a tool that leaves the pipe open to a child of
-/// its own cannot hang the caller.
-fn run(program: &std::ffi::OsStr, args: &[&str]) -> Option<String> {
+/// its own cannot hang the caller. Also used for the window button layout
+/// (`button_layout.rs`).
+pub(super) fn run(program: &std::ffi::OsStr, args: &[&str]) -> Option<String> {
     let mut cmd = Command::new(program);
     cmd.args(args)
         .stdin(Stdio::null())
@@ -342,7 +343,7 @@ fn run(program: &std::ffi::OsStr, args: &[&str]) -> Option<String> {
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
-                tracing::debug!(?program, "system accent: the tool did not answer in time");
+                tracing::debug!(?program, "platform: the tool did not answer in time");
                 return None;
             }
         }

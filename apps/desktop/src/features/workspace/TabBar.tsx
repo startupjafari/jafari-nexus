@@ -37,6 +37,7 @@ import { cn } from '../../shared/lib/utils';
 import { MenuButton, type MenuEntry } from '../../components/Menu';
 import { api } from '../../ipc/api';
 import { describeError } from '../../ipc/errors';
+import { dragRegion, useIntegratedChrome, useTitleBarDrag } from '../../layouts/windowChrome';
 import { useLayout } from '../../stores/layout';
 import { useProfiles } from '../../stores/profiles';
 import { useSessions } from '../../stores/sessions';
@@ -242,13 +243,38 @@ function dotClass(tab: TabState, session: { state: string } | undefined, view?: 
 
 const TAB_KEYS = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
 
-export function TabBar() {
+/**
+ * The session tabs. With the system title bar they head the terminals view
+ * (`place="view"`); with the integrated one (ADR-0019) they are the window's
+ * title row in every view (`place="titlebar"`, rendered by the shell) — one
+ * of the two places renders, the other nothing.
+ */
+export function TabBar({ place = 'view' }: { place?: 'view' | 'titlebar' }) {
+  const integrated = useIntegratedChrome();
+  if ((place === 'titlebar') !== integrated) return null;
+  return <TabStrip inTitleBar={place === 'titlebar'} />;
+}
+
+/** A tab or a new one is chosen: the terminals view shows it (the title row is in every view). */
+function showTerminals() {
+  const ui = useUi.getState();
+  // Not a write when it is shown already: the macOS menu rebuilds on every change.
+  if (ui.view !== 'terminals') ui.setView('terminals');
+}
+
+function TabStrip({ inTitleBar }: { inTitleBar: boolean }) {
   const layout = useLayout((s) => s.layout);
   const store = useLayout();
   const sessions = useSessions((s) => s.sessions);
   useSessions((s) => s.remoteTitles); // re-render on title changes
   const views = useFiles((s) => s.views);
   const profiles = useProfiles((s) => s.profiles);
+  // In the title row the tabs stay on screen in other views: none is the
+  // selected one there, since no tab's content is shown.
+  const shown = useUi((s) => s.view === 'terminals');
+  // Empty parts of the title row drag the window (tabs and buttons never do;
+  // nothing does in full screen).
+  const drag = dragRegion(useTitleBarDrag());
   // Tooltips show the current shortcut bindings.
   useBindings();
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -274,7 +300,10 @@ export function TabBar() {
     ...shells.map((s) => ({
       label: s.name,
       icon: <SquareTerminal size={13} />,
-      onSelect: () => void store.newTab({ type: 'local', shellId: s.id }),
+      onSelect: () => {
+        showTerminals();
+        void store.newTab({ type: 'local', shellId: s.id });
+      },
     })),
     ...(favorites.length
       ? [
@@ -284,7 +313,10 @@ export function TabBar() {
             label: p.name,
             hint: `${p.username}@${p.host}`,
             icon: <Star size={13} />,
-            onSelect: () => void store.newTab({ type: 'ssh', profileId: p.id }),
+            onSelect: () => {
+              showTerminals();
+              void store.newTab({ type: 'ssh', profileId: p.id });
+            },
           })),
         ]
       : []),
@@ -317,7 +349,14 @@ export function TabBar() {
   };
 
   return (
-    <div className="flex h-(--bar-height) shrink-0 items-center gap-1 border-b border-border bg-sidebar px-1.5">
+    <div
+      className={
+        inTitleBar
+          ? 'flex h-full min-w-0 flex-1 items-center gap-1 px-1.5'
+          : 'flex h-(--bar-height) shrink-0 items-center gap-1 border-b border-border bg-sidebar px-1.5'
+      }
+      {...drag}
+    >
       <div
         role="tablist"
         aria-label="Вкладки"
@@ -329,9 +368,11 @@ export function TabBar() {
         onDrop={(e) => {
           if (e.target === e.currentTarget && !dragging) dropForeign(e);
         }}
+        {...drag}
       >
         {layout.tabs.map((tab, index) => {
-          const active = tab.id === layout.activeTab;
+          const current = tab.id === layout.activeTab;
+          const active = current && shown;
           const pane = isTerminal(tab) ? layout.panes[tab.activePane] : undefined;
           const sid = tab.kind === 'sftp' ? tab.sessionId : pane?.sessionId;
           const session = sid ? sessions[sid] : undefined;
@@ -343,7 +384,7 @@ export function TabBar() {
               role="tab"
               aria-selected={active}
               aria-label={title}
-              tabIndex={active ? 0 : -1}
+              tabIndex={current ? 0 : -1}
               draggable={renaming !== tab.id}
               onDragStart={(e) => {
                 setDragging(tab.id);
@@ -382,7 +423,10 @@ export function TabBar() {
                 )
                   void moveTabToNewWindow(tab.id, { atCursor: true });
               }}
-              onClick={() => store.activateTab(tab.id)}
+              onClick={() => {
+                showTerminals();
+                store.activateTab(tab.id);
+              }}
               onDoubleClick={() => setRenaming(tab.id)}
               onAuxClick={(e) => e.button === 1 && !tab.pinned && void store.closeTab(tab.id)}
               onContextMenu={(e) => openContextMenuFromPointer(e, menuFor(tab.id))}
@@ -395,6 +439,7 @@ export function TabBar() {
                 // activates (activating moves focus into the terminal).
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
+                  showTerminals();
                   store.activateTab(tab.id);
                   return;
                 }
@@ -513,7 +558,7 @@ export function TabBar() {
           );
         })}
       </div>
-      <div className="flex items-center gap-1">
+      <div className="flex items-center gap-1" {...drag}>
         <MenuButton
           label={`Новая вкладка (${SHORTCUT_LABELS.newTerminal} — терминал по умолчанию)`}
           items={newTabItems}

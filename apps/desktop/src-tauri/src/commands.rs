@@ -870,3 +870,26 @@ pub async fn system_accent() -> Option<jafari_core::platform::SystemAccent> {
         .ok()
         .flatten()
 }
+
+// ---- title bar (ADR-0019) ------------------------------------------------------
+
+/// The main windows' title bar now, and whether a change of the setting
+/// applies at once (Windows, Linux) or on the next start (macOS). Main
+/// windows lay out for it; Settings says when a change waits for a restart.
+#[tauri::command]
+pub fn app_window_chrome(
+    state: tauri::State<'_, crate::chrome::ChromeState>,
+) -> crate::chrome::ChromeInfo {
+    state.info()
+}
+
+/// The window buttons the integrated title bar draws: fixed on Windows, none
+/// on macOS (the traffic lights are the system's), the desktop's
+/// `button-layout` on Linux. Asked at start and when a window gets focus;
+/// `gsettings` runs on a blocking thread, answers are reused for a moment.
+#[tauri::command]
+pub async fn window_controls() -> jafari_core::platform::WindowControls {
+    tauri::async_runtime::spawn_blocking(jafari_core::platform::window_controls)
+        .await
+        .unwrap_or_default()
+}

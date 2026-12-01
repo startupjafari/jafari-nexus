@@ -9,6 +9,7 @@ import { AUX_PANE_EVENT } from '../app/auxWindows';
 import { setOsForTesting } from '../app/platform';
 import { useShortcuts } from '../features/shortcuts/store';
 import { CORE_EVENT } from '../ipc/events';
+import { resetWindowChromeForTesting, type WindowChromeInfo } from '../layouts/windowChrome';
 import { useProfiles } from '../stores/profiles';
 import { useSettings } from '../stores/settings';
 import { SETTINGS_PANE_KEY, SettingsWindow } from './SettingsWindow';
@@ -16,6 +17,7 @@ import { SETTINGS_PANE_KEY, SettingsWindow } from './SettingsWindow';
 const SETTINGS: Settings = {
   theme: 'dark',
   uiDensity: 'compact',
+  windowChrome: 'integrated',
   useSystemAccent: false,
   restoreOnStartup: true,
   confirmCloseWithSessions: true,
@@ -38,6 +40,7 @@ const SETTINGS: Settings = {
 /** The core as the Settings window sees it (its capability's commands only). */
 function core() {
   let settings = structuredClone(SETTINGS);
+  let chrome: WindowChromeInfo = { chrome: 'integrated', live: true };
   const calls: { cmd: string; args: unknown }[] = [];
   mockWindows('settings');
   mockIPC(
@@ -61,6 +64,8 @@ function core() {
             vaultUnlocked: false,
             active: 'keychain',
           };
+        case 'app_window_chrome':
+          return chrome;
         case 'plugin:window|set_title':
         case 'plugin:window|close':
           return null;
@@ -75,6 +80,10 @@ function core() {
     settings: () => settings,
     setSettings: (s: Settings) => {
       settings = s;
+    },
+    /** What the main windows have (macOS: `live: false`). */
+    setChrome: (c: WindowChromeInfo) => {
+      chrome = c;
     },
     titles: () =>
       calls
@@ -95,6 +104,7 @@ describe('settings window', () => {
   });
   afterEach(() => {
     setOsForTesting(null);
+    resetWindowChromeForTesting();
     delete (window as unknown as Record<string, unknown>).__NEXUS_AUX_PANE__;
     delete document.documentElement.dataset.density;
     localStorage.clear();
@@ -215,6 +225,42 @@ describe('settings window', () => {
     await waitFor(() => expect(c.settings().uiDensity).toBe('comfortable'));
     await waitFor(() => expect(document.documentElement.dataset.density).toBe('comfortable'));
     expect(localStorage.getItem('nexus.uiDensity')).toBe('comfortable');
+  });
+
+  it('«Заголовок окна»: Windows and Linux switch the open windows at once', async () => {
+    setOsForTesting('linux');
+    const c = core();
+    localStorage.setItem(SETTINGS_PANE_KEY, 'appearance');
+    render(<SettingsWindow />);
+    const row = await screen.findByRole('radiogroup', { name: 'Заголовок окна' });
+    expect(within(row).getByRole('radio', { name: 'Встроенный' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    await userEvent.setup().click(within(row).getByRole('radio', { name: 'Системный' }));
+    await waitFor(() => expect(c.settings().windowChrome).toBe('native'));
+    expect(screen.getByText(/кнопки — по настройке среды/)).toBeInTheDocument();
+    expect(screen.queryByText('Изменение вступит в силу после перезапуска')).toBeNull();
+  });
+
+  it('«Заголовок окна» on macOS: a change waits for the next start, and says so', async () => {
+    setOsForTesting('macos');
+    const c = core();
+    c.setChrome({ chrome: 'integrated', live: false });
+    localStorage.setItem(SETTINGS_PANE_KEY, 'appearance');
+    render(<SettingsWindow />);
+    const row = await screen.findByRole('radiogroup', { name: 'Заголовок окна' });
+    const user = userEvent.setup();
+    await user.click(within(row).getByRole('radio', { name: 'Системный' }));
+    await waitFor(() => expect(c.settings().windowChrome).toBe('native'));
+    expect(
+      await screen.findByText('Изменение вступит в силу после перезапуска'),
+    ).toBeInTheDocument();
+    // Back to what the windows have: nothing waits.
+    await user.click(within(row).getByRole('radio', { name: 'Встроенный' }));
+    await waitFor(() =>
+      expect(screen.queryByText('Изменение вступит в силу после перезапуска')).toBeNull(),
+    );
   });
 
   it('closes with Ctrl+W (⌘W on macOS), not while a field took the key', async () => {

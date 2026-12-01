@@ -97,12 +97,14 @@ JafariNexus/
 (Linux), `%LOCALAPPDATA%\dev.jafari.nexus` (Windows), `~/Library/WebKit/dev.jafari.nexus`
 (macOS). Секретов там нет. В Portable Mode — `nexus-data/webview`.
 
-Размер, положение и развёрнутость окна хранятся в `window-state.json` рядом с базой
-(в Portable Mode — `nexus-data/data/window-state.json`). Удалите файл, чтобы окно
-открылось в размере по умолчанию.
+Размер, положение и развёрнутость окна (главного, «Настроек» и «Диагностики») хранятся в
+`window-state.json` рядом с базой (в Portable Mode — `nexus-data/data/window-state.json`).
+Удалите файл, чтобы окна открылись в размере по умолчанию.
 
 Переменная `JAFARI_NEXUS_HOME=<каталог>` переносит всё в указанный каталог (для тестов и
 нескольких независимых профилей). Каталоги создаются с правами только для владельца.
+Одновременно работает только один экземпляр Nexus Desktop: пока он запущен, запуск с другим
+`JAFARI_NEXUS_HOME` (или Portable-копии) лишь выводит вперёд уже открытое окно.
 
 ## Обновление
 

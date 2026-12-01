@@ -98,6 +98,8 @@ export const COMMANDS = [
   'app_main_windows',
   'app_quit',
   'system_accent',
+  'app_window_chrome',
+  'window_controls',
 ] as const;
 
 export type CommandName = (typeof COMMANDS)[number];

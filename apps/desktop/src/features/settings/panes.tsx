@@ -7,12 +7,18 @@ import {
   SquareTerminal,
   type LucideIcon,
 } from 'lucide-react';
-import type { Settings, Theme, UiDensity } from '@jafari-nexus/shared-types';
+import type { Settings, Theme, UiDensity, WindowChrome } from '@jafari-nexus/shared-types';
 
 import { SYSTEM_ACCENT_LABEL, systemAccentHint } from '../../app/accent';
 import { RUN_IN_BACKGROUND_LABEL, runInBackgroundHint } from '../../app/background';
 import { OS } from '../../app/platform';
 import { describeError } from '../../ipc/errors';
+import {
+  restartNeeded,
+  useChromeInfo,
+  WINDOW_CHROME_RESTART,
+  windowChromeHint,
+} from '../../layouts/windowChrome';
 import { useSettings } from '../../stores/settings';
 import { toast } from '../../stores/toasts';
 import { HotkeysSection } from './HotkeysSection';
@@ -59,6 +65,33 @@ const DENSITIES: { value: UiDensity; label: string }[] = [
   { value: 'compact', label: 'Компактная' },
   { value: 'comfortable', label: 'Обычная' },
 ];
+
+const CHROMES: { value: WindowChrome; label: string }[] = [
+  { value: 'integrated', label: 'Встроенный' },
+  { value: 'native', label: 'Системный' },
+];
+
+/**
+ * «Заголовок окна» (ADR-0019). Windows and Linux switch the open windows at
+ * once; on macOS the windows keep their title bar until the next start, and
+ * the hint says so while the choice differs from what they have.
+ */
+function WindowChromeRow({ value }: { value: WindowChrome }) {
+  const info = useChromeInfo();
+  return (
+    <Row
+      label="Заголовок окна"
+      hint={restartNeeded(info, value) ? WINDOW_CHROME_RESTART : windowChromeHint(OS)}
+    >
+      <Segments
+        label="Заголовок окна"
+        options={CHROMES}
+        value={value}
+        onChange={(windowChrome) => apply({ windowChrome })}
+      />
+    </Row>
+  );
+}
 
 /** Saves a change at once (settings have no «Apply»); a refusal is shown as a toast. */
 async function apply(patch: Partial<Settings>) {
@@ -107,7 +140,7 @@ export function SettingsPane({ id, settings }: { id: SettingsPaneId; settings: S
       );
     case 'appearance':
       return (
-        <Section title="Оформление" subtitle="Тема, цвет акцента и плотность интерфейса">
+        <Section title="Оформление" subtitle="Тема, цвет акцента, плотность и заголовок окна">
           <Row label="Тема">
             <Segments
               label="Тема"
@@ -133,6 +166,7 @@ export function SettingsPane({ id, settings }: { id: SettingsPaneId; settings: S
               onChange={(uiDensity) => apply({ uiDensity })}
             />
           </Row>
+          <WindowChromeRow value={settings.windowChrome} />
         </Section>
       );
     case 'terminal':

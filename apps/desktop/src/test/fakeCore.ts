@@ -20,6 +20,7 @@ export function installFakeCore(seed: Partial<ConnectionGroup>[] = []) {
   let settings: Settings = {
     theme: 'dark',
     uiDensity: 'compact',
+    windowChrome: 'integrated',
     useSystemAccent: false,
     restoreOnStartup: true,
     confirmCloseWithSessions: true,
@@ -299,6 +300,14 @@ export function installFakeCore(seed: Partial<ConnectionGroup>[] = []) {
           return [{ id: 'bash', name: 'Bash', program: '/bin/bash', args: [] }];
         case 'system_accent':
           return null;
+        // The title bar (chrome.rs): Windows/Linux switch live, as the core does there.
+        case 'app_window_chrome':
+          return { chrome: settings.windowChrome, live: true };
+        case 'window_controls':
+          return { start: [], end: ['close'] };
+        case 'plugin:window|is_maximized':
+        case 'plugin:window|is_fullscreen':
+          return false;
         default:
           throw `unknown command ${cmd}`;
       }

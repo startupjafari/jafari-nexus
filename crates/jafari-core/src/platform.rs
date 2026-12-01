@@ -1,9 +1,14 @@
 //! Facts about the machine the UI runs on that the WebView cannot see
-//! (Phase 8 performance hardening; the OS accent colour, [`system_accent`]).
+//! (Phase 8 performance hardening; the OS accent colour, [`system_accent`];
+//! the window buttons of the integrated title bar, [`window_controls`]).
 
 mod accent;
+mod button_layout;
 
 pub use accent::{SYSTEM_ACCENT_ENV, SystemAccent, system_accent};
+pub use button_layout::{
+    BUTTON_LAYOUT_ENV, WindowControl, WindowControls, parse_button_layout, window_controls,
+};
 
 /// Overrides the detection: `1` = treat GL as software, `0` = as a GPU.
 pub const SOFTWARE_GL_ENV: &str = "JAFARI_NEXUS_SOFTWARE_GL";

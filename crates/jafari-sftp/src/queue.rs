@@ -348,28 +348,32 @@ impl TransferQueue {
             let Ok(_permit) = q.permits.clone().acquire_owned().await else {
                 return;
             };
-            let Some((remote, mut cancel, mut decision, info)) = ({
-                let slots = q.lock();
-                slots.get(&id).map(|s| {
-                    (
+            // Claimed under one lock: a retry spawns a second task for the
+            // same id while the first may still wait for a permit, and only
+            // one of them may run the transfer.
+            let claimed = {
+                let mut slots = q.lock();
+                slots.get_mut(&id).and_then(|s| {
+                    let cancel = s.cancel.subscribe();
+                    if *cancel.borrow() || s.info.state != TransferState::Queued {
+                        return None;
+                    }
+                    s.info.state = TransferState::Running;
+                    s.info.attempts += 1;
+                    s.info.error = None;
+                    s.info.error_code = None;
+                    Some((
                         s.remote.clone(),
-                        s.cancel.subscribe(),
+                        cancel,
                         s.decision.subscribe(),
                         s.info.clone(),
-                    )
+                    ))
                 })
-            }) else {
+            };
+            let Some((remote, mut cancel, mut decision, info)) = claimed else {
                 return;
             };
-            if *cancel.borrow() || info.state != TransferState::Queued {
-                return;
-            }
-            q.update(&id, |i| {
-                i.state = TransferState::Running;
-                i.attempts += 1;
-                i.error = None;
-                i.error_code = None;
-            });
+            (q.notify)(&info);
             let result = q.run(&id, &remote, &info, &mut cancel, &mut decision).await;
             q.update(&id, |i| match result {
                 Ok(Outcome::Done) => {
@@ -507,21 +511,20 @@ impl TransferQueue {
                         if *cancel.borrow() {
                             return Err(SftpError::Cancelled);
                         }
-                        let n = src
-                            .read(&mut buf)
-                            .await
+                        let n = until_cancelled(cancel, src.read(&mut buf))
+                            .await?
                             .map_err(|e| SftpError::from_io(&info.local_path, e))?;
                         if n == 0 {
                             break;
                         }
-                        out.write_all(&buf[..n])
-                            .await
+                        until_cancelled(cancel, out.write_all(&buf[..n]))
+                            .await?
                             .map_err(|e| SftpError::from_io(&tmp, e))?;
                         done += n as u64;
                         progress(done, &mut last, false);
                     }
-                    out.shutdown()
-                        .await
+                    until_cancelled(cancel, out.shutdown())
+                        .await?
                         .map_err(|e| SftpError::from_io(&tmp, e))?;
                     Ok(())
                 }
@@ -571,15 +574,14 @@ impl TransferQueue {
                         if *cancel.borrow() {
                             return Err(SftpError::Cancelled);
                         }
-                        let n = src
-                            .read(&mut buf)
-                            .await
+                        let n = until_cancelled(cancel, src.read(&mut buf))
+                            .await?
                             .map_err(|e| SftpError::from_io(&info.remote_path, e))?;
                         if n == 0 {
                             break;
                         }
-                        out.write_all(&buf[..n])
-                            .await
+                        until_cancelled(cancel, out.write_all(&buf[..n]))
+                            .await?
                             .map_err(|e| SftpError::from_io(&tmp.display().to_string(), e))?;
                         done += n as u64;
                         progress(done, &mut last, false);
@@ -698,6 +700,20 @@ impl TransferQueue {
 enum Outcome {
     Done,
     Skipped,
+}
+
+/// Runs one I/O step unless the transfer is cancelled first: a stalled
+/// chunk (slow link, unresponsive server) must not delay a cancel. The
+/// partial temporary file is removed by the caller either way.
+async fn until_cancelled<T>(
+    cancel: &mut watch::Receiver<bool>,
+    io: impl std::future::Future<Output = T>,
+) -> SftpResult<T> {
+    tokio::select! {
+        biased;
+        _ = cancel.wait_for(|c| *c) => Err(SftpError::Cancelled),
+        r = io => Ok(r),
+    }
 }
 
 /// Validates a user-typed single name for a new remote file/folder.

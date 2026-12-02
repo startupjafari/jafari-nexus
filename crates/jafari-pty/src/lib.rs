@@ -9,10 +9,12 @@
 //!   a `nohup`/`setsid` process keeps the slave side open.
 //! * **Windows:** ConPTY pipes are blocking; one reader and one writer thread
 //!   per terminal, connected through bounded channels.
-//! * **Close procedure** (mandatory, see [`Pty::close`]): hang up the shell
-//!   repeatedly, escalate to killing its process group, release the PTY, and
-//!   report what happened. Dropping a [`Pty`] without closing it also kills
-//!   the shell, so a forgotten handle cannot leak processes.
+//! * **Close procedure** (mandatory, see [`Pty::close`]): release the PTY (a
+//!   real tty hangup), give the shell time to exit, then one SIGHUP, then kill
+//!   its process group, and report what happened. Signals are not repeated:
+//!   a second SIGHUP made bash exit before hanging up its jobs (ADR-0004,
+//!   Phase 2 revision). Dropping a [`Pty`] without closing it also kills the
+//!   shell, so a forgotten handle cannot leak processes.
 
 #![deny(unsafe_code)]
 

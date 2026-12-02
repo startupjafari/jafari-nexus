@@ -1,16 +1,22 @@
 import { useState, type ReactNode } from 'react';
-import { FolderTree, Pencil, Play, Server } from 'lucide-react';
+import { Clock, FolderTree, MoreHorizontal, Pencil, Play, Server } from 'lucide-react';
 import type { SshProfile } from '@jafari-terminal/shared-types';
 
+import { belowElement, showContextMenu, type CtxItem } from '../../app/contextMenu';
 import { Button } from '../../components/Button';
 import { GroupIcon } from '../../components/GroupIcon';
 import { cn } from '../../shared/lib/utils';
+import { Button as KitButton } from '../../shared/ui/button';
 import { useGroups } from '../../stores/groups';
 import { useProfiles } from '../../stores/profiles';
 import { useSessions } from '../../stores/sessions';
-import { connectServer, openServerSftp } from '../connections/commands';
+import { connectServer, openServerSftp, serverMenu, serversMenu } from '../connections/commands';
 import { editProfile } from '../connections/editors';
 import { SESSION_DOT, SESSION_TEXT } from '../connections/status';
+import { CHIP_IDS, CHIP_NAMES, chipView, TONE_CLASS } from '../metrics/chips';
+import { DASH, freshness, pendingUpdates, updatesText } from '../metrics/format';
+import { useMetrics } from '../metrics/store';
+import { useNow } from '../metrics/summary';
 import { readWidth, Splitter, writeWidth } from '../sidebar/Splitter';
 import { formatWhen, hostPort } from './scope';
 
@@ -29,6 +35,9 @@ const AUTH: Record<SshProfile['authMethod'], string> = {
  * The servers view's right pane (GNOME «utility pane»): the focused server's
  * properties and its commands, or what a multiple selection can do. Resizable
  * from its left edge; the width is remembered.
+ *
+ * One type scale: labels and values are both `text-sm` (labels muted), section
+ * headings `text-xs`; monospace only for the address (host, port).
  */
 export function Inspector({
   selected,
@@ -61,7 +70,8 @@ export function Inspector({
         onCommit={(w) => writeWidth(WIDTH_KEY, w)}
         className="-left-1"
       />
-      <div className="min-h-0 flex-1 overflow-y-auto p-3">
+      {/* 16 px like the table beside it: both start on the same line. */}
+      <div className="min-h-0 flex-1 overflow-y-auto p-4">
         {selected.length > 1 ? (
           <Many list={selected} />
         ) : current ? (
@@ -78,19 +88,30 @@ export function Inspector({
 
 function Many({ list }: { list: readonly SshProfile[] }) {
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-sm font-medium">Выбрано серверов: {list.length}</p>
-      <Button
-        variant="primary"
-        icon={<Play size={16} />}
-        onClick={() => {
-          void (async () => {
-            for (const p of list) await connectServer(p.id);
-          })();
-        }}
-      >
-        Подключить все
-      </Button>
+    <div className="flex flex-col gap-4">
+      <h2 className="flex h-8 items-center text-sm font-semibold">
+        Выбрано серверов: {list.length}
+      </h2>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="primary"
+          size="sm"
+          icon={<Play size={16} />}
+          onClick={() => {
+            void (async () => {
+              for (const p of list) await connectServer(p.id);
+            })();
+          }}
+        >
+          Подключить все
+        </Button>
+        <MoreButton
+          menu={() => {
+            const ids = new Set(list.map((p) => p.id));
+            return serversMenu(useProfiles.getState().profiles.filter((p) => ids.has(p.id)));
+          }}
+        />
+      </div>
       <ul className="flex flex-col gap-1 text-sm text-muted-foreground">
         {list.map((p) => (
           <li key={p.id} className="truncate">
@@ -102,12 +123,68 @@ function Many({ list }: { list: readonly SshProfile[] }) {
   );
 }
 
+/**
+ * The rest of the selection's context menu (duplicate, favourite, group,
+ * delete) under a «⋯» button. No `title`: a native tooltip over a menu button
+ * hangs WebView2 (ADR-0020 §6).
+ */
+function MoreButton({ menu }: { menu: () => CtxItem[] }) {
+  return (
+    <KitButton
+      type="button"
+      variant="outline"
+      size="sm"
+      icon
+      aria-label="Другие действия"
+      aria-haspopup="menu"
+      onClick={(e) => {
+        const button = e.currentTarget;
+        void showContextMenu(menu(), belowElement(button), button);
+      }}
+    >
+      <MoreHorizontal size={16} aria-hidden />
+    </KitButton>
+  );
+}
+
+/** A titled block of label/value rows. */
+function Section({
+  title,
+  aside,
+  children,
+}: {
+  title: string;
+  aside?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-label={title} className="flex flex-col gap-2">
+      <div className="flex h-6 items-center justify-between gap-2">
+        <h3 className="text-xs font-semibold text-muted-foreground">{title}</h3>
+        {aside}
+      </div>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2 text-sm">
+        {children}
+      </dl>
+    </section>
+  );
+}
+
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 text-sm break-words">{children}</dd>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 break-words text-foreground">{children}</dd>
     </>
+  );
+}
+
+/** Host, IP, port: the only monospace text, selectable for copying. */
+function Mono({ children }: { children: ReactNode }) {
+  return (
+    <span className="font-mono break-all" data-selectable>
+      {children}
+    </span>
   );
 }
 
@@ -122,8 +199,8 @@ function Properties({ p }: { p: SshProfile }) {
   );
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-start gap-2">
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center gap-2">
         <span
           aria-hidden
           className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary"
@@ -131,9 +208,11 @@ function Properties({ p }: { p: SshProfile }) {
           <Server size={16} />
         </span>
         <div className="min-w-0">
-          <h2 className="truncate text-sm font-semibold">{p.name}</h2>
-          <p className="truncate font-mono text-xs text-muted-foreground" data-selectable>
-            {p.username}@{hostPort(p)}
+          <h2 className="truncate text-sm font-semibold" title={p.name}>
+            {p.name}
+          </h2>
+          <p className="truncate text-sm text-muted-foreground" data-selectable>
+            {p.username}@<span className="font-mono">{hostPort(p)}</span>
           </p>
         </div>
       </div>
@@ -146,45 +225,49 @@ function Properties({ p }: { p: SshProfile }) {
         >
           Подключить
         </Button>
-        <Button size="sm" icon={<Pencil size={16} />} onClick={() => editProfile(p)}>
-          Изменить…
-        </Button>
         <Button size="sm" icon={<FolderTree size={16} />} onClick={() => void openServerSftp(p.id)}>
           Открыть SFTP
         </Button>
+        <Button size="sm" icon={<Pencil size={16} />} onClick={() => editProfile(p)}>
+          Изменить…
+        </Button>
+        <MoreButton
+          menu={() => serverMenu(useProfiles.getState().profiles.find((x) => x.id === p.id) ?? p)}
+        />
       </div>
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2">
+      <HostMetricsSection profileId={p.id} />
+      <Section title="Подключение">
         <Row label="Группа">
           {group ? (
-            <span className="inline-flex items-center gap-2">
-              <GroupIcon icon={group.icon} color={group.color} size={12} />
-              {group.name}
+            <span className="inline-flex max-w-full items-center gap-2">
+              <GroupIcon icon={group.icon} color={group.color} size={16} />
+              <span className="truncate">{group.name}</span>
             </span>
           ) : (
             'без группы'
           )}
         </Row>
         <Row label="Хост">
-          <span className="font-mono text-xs" data-selectable>
-            {p.host}
-          </span>
+          <Mono>{p.host}</Mono>
         </Row>
-        <Row label="Порт">{p.port}</Row>
-        <Row label="Пользователь">
-          <span className="font-mono text-xs">{p.username}</span>
+        <Row label="Порт">
+          <Mono>{p.port}</Mono>
         </Row>
+        <Row label="Пользователь">{p.username}</Row>
         <Row label="Вход">
           {AUTH[p.authMethod]}
           {p.authMethod === 'password' && (p.passwordSaved ? ' · сохранён' : ' · спросит')}
         </Row>
         {p.authMethod === 'key' && (
           <Row label="Ключ">
-            <span className="font-mono text-xs" data-selectable>
-              {p.keyPath || '—'}
+            <span className="break-all" data-selectable>
+              {p.keyPath || DASH}
             </span>
           </Row>
         )}
         <Row label="Jump host">{jump ? jump.name : 'напрямую'}</Row>
+      </Section>
+      <Section title="Параметры">
         <Row label="Keep-alive">
           {p.keepaliveSecs > 0
             ? `каждые ${p.keepaliveSecs} с, до ${p.keepaliveMax} пропусков`
@@ -192,9 +275,9 @@ function Properties({ p }: { p: SshProfile }) {
         </Row>
         <Row label="Таймаут">{p.connectTimeoutSecs} с</Row>
         <Row label="Обрыв">{p.autoReconnect ? 'переподключаться' : 'не переподключаться'}</Row>
-        <Row label="Терминал">
-          <span className="font-mono text-xs">{p.termType}</span>
-        </Row>
+        <Row label="Терминал">{p.termType}</Row>
+      </Section>
+      <Section title="Активность">
         <Row label="Сессии">
           {open.length === 0 ? (
             'нет открытых'
@@ -202,7 +285,10 @@ function Properties({ p }: { p: SshProfile }) {
             <ul className="flex flex-col gap-1">
               {open.map((s) => (
                 <li key={s.id} className="flex items-center gap-2">
-                  <span aria-hidden className={cn('size-2 rounded-full', SESSION_DOT[s.state])} />
+                  <span
+                    aria-hidden
+                    className={cn('size-2 shrink-0 rounded-full', SESSION_DOT[s.state])}
+                  />
                   {SESSION_TEXT[s.state]}
                 </li>
               ))}
@@ -212,15 +298,73 @@ function Properties({ p }: { p: SshProfile }) {
         <Row label="Подключался">{formatWhen(p.lastConnectedAt)}</Row>
         <Row label="Создан">{formatWhen(p.createdAt)}</Row>
         <Row label="Изменён">{formatWhen(p.updatedAt)}</Row>
-      </dl>
+      </Section>
       {p.notes.trim() && (
-        <section aria-label="Заметки" className="flex flex-col gap-1">
-          <h3 className="text-xs text-muted-foreground">Заметки</h3>
+        <section aria-label="Заметки" className="flex flex-col gap-2">
+          <h3 className="flex h-6 items-center text-xs font-semibold text-muted-foreground">
+            Заметки
+          </h3>
           <p className="text-sm whitespace-pre-wrap" data-selectable>
             {p.notes}
           </p>
         </section>
       )}
     </div>
+  );
+}
+
+/**
+ * The server's last known metrics — the very numbers, rounding and colours
+ * of the status bar chips (`chipView`) — with their age. The servers view
+ * does not probe: a connected server's numbers are as of the last probe of
+ * its terminal tab, and they say so.
+ */
+function HostMetricsSection({ profileId }: { profileId: string }) {
+  const known = useMetrics((s) => s.byProfile[profileId]);
+  const now = useNow();
+  const sample = known?.sample ?? null;
+  const info = known?.info ?? null;
+  const fresh = freshness(known?.at, now);
+  const updates = pendingUpdates(info?.updates);
+
+  if (!fresh) {
+    return (
+      <Section title="Показатели">
+        <Row label="Данные">нет — подключитесь к серверу</Row>
+      </Section>
+    );
+  }
+  return (
+    <Section
+      title="Показатели"
+      aside={
+        <span
+          className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground"
+          title={new Date(known!.at).toLocaleString('ru-RU')}
+        >
+          {fresh.stale && <Clock size={16} aria-hidden className="shrink-0" />}
+          <span className="truncate">{fresh.text}</span>
+        </span>
+      }
+    >
+      {CHIP_IDS.map((id) => {
+        const v = chipView(id, sample, info);
+        return (
+          <Row key={id} label={CHIP_NAMES[id]}>
+            <span className={cn('font-medium tabular-nums', TONE_CLASS[v.tone])}>{v.value}</span>
+            {v.detail && <span className="text-muted-foreground"> · {v.detail}</span>}
+          </Row>
+        );
+      })}
+      {info?.os && <Row label="ОС">{info.os}</Row>}
+      {info?.kernel && <Row label="Ядро">{info.kernel}</Row>}
+      {updates && (
+        <Row label="Обновления">
+          <span className={cn(updates.security > 0 && TONE_CLASS.crit)}>
+            {updatesText(updates)}
+          </span>
+        </Row>
+      )}
+    </Section>
   );
 }

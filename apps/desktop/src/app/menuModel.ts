@@ -102,6 +102,7 @@ export function isAvailable(id: string, ctx: MenuContext): boolean {
   if (id.startsWith('gotoTab.')) return ctx.tabs >= Number(id.slice('gotoTab.'.length));
   switch (id) {
     case 'closePane':
+    case 'closeTab':
     case 'split.right':
     case 'split.down':
       return terminals && ctx.tabs > 0;

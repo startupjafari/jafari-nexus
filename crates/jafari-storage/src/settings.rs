@@ -249,10 +249,11 @@ impl Storage {
             None => Ok(Settings::default()),
             Some(json) => match serde_json::from_str::<Settings>(&json) {
                 Ok(s) if s.validate().is_ok() => Ok(s),
-                // A hand-edited or damaged row must not brick the app.
+                // A hand-edited or damaged row (or a value of a newer build)
+                // must not brick the app, nor reset every other setting.
                 Ok(_) | Err(_) => {
-                    tracing::warn!("stored settings are invalid; using defaults");
-                    Ok(Settings::default())
+                    tracing::warn!("stored settings are partly invalid; keeping the valid ones");
+                    Ok(salvage(&json))
                 }
             },
         }
@@ -269,6 +270,49 @@ impl Storage {
         )?;
         self.load_settings()
     }
+}
+
+/// Settings from a stored document that does not load as a whole: every
+/// field that loads and validates on its own is kept — in a group (`terminal`,
+/// `sessionLogging`, `keybindings`) field by field — and the rest get their
+/// defaults. Not JSON at all: the defaults.
+fn salvage(json: &str) -> Settings {
+    use serde_json::{Map, Value};
+
+    /// `kept` with `key` set to `value`, if that still makes valid settings.
+    fn accept(kept: &Map<String, Value>, key: &str, value: Value) -> Option<Map<String, Value>> {
+        let mut trial = kept.clone();
+        trial.insert(key.to_owned(), value);
+        let settings: Settings = serde_json::from_value(Value::Object(trial.clone())).ok()?;
+        settings.validate().ok()?;
+        Some(trial)
+    }
+
+    let Ok(Value::Object(stored)) = serde_json::from_str::<Value>(json) else {
+        return Settings::default();
+    };
+    let mut kept = Map::new();
+    for (key, value) in stored {
+        if let Some(next) = accept(&kept, &key, value.clone()) {
+            kept = next;
+            continue;
+        }
+        let Value::Object(fields) = value else {
+            continue;
+        };
+        let mut group = Map::new();
+        for (field, v) in fields {
+            let mut trial = group.clone();
+            trial.insert(field, v);
+            if accept(&kept, &key, Value::Object(trial.clone())).is_some() {
+                group = trial;
+            }
+        }
+        if let Some(next) = accept(&kept, &key, Value::Object(group)) {
+            kept = next;
+        }
+    }
+    serde_json::from_value(Value::Object(kept)).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -561,6 +605,41 @@ mod tests {
         assert_eq!(loaded.window_chrome, WindowChrome::Integrated);
         assert_eq!(loaded.theme, Theme::Light, "not reset to the defaults");
         assert!(!loaded.restore_on_startup);
+    }
+
+    #[test]
+    fn one_bad_value_keeps_every_other_setting() {
+        let s = Storage::open_in_memory().unwrap();
+        // A theme and a renderer of a newer build, a font size out of range,
+        // one shortcut that is not one; everything else must survive.
+        s.conn()
+            .execute(
+                "INSERT INTO settings (key, value, updated_at) VALUES (?1, ?2, 0)",
+                params![
+                    KEY,
+                    r#"{"theme":"highContrast","uiDensity":"comfortable","restoreOnStartup":false,
+                        "terminal":{"fontSize":99,"scrollback":20000,"renderer":"vulkan","cursorBlink":false},
+                        "sessionLogging":{"autoLog":true,"keepFiles":0},
+                        "keybindings":{"newTerminal":"Ctrl+Alt+T","palette":"Ctrl+<b>"}}"#
+                ],
+            )
+            .unwrap();
+        let loaded = s.load_settings().unwrap();
+        assert_eq!(loaded.theme, Theme::System, "unknown value: its default");
+        assert_eq!(loaded.ui_density, UiDensity::Comfortable);
+        assert!(!loaded.restore_on_startup);
+        assert_eq!(loaded.terminal.font_size, 13, "out of range: its default");
+        assert_eq!(loaded.terminal.scrollback, 20_000);
+        assert_eq!(loaded.terminal.renderer, TerminalRenderer::Auto);
+        assert!(!loaded.terminal.cursor_blink);
+        assert!(loaded.session_logging.auto_log);
+        assert_eq!(loaded.session_logging.keep_files, 5);
+        assert_eq!(loaded.keybindings.len(), 1);
+        assert_eq!(loaded.keybindings["newTerminal"], "Ctrl+Alt+T");
+        assert!(loaded.validate().is_ok());
+        // Saving writes the repaired document back.
+        s.save_settings(&loaded).unwrap();
+        assert_eq!(s.load_settings().unwrap(), loaded);
     }
 
     #[test]

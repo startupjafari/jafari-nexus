@@ -11,7 +11,7 @@ import type { HistoryEntry, Workspace } from '@jafari-terminal/shared-types';
 
 import { runAction } from '../../app/actions';
 import { formatChord, isMac } from '../../app/platform';
-import { ACTIONS, chordLabel, useBindings } from '../../app/shortcuts';
+import { ACTIONS, chordLabel, useBindings, type ActionDef } from '../../app/shortcuts';
 import { api } from '../../ipc/api';
 import { describeError } from '../../ipc/errors';
 import { useLayout } from '../../stores/layout';
@@ -49,6 +49,19 @@ const MODES: Record<
     groups: ['Workspaces'],
   },
 };
+
+/**
+ * The registry's actions grouped: the groups in the order they first appear,
+ * the registry's order inside each. The registry itself is not reordered (its
+ * order decides which action keeps a chord on a conflict), so a group whose
+ * actions are spread over it would otherwise get a heading for every run.
+ */
+export function actionsByGroup(actions: readonly ActionDef[]): ActionDef[] {
+  const rank = new Map<string, number>();
+  for (const a of actions) if (!rank.has(a.group)) rank.set(a.group, rank.size);
+  // Array.prototype.sort is stable.
+  return [...actions].sort((x, y) => rank.get(x.group)! - rank.get(y.group)!);
+}
 
 /** Ctrl+Shift+P / ⇧⌘P: every action, server, snippet, tunnel and workspace in one list. */
 export function CommandPalette() {
@@ -90,7 +103,7 @@ export function CommandPalette() {
       });
       if (seen.size >= 5) break;
     }
-    for (const a of ACTIONS) {
+    for (const a of actionsByGroup(ACTIONS)) {
       if (a.id === 'palette') continue;
       out.push({
         id: `action:${a.id}`,

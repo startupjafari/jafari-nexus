@@ -176,7 +176,7 @@ export function QuickPick({
                       )}
                     </span>
                     {item.hint && (
-                      <kbd className="shrink-0 rounded-sm bg-muted px-2 font-sans text-xs text-muted-foreground ring-1 ring-foreground/10">
+                      <kbd className="shrink-0 rounded-sm bg-muted px-2 font-sans text-caption text-muted-foreground ring-1 ring-border">
                         {item.hint}
                       </kbd>
                     )}

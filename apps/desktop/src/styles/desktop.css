@@ -33,7 +33,9 @@
    Windows (Typography: Caption 12/16, Body 14/20, не мельче 12) и Linux (Adwaita Sans —
    вариант Inter; 14/20) — по умолчанию; macOS — 13/16 и вторичный 11/14 (HIG: текст
    по умолчанию 13 pt, не мельче 11). Шрифт везде Inter (бренд), системные — запасные.
-   Межстрочный — безразмерный: вложенный текст без своего кегля пересчитывает его. */
+   Межстрочный — безразмерный: вложенный текст без своего кегля пересчитывает его.
+   Смысловые роли поверх этой шкалы (`text-title`, `text-heading`, `text-body`,
+   `text-label`, `text-caption`, `text-mono`, `text-display`) — в tokens.css. */
 @theme {
   --text-xs: 0.75rem; /* 12 */
   --text-xs--line-height: calc(16 / 12);

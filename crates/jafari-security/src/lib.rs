@@ -208,6 +208,10 @@ impl SecretStore {
     }
 
     /// Deletes a secret from every backend (missing is fine).
+    ///
+    /// Without a system keychain the vault is the only place the secret can
+    /// be: a locked vault is then an error (the UI asks for the master
+    /// password) instead of a success that leaves the secret behind.
     pub fn delete(&self, key: &str) -> SecurityResult<()> {
         validate_key(key)?;
         if let Some(k) = &self.keychain {
@@ -216,6 +220,8 @@ impl SecretStore {
         let mut v = self.vault();
         if v.is_unlocked() {
             v.remove(key)?;
+        } else if self.keychain.is_none() && v.exists() {
+            return Err(SecurityError::VaultLocked);
         }
         Ok(())
     }
@@ -316,6 +322,17 @@ mod tests {
             s.get("ssh-password:p1").unwrap().unwrap().expose(),
             "пароль 🚀"
         );
+
+        // Forgetting a password while the vault is locked must not report
+        // success with the secret still inside.
+        s.lock_vault();
+        assert!(matches!(
+            s.delete("ssh-password:p1"),
+            Err(SecurityError::VaultLocked)
+        ));
+        s.unlock_vault(&SecretString::new("correct horse battery"))
+            .unwrap();
+        assert!(s.get("ssh-password:p1").unwrap().is_some());
 
         s.delete("ssh-password:p1").unwrap();
         assert!(s.get("ssh-password:p1").unwrap().is_none());

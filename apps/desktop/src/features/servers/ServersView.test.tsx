@@ -12,6 +12,7 @@ import { ALL_SERVERS, useUi } from '../../stores/ui';
 import { chooseMenuItem, menuLabels, resetMenus } from '../../test/nativeMenu';
 import { ConnectionEditors, useEditors } from '../connections/editors';
 import { openSftpTab } from '../files/openSftp';
+import { useMetrics } from '../metrics/store';
 import { group, profile, sshSession } from '../sidebar/fixtures';
 import { ServersView } from './ServersView';
 
@@ -77,6 +78,7 @@ describe('ServersView', () => {
       groups: [group({ id: 'prod', name: 'Production' }), group({ id: 'dev', name: 'Dev' })],
     });
     useSessions.setState({ sessions: {} });
+    useMetrics.setState({ byProfile: {} });
     useEditors.setState({ profile: null, profileGroup: null, group: null, tunnel: null });
     useUi.setState({
       view: 'servers',
@@ -234,5 +236,85 @@ describe('ServersView', () => {
     expect(useEditors.getState()).toMatchObject({ profile: 'new', profileGroup: 'dev' });
     const dialog = await screen.findByRole('dialog', { name: 'Новый сервер' });
     expect(within(dialog).getByLabelText('Группа')).toHaveTextContent('Dev');
+  });
+
+  it('filters the table by name, address, user or group; Escape clears', async () => {
+    const { names } = renderView();
+    const field = screen.getByRole('searchbox', { name: 'Фильтр таблицы серверов' });
+    const user = userEvent.setup();
+    await user.type(field, 'prod');
+    expect(names()).toEqual(['db', 'web']);
+    expect(screen.getByText('2 из 3 серверов')).toBeInTheDocument();
+    await user.clear(field);
+    await user.type(field, ':2222');
+    expect(names()).toEqual(['db']);
+    await user.clear(field);
+    await user.type(field, 'nothing');
+    // Only the table's «empty» row is left.
+    expect(names().filter(Boolean)).toEqual([]);
+    expect(screen.getByText('Нет серверов по запросу «nothing».')).toBeInTheDocument();
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(names()).toEqual(['db', 'stage', 'web']);
+  });
+
+  it('the inspector shows the last known metrics as the chips do, with their age', () => {
+    const at = Date.now() - 3 * 3_600_000;
+    useMetrics.setState({
+      byProfile: {
+        db: {
+          at,
+          sample: {
+            at,
+            cpu: 69.6,
+            mem: 50,
+            memUsed: 1024 ** 3,
+            memTotal: 2 * 1024 ** 3,
+            disk: 95,
+            diskUsed: 19 * 1024 ** 3,
+            diskSize: 20 * 1024 ** 3,
+            load1: 0.5,
+            load5: 0.4,
+            load15: 0.3,
+            rx: null,
+            tx: null,
+            uptime: 7200,
+          },
+          info: {
+            os: 'Debian 12',
+            kernel: 'Linux 6.1',
+            cpus: 2,
+            shell: 'bash',
+            updates: { total: 3, security: 0 },
+            hostname: 'db',
+          },
+        },
+      },
+    });
+    useUi.setState({ serverSelection: ['db'], focusedServer: 'db' });
+    renderView();
+    const metrics = screen.getByRole('region', { name: 'Показатели' });
+    expect(metrics).toHaveTextContent('Данные 3 ч назад');
+    // (toHaveTextContent folds the no-break spaces.)
+    expect(metrics).toHaveTextContent('CPU70% · 2 CPU');
+    expect(metrics).toHaveTextContent('RAM50% · 1.0 ГБ из 2.0 ГБ');
+    expect(metrics).toHaveTextContent('Диск /95%');
+    expect(metrics).toHaveTextContent('Обновления3 обновления');
+    expect(metrics).toHaveTextContent('ОСDebian 12');
+
+    act(() => useUi.setState({ serverSelection: ['stage'], focusedServer: 'stage' }));
+    expect(screen.getByRole('region', { name: 'Показатели' })).toHaveTextContent(
+      'нет — подключитесь к серверу',
+    );
+  });
+
+  it('the inspector’s «more» button opens the server menu', async () => {
+    useUi.setState({ serverSelection: ['web'], focusedServer: 'web' });
+    renderView();
+    const inspector = screen.getByRole('complementary', { name: 'Инспектор' });
+    await userEvent
+      .setup()
+      .click(within(inspector).getByRole('button', { name: 'Другие действия' }));
+    await waitFor(() => expect(menuLabels()).toContain('Дублировать'));
+    expect(menuLabels()).toContain('Удалить');
   });
 });

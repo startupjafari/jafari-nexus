@@ -56,7 +56,7 @@ export function MenuButton({
             return (
               <DropdownMenuLabel
                 key={i}
-                className="text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+                className="text-caption font-semibold tracking-wide text-muted-foreground uppercase"
               >
                 {entry.heading}
               </DropdownMenuLabel>
@@ -71,7 +71,9 @@ export function MenuButton({
             >
               {entry.icon ?? <span className="size-4" aria-hidden />}
               <span className="flex-1 truncate">{entry.label}</span>
-              {entry.hint && <span className="text-xs text-muted-foreground">{entry.hint}</span>}
+              {entry.hint && (
+                <span className="text-caption text-muted-foreground">{entry.hint}</span>
+              )}
             </DropdownMenuItem>
           );
         })}

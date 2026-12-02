@@ -19,7 +19,7 @@ export function PasteConfirm() {
         />
       }
     >
-      <p className="mb-2 text-[13px] text-muted-foreground">
+      <p className="mb-2 text-sm text-muted-foreground">
         Текст содержит перевод строки — shell может сразу выполнить команды.
       </p>
       {preview && (

@@ -234,3 +234,33 @@ async fn remote_tunnel_and_missing_password() {
     assert!(TcpStream::connect(("127.0.0.1", port)).await.is_err());
     server.stop();
 }
+
+#[tokio::test]
+async fn deleting_the_server_stops_its_tunnels_and_a_second_start_conflicts() {
+    let (_d, core) = core();
+    let server = TestServer::start(HOST_KEY_1, "pw").await;
+    let target = echo().await;
+    let port = free_port().await;
+    let id = trusted_tunnel(&core, &server, TunnelType::Local, port, target).await;
+    let mut ev = core.events().subscribe();
+    core.tunnels().start(&id, pw()).await.unwrap();
+    let err = core.tunnels().start(&id, pw()).await.unwrap_err();
+    assert_eq!(err.code(), "conflict", "one supervisor per tunnel");
+    wait(&mut ev, &id, TunnelState::Running).await;
+    assert_eq!(roundtrip(port, b"up").await, b"up");
+
+    let profile = core.list_tunnels().await.unwrap()[0].profile_id.clone();
+    core.delete_profile(profile).await.unwrap();
+    assert!(core.list_tunnels().await.unwrap().is_empty());
+    assert_eq!(core.tunnels().status(&id).state, TunnelState::Stopped);
+    assert!(
+        TcpStream::connect(("127.0.0.1", port)).await.is_err(),
+        "the deleted server's tunnel no longer listens"
+    );
+    let mut changed = false;
+    while let Ok(e) = ev.try_recv() {
+        changed |= matches!(e, CoreEvent::TunnelsChanged);
+    }
+    assert!(changed, "the UI reloads its tunnel list");
+    server.stop();
+}

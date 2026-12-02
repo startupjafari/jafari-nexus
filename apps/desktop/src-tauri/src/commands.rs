@@ -338,7 +338,7 @@ pub fn vault_lock(core: CoreState<'_>) -> SecretStatus {
 
 /// Secrets typed by the user for one connection attempt. They travel only
 /// UI → core and are wrapped at once; nothing returns them to the UI.
-#[derive(Debug, Default, serde::Deserialize)]
+#[derive(Default, serde::Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CredentialsInput {
     password: Option<String>,
@@ -346,6 +346,20 @@ pub struct CredentialsInput {
     jump_password: Option<String>,
     jump_passphrase: Option<String>,
     save_password: bool,
+}
+
+/// Redacted: says which secrets are present, never their values (T7).
+impl std::fmt::Debug for CredentialsInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let set = |s: &Option<String>| if s.is_some() { "***" } else { "None" };
+        f.debug_struct("CredentialsInput")
+            .field("password", &set(&self.password))
+            .field("passphrase", &set(&self.passphrase))
+            .field("jump_password", &set(&self.jump_password))
+            .field("jump_passphrase", &set(&self.jump_passphrase))
+            .field("save_password", &self.save_password)
+            .finish()
+    }
 }
 
 impl From<CredentialsInput> for SshCredentials {

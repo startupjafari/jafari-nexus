@@ -20,6 +20,13 @@ export function TerminalSettingsSection({
 }) {
   const [shells, setShells] = useState<ShellSpec[]>([]);
   const [fontFamily, setFontFamily] = useState(value.fontFamily);
+  // Saved from elsewhere (the other window, a reload): the field shows it.
+  const [savedFont, setSavedFont] = useState(value.fontFamily);
+  if (savedFont !== value.fontFamily) {
+    setSavedFont(value.fontFamily);
+    setFontFamily(value.fontFamily);
+  }
+  const commitFont = () => fontFamily !== value.fontFamily && onChange({ fontFamily });
   // Whether «Авто» means WebGL here: the core knows if GL is software (the
   // WebView masks the GPU). Asked here rather than from the terminal
   // registry, so the Settings window does not load the terminal.
@@ -33,18 +40,35 @@ export function TerminalSettingsSection({
   }, []);
   const glNow =
     softwareGl === null ? '' : softwareGl ? ' (сейчас: программный GL — DOM)' : ' (сейчас: WebGL)';
+  // A saved shell that is gone (uninstalled, another machine): shown as such,
+  // so the field is not blank and the user can pick another.
+  const missingShell =
+    value.defaultShell !== '' &&
+    shells.length > 0 &&
+    !shells.some((s) => s.id === value.defaultShell);
 
   return (
     <Section title="Терминал" subtitle="Шрифт, прокрутка, отрисовка и вставка">
-      <Row label="Shell по умолчанию" hint="Для новых локальных терминалов">
+      <Row
+        label="Shell по умолчанию"
+        hint={
+          missingShell
+            ? `«${value.defaultShell}» не найден — новые терминалы не откроются, выберите другой`
+            : 'Для новых локальных терминалов'
+        }
+      >
         <Choice
           label="Shell по умолчанию"
-          className="min-w-56"
+          // Fixed: a long program path is cut, not the row widened.
+          className="w-56 max-w-full"
           value={value.defaultShell}
           onChange={(defaultShell) => onChange({ defaultShell })}
           options={[
             { value: '', label: `Системный (${shells[0]?.name ?? '—'})` },
             ...shells.map((s) => ({ value: s.id, label: `${s.name} — ${s.program}` })),
+            ...(missingShell
+              ? [{ value: value.defaultShell, label: `${value.defaultShell} (не найден)` }]
+              : []),
           ]}
         />
       </Row>
@@ -60,11 +84,14 @@ export function TerminalSettingsSection({
       <Row label="Шрифт" hint="CSS font-family; пусто — встроенный моноширинный набор">
         <TextInput
           aria-label="Шрифт"
-          className="w-64"
+          className="w-56 max-w-full"
           value={fontFamily}
           placeholder="JetBrains Mono, monospace"
           onChange={(e) => setFontFamily(e.target.value)}
-          onBlur={() => fontFamily !== value.fontFamily && onChange({ fontFamily })}
+          onBlur={commitFont}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') commitFont();
+          }}
         />
       </Row>
       <Row
@@ -83,7 +110,7 @@ export function TerminalSettingsSection({
       <Row label="Отрисовка" hint={`Авто: WebGL, если есть видеоускорение${glNow}`}>
         <Choice<TerminalRenderer>
           label="Отрисовка"
-          className="min-w-40"
+          className="w-40"
           value={value.renderer}
           onChange={(renderer) => onChange({ renderer })}
           options={[
@@ -146,16 +173,16 @@ export function NumberInput({
     if (next !== value) onCommit(next);
   };
   return (
-    // A form field's height (`--control-lg`); focus is one 2 px ring around the
+    // A form field's height (`--h-md`); focus is one 2 px ring around the
     // whole stepper (its input draws none), as the desktop fields have.
-    <div className="flex h-(--control-lg) items-center rounded-xl border border-input bg-background transition-colors focus-within:border-ring focus-within:outline-2 focus-within:-outline-offset-1 focus-within:outline-ring hover:border-ring/50 dark:bg-input/30">
+    <div className="flex h-(--h-md) shrink-0 items-center rounded-lg border border-input bg-background transition-colors focus-within:border-ring focus-within:outline-2 focus-within:-outline-offset-1 focus-within:outline-ring hover:border-ring/50 dark:bg-input/30">
       <button
         type="button"
         tabIndex={-1}
         aria-label={`${label}: меньше`}
         disabled={value <= min}
         onClick={() => stepBy(-1)}
-        className="flex h-full w-8 items-center justify-center rounded-l-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
+        className="flex h-full w-8 items-center justify-center rounded-l-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
       >
         <Minus size={16} />
       </button>
@@ -184,7 +211,7 @@ export function NumberInput({
         aria-label={`${label}: больше`}
         disabled={value >= max}
         onClick={() => stepBy(1)}
-        className="flex h-full w-8 items-center justify-center rounded-r-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
+        className="flex h-full w-8 items-center justify-center rounded-r-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
       >
         <Plus size={16} />
       </button>

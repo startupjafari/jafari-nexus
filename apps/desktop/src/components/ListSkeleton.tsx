@@ -12,7 +12,7 @@ export function ListSkeleton({ rows = 3, className }: { rows?: number; className
       {Array.from({ length: rows }, (_, i) => (
         <div
           key={i}
-          className="flex items-center gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-foreground/10"
+          className="flex items-center gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-border"
         >
           <Skeleton className="size-10 rounded-xl" />
           <div className="flex flex-1 flex-col gap-2">

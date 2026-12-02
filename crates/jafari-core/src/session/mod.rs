@@ -349,7 +349,11 @@ impl SessionManager {
         Ok(out)
     }
 
+    /// Resizes the terminal (local PTY, SSH `window-change`). The size is
+    /// checked here for every backend: an SSH session that is (re)connecting
+    /// stores it for its next PTY request without passing it through the PTY.
     pub async fn resize(&self, id: &str, cols: u16, rows: u16) -> CoreResult<()> {
+        jafari_pty::validate_size(cols, rows).map_err(local::pty_error)?;
         let (reply, rx) = oneshot::channel();
         self.send(id, Command::Resize { cols, rows, reply }).await?;
         rx.await

@@ -322,6 +322,20 @@ describe('DataTable', () => {
     expect(selection()).toEqual(['r2']);
   });
 
+  it('an end-aligned column is a number column: right, tabular figures, header alike', () => {
+    render(<Table rows={ROWS} />);
+    const sizeCell = within(rowOf('a')).getAllByRole('gridcell')[1]!.firstElementChild!;
+    expect(sizeCell.className).toContain('text-right');
+    expect(sizeCell.className).toContain('tabular-nums');
+    const nameCell = within(rowOf('a')).getAllByRole('gridcell')[0]!.firstElementChild!;
+    expect(nameCell.className).not.toContain('tabular-nums');
+    // A sortable header lines its text up with the cells: reversed row, text at the end.
+    expect(within(header('Размер')).getByRole('button').className).toContain('flex-row-reverse');
+    // Header and body follow the type roles (styles/tokens.css).
+    expect(header('Имя').parentElement!.className).toContain('text-caption');
+    expect(grid().className).toContain('text-body');
+  });
+
   it('zebra stripes alternate rows', () => {
     render(<Table rows={many(4)} zebra />);
     expect(rowOf('r1').className).toContain('bg-muted/40');

@@ -3,6 +3,8 @@ import { mockIPC } from '@tauri-apps/api/mocks';
 import type { SessionInfo, TransferInfo, TunnelStatus } from '@jafari-terminal/shared-types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import type { Sample } from '../features/metrics/parse';
+import { useMetrics } from '../features/metrics/store';
 import { addSftpTab, addTab, EMPTY, type LayoutState } from '../features/workspace/layout';
 import { useBroadcast } from '../stores/broadcast';
 import { useFiles } from '../stores/files';
@@ -70,6 +72,7 @@ describe('status bar', () => {
     useStatusBar.setState({ visible: true });
     useLayout.setState({ layout: EMPTY });
     useSessions.setState({ sessions: {} });
+    useMetrics.setState({ bySession: {} });
     useTunnels.setState({ tunnels: [{ id: 't0' } as never], statuses: {} });
     useFiles.setState({ transfers: {}, views: {}, transfersOpen: false });
     useBroadcast.setState({ ids: [], picking: false });
@@ -126,7 +129,7 @@ describe('status bar', () => {
     render(<StatusBar />);
     const button = screen.getByRole('button', { name: /Передачи: 2/ });
     // (80 + 150) of (100 + 300) bytes.
-    expect(button.textContent).toBe('Передачи: 2 · 57\u00a0%');
+    expect(button.textContent).toBe('Передачи: 2 · 57%');
     fireEvent.click(button);
     // The SFTP tab carrying them comes forward with its queue unfolded.
     expect(useLayout.getState().layout.activeTab).toBe('sftp1');
@@ -139,6 +142,70 @@ describe('status bar', () => {
     render(<StatusBar />);
     fireEvent.click(screen.getByRole('button', { name: /BROADCAST/ }));
     expect(useBroadcast.getState().picking).toBe(true);
+  });
+
+  it('shows the connected SSH tab’s chips; numbers past STALE_MS are dimmed with their age', () => {
+    const metricsAt = (at: number) => {
+      const sample: Sample = {
+        at,
+        cpu: 69.6,
+        mem: 91,
+        memUsed: 1,
+        memTotal: 2,
+        disk: 10,
+        diskUsed: 1,
+        diskSize: 10,
+        load1: 1,
+        load5: 1,
+        load15: 1,
+        rx: 0,
+        tx: 0,
+        uptime: 60,
+      };
+      useMetrics.setState({
+        bySession: {
+          s1: {
+            samples: [sample],
+            raw: null,
+            info: null,
+            rttMs: 20,
+            failed: false,
+            checkedAt: at,
+            top: null,
+          },
+        },
+      });
+    };
+    useSessions.setState({ sessions: { s1: ssh('s1') } });
+    useLayout.setState({ layout: withSession('s1') });
+    metricsAt(Date.now());
+    const { unmount } = render(<StatusBar />);
+    const chips = screen.getByRole('group', { name: 'Показатели сервера' });
+    // The same rounding and levels as everywhere: 69.6 reads «70%», amber; 91 — red.
+    expect(within(chips).getByRole('button', { name: /^CPU: 70%/ })).toHaveAttribute(
+      'data-level',
+      'warn',
+    );
+    expect(within(chips).getByRole('button', { name: /^RAM: 91%/ })).toHaveAttribute(
+      'data-level',
+      'crit',
+    );
+    unmount();
+
+    metricsAt(Date.now() - 60_000);
+    render(<StatusBar />);
+    const old = screen.getByRole('group', { name: 'Показатели сервера, данные 1 мин назад' });
+    expect(old).toHaveAttribute('data-stale', 'true');
+    expect(
+      within(old).getByRole('button', { name: /^CPU: 70% · данные 1 мин назад/ }),
+    ).toBeTruthy();
+  });
+
+  it('not connected or a local shell: no chips', () => {
+    useSessions.setState({ sessions: { s1: ssh('s1', { state: 'reconnecting' }) } });
+    useLayout.setState({ layout: withSession('s1') });
+    render(<StatusBar />);
+    expect(screen.queryByRole('group', { name: /Показатели сервера/ })).toBeNull();
   });
 
   it('asks the core for tunnel states once when it knows none', async () => {

@@ -111,6 +111,7 @@ dependencies = [
  "blake2",
  "cpufeatures",
  "password-hash",
+ "zeroize",
 ]
 
 [[package]]
@@ -2360,41 +2361,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "jafari-terminal-cli"
-version = "0.1.0"
-dependencies = [
- "clap",
- "crossterm",
- "jafari-core",
- "jafari-ssh",
- "rpassword",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "jafari-terminal-desktop"
-version = "0.1.0"
-dependencies = [
- "jafari-core",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-notification",
- "tauri-plugin-single-instance",
- "tauri-plugin-window-state",
- "tempfile",
- "tokio",
- "tracing",
- "uuid",
-]
-
-[[package]]
 name = "jafari-pty"
 version = "0.1.0"
 dependencies = [
@@ -2472,6 +2438,41 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "ts-rs",
+ "uuid",
+]
+
+[[package]]
+name = "jafari-terminal-cli"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "crossterm",
+ "jafari-core",
+ "jafari-ssh",
+ "rpassword",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "jafari-terminal-desktop"
+version = "0.1.0"
+dependencies = [
+ "jafari-core",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-notification",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-window-state",
+ "tempfile",
+ "tokio",
+ "tracing",
  "uuid",
 ]
 

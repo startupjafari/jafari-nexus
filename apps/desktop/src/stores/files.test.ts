@@ -136,6 +136,23 @@ describe('one browser per SFTP tab', () => {
     expect(v.error).toBeTruthy();
   });
 
+  it('a transfer that finished before the upload reply is not set back to queued', async () => {
+    mockIPC(async (cmd, args) => {
+      const a = (args ?? {}) as Record<string, unknown>;
+      if (cmd === 'sftp_open') return { id: 'b1', sessionId: a.sessionId, home: '/srv' };
+      if (cmd === 'transfer_upload') {
+        // The core's events outrun the command reply for a small file.
+        useFiles.getState().applyTransfer(transfer('done', { id: 'up1', direction: 'upload' }));
+        return [transfer('queued', { id: 'up1', direction: 'upload', attempts: 0 })];
+      }
+      if (cmd === 'sftp_list' || cmd === 'local_list') return [];
+      return null;
+    });
+    await useFiles.getState().open('t1', 's1');
+    await useFiles.getState().copy('t1', 'local', ['/home/me/a.txt']);
+    expect(useFiles.getState().transfers.up1?.state).toBe('done');
+  });
+
   it('routes transfer updates to the tab that owns the browser', async () => {
     const files = useFiles.getState();
     await files.open('t1', 's1');

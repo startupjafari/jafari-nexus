@@ -155,10 +155,17 @@ impl TunnelManager {
             stop: stop_rx,
             ctx: self.ctx.clone(),
         };
+        let status = status_rx.borrow().clone();
+        // Checked again under the same lock as the insert: two starts racing
+        // (double click, a prompt's retry) must not leave an orphan supervisor
+        // holding the port behind the one in the map.
+        let mut map = self.lock();
+        if map.get(id).is_some_and(|r| !r.0.task.is_finished()) {
+            return Err(CoreError::Conflict("the tunnel is already running".into()));
+        }
         sup.publish();
         let task = tokio::spawn(sup.run());
-        let status = status_rx.borrow().clone();
-        self.lock().insert(
+        map.insert(
             id.to_owned(),
             RunningRef(Running {
                 stop: stop_tx,
@@ -174,7 +181,17 @@ impl TunnelManager {
         let running = self.lock().remove(id);
         if let Some(r) = running {
             let _ = r.0.stop.send(true);
-            let _ = tokio::time::timeout(Duration::from_secs(5), r.0.task).await;
+            let mut task = r.0.task;
+            // A supervisor stuck in a slow goodbye is cancelled: dropping its
+            // tunnel closes the port (jafari_tunnels::Tunnel aborts on drop),
+            // so "stopped" is true when this returns.
+            if tokio::time::timeout(Duration::from_secs(5), &mut task)
+                .await
+                .is_err()
+            {
+                task.abort();
+                let _ = task.await;
+            }
         }
         let s = stopped(id);
         self.ctx.events.publish(CoreEvent::TunnelChanged {

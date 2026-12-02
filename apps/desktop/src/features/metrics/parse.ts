@@ -5,6 +5,20 @@
  * nothing is logged.
  */
 
+/** Cumulative byte counters of one network interface. */
+export interface NetCounters {
+  rx: number;
+  tx: number;
+}
+
+/**
+ * Two probes further apart than this are not compared: after a pause (window
+ * hidden, another tab active, the session reconnected) the next CPU and
+ * network values would be an average over minutes or hours, shown as «now».
+ * The first probe after such a gap has no rate (null, «—»), like the first one.
+ */
+export const MAX_RATE_GAP_MS = 30_000;
+
 /** Cumulative counters of one metrics probe; rates come from two of them. */
 export interface RawSample {
   /** ms since epoch, when the output arrived. */
@@ -18,12 +32,17 @@ export interface RawSample {
   mem: { total: number; available: number } | null;
   /** Root file system, bytes; `pct` is df's own Capacity. */
   disk: { size: number; used: number; avail: number; pct: number; mount: string } | null;
-  /** Bytes received / sent by every interface but `lo`. */
-  net: { rx: number; tx: number } | null;
+  /**
+   * Bytes received / sent, summed over `ifaces`: every interface but loopback
+   * and container/VM plumbing (`veth*`, `docker0`, `br-*`, `virbr*`…), whose
+   * traffic is counted again on the real interface.
+   */
+  net: { rx: number; tx: number; ifaces: Record<string, NetCounters> } | null;
 }
 
 /** One point of the 15-minute history: what the chips show. */
 export interface Sample {
+  /** When the probe's output arrived (ms since epoch): the age of every value below. */
   at: number;
   /** Percent of CPU time busy since the previous probe. */
   cpu: number | null;
@@ -82,8 +101,9 @@ export function sections(output: string): Map<string, string[]> {
   return out;
 }
 
+/** A number, or null: an empty or blank field is missing data, never 0. */
 const num = (s: string | undefined): number | null => {
-  if (s === undefined) return null;
+  if (s === undefined || s.trim() === '') return null;
   const n = Number(s);
   return Number.isFinite(n) ? n : null;
 };
@@ -97,30 +117,37 @@ function parseLoad(lines: string[] | undefined): RawSample['load'] {
 function parseCpu(lines: string[] | undefined): RawSample['cpu'] {
   const f = lines?.[0]?.trim().split(/\s+/) ?? [];
   if (f[0] !== 'cpu') return null;
-  // user nice system idle iowait irq softirq steal (guest is inside user).
-  const v = f.slice(1, 9).map((x) => num(x) ?? 0);
-  if (v.length < 4) return null;
-  const total = v.reduce((a, b) => a + b, 0);
-  const idle = (v[3] ?? 0) + (v[4] ?? 0);
+  // user nice system idle [iowait irq softirq steal] — older kernels print
+  // fewer columns; guest and guest_nice are already inside user and nice.
+  const v = f.slice(1, 9).map((x) => num(x));
+  if (v.length < 4 || v.slice(0, 4).some((x) => x === null)) return null;
+  const n = v.map((x) => x ?? 0);
+  const total = n.reduce((a, b) => a + b, 0);
+  const idle = n[3]! + (n[4] ?? 0);
   return total > 0 ? { idle, total } : null;
 }
 
 function parseMem(lines: string[] | undefined): RawSample['mem'] {
-  let total: number | null = null;
-  let available: number | null = null;
+  const kb: Record<string, number> = {};
   for (const line of lines ?? []) {
-    const m = /^(MemTotal|MemAvailable):\s+(\d+)/.exec(line);
-    if (!m) continue;
-    const kb = Number(m[2]) * 1024;
-    if (m[1] === 'MemTotal') total = kb;
-    else available = kb;
+    const m = /^(MemTotal|MemFree|MemAvailable|Buffers|Cached):\s+(\d+)/.exec(line);
+    if (m) kb[m[1]!] = Number(m[2]) * 1024;
   }
-  return total && available !== null ? { total, available } : null;
+  const total = kb.MemTotal;
+  if (!total) return null;
+  // MemAvailable (Linux ≥ 3.14) is what programs can still get without
+  // swapping. MemFree alone ignores the page cache and shows every healthy
+  // host as full; older kernels get the classic free + buffers + cache.
+  const available =
+    kb.MemAvailable ??
+    (kb.MemFree !== undefined ? kb.MemFree + (kb.Buffers ?? 0) + (kb.Cached ?? 0) : undefined);
+  return available === undefined ? null : { total, available: Math.min(available, total) };
 }
 
 function parseDisk(lines: string[] | undefined): RawSample['disk'] {
-  // `df -P`: Filesystem 1024-blocks Used Available Capacity Mounted — counted
-  // from the end: a file system name may hold spaces.
+  // `df -Pk`: Filesystem 1024-blocks Used Available Capacity Mounted (`-k`
+  // pins the unit: plain `-P` prints 512-byte blocks under POSIXLY_CORRECT).
+  // Counted from the end: a file system name may hold spaces.
   const f = lines?.[lines.length - 1]?.trim().split(/\s+/) ?? [];
   if (f.length < 6) return null;
   const mount = f[f.length - 1]!;
@@ -132,15 +159,29 @@ function parseDisk(lines: string[] | undefined): RawSample['disk'] {
   return { size: size * 1024, used: used * 1024, avail: avail * 1024, pct, mount };
 }
 
+/**
+ * Interfaces whose traffic also crosses a real one: container veth pairs and
+ * bridges, libvirt/LXC/Kubernetes plumbing. Summing them would count a
+ * container's download twice (veth, then eth0).
+ */
+const VIRTUAL_IFACE =
+  /^(veth|docker\d|br-|virbr|vnet|cni|flannel|cali|vxlan|kube-|lxcbr|lxc|podman|tunl0$)/;
+
+/** Whether `/proc/net/dev` interface `name` counts towards the host's traffic. */
+export function countsTowardsTraffic(name: string): boolean {
+  return name !== 'lo' && !VIRTUAL_IFACE.test(name);
+}
+
 function parseNet(lines: string[] | undefined): RawSample['net'] {
   let rx = 0;
   let tx = 0;
+  const ifaces: Record<string, NetCounters> = {};
   let seen = false;
   for (const line of lines ?? []) {
     const colon = line.indexOf(':');
     if (colon < 0) continue;
     const name = line.slice(0, colon).trim();
-    if (name === 'lo' || name.includes('|')) continue;
+    if (!name || name.includes('|') || !countsTowardsTraffic(name)) continue;
     const f = line
       .slice(colon + 1)
       .trim()
@@ -148,11 +189,12 @@ function parseNet(lines: string[] | undefined): RawSample['net'] {
     const r = num(f[0]);
     const t = num(f[8]);
     if (r === null || t === null) continue;
+    ifaces[name] = { rx: r, tx: t };
     rx += r;
     tx += t;
     seen = true;
   }
-  return seen ? { rx, tx } : null;
+  return seen ? { rx, tx, ifaces } : null;
 }
 
 /** The counters in one `metrics` probe's output. */
@@ -172,21 +214,55 @@ export function parseMetrics(output: string, at: number): RawSample {
 
 const clampPct = (n: number) => Math.min(100, Math.max(0, n));
 
+/**
+ * Whether rates may be computed from `prev` to `cur`: the previous probe is
+ * recent (`MAX_RATE_GAP_MS`) and the host has not rebooted in between (every
+ * counter restarted at zero).
+ */
+export function comparable(cur: RawSample, prev: RawSample | null): prev is RawSample {
+  if (!prev) return false;
+  const dt = cur.at - prev.at;
+  if (!(dt > 0) || dt > MAX_RATE_GAP_MS) return false;
+  return !(cur.uptime !== null && prev.uptime !== null && cur.uptime < prev.uptime);
+}
+
+/**
+ * Bytes per second over interfaces present in both probes. A counter that went
+ * backwards — the interface was re-created, or a 32-bit counter wrapped (the
+ * two look the same) — makes this point unknown rather than a fake spike; an
+ * interface that just appeared has no baseline and waits for the next probe.
+ */
+function netRates(cur: RawSample, prev: RawSample, dt: number): NetCounters | null {
+  if (!cur.net || !prev.net) return null;
+  let rx = 0;
+  let tx = 0;
+  let shared = 0;
+  for (const [name, c] of Object.entries(cur.net.ifaces)) {
+    const p = prev.net.ifaces[name];
+    if (!p) continue;
+    if (c.rx < p.rx || c.tx < p.tx) return null;
+    rx += c.rx - p.rx;
+    tx += c.tx - p.tx;
+    shared += 1;
+  }
+  return shared > 0 ? { rx: rx / dt, tx: tx / dt } : null;
+}
+
 /** The chip values of `cur`; CPU and network rates need the previous probe. */
 export function toSample(cur: RawSample, prev: RawSample | null): Sample {
   let cpu: number | null = null;
-  if (cur.cpu && prev?.cpu) {
-    const total = cur.cpu.total - prev.cpu.total;
-    const idle = cur.cpu.idle - prev.cpu.idle;
-    if (total > 0) cpu = clampPct(((total - idle) / total) * 100);
-  }
   let rx: number | null = null;
   let tx: number | null = null;
-  const dt = prev ? (cur.at - prev.at) / 1000 : 0;
-  // Counters that went backwards: an interface reset — skip one point.
-  if (cur.net && prev?.net && dt > 0 && cur.net.rx >= prev.net.rx && cur.net.tx >= prev.net.tx) {
-    rx = (cur.net.rx - prev.net.rx) / dt;
-    tx = (cur.net.tx - prev.net.tx) / dt;
+  if (comparable(cur, prev)) {
+    if (cur.cpu && prev.cpu) {
+      const total = cur.cpu.total - prev.cpu.total;
+      const idle = cur.cpu.idle - prev.cpu.idle;
+      // Some kernels let iowait step back a little: no point beats a fake 100 %.
+      if (total > 0 && idle >= 0 && idle <= total) cpu = clampPct(((total - idle) / total) * 100);
+    }
+    const rates = netRates(cur, prev, (cur.at - prev.at) / 1000);
+    rx = rates?.rx ?? null;
+    tx = rates?.tx ?? null;
   }
   const memUsed = cur.mem ? cur.mem.total - cur.mem.available : null;
   return {
@@ -207,18 +283,25 @@ export function toSample(cur: RawSample, prev: RawSample | null): Sample {
   };
 }
 
-/** Pending updates from update-notifier's text («12 updates can be applied…»). */
+/**
+ * Pending updates from update-notifier's text: «12 updates can be applied
+ * immediately. 5 of these updates are standard security updates.» (older:
+ * «12 packages can be updated. 5 updates are security updates.»). Lines about
+ * Ubuntu Pro / ESM («7 additional security updates can be applied with ESM
+ * Apps») are not installable without a subscription and are not counted.
+ */
 function parseUpdates(lines: string[] | undefined): HostInfo['updates'] {
   if (!lines?.length) return null;
   let total: number | null = null;
-  let security = 0;
+  let security: number | null = null;
   for (const line of lines) {
+    if (/\b(esm|additional)\b/i.test(line)) continue;
     const n = num(/(\d+)/.exec(line)?.[1]);
     if (n === null) continue;
-    if (/security/i.test(line)) security = n;
+    if (/security/i.test(line)) security ??= n;
     else if (total === null && /(update|package)/i.test(line)) total = n;
   }
-  return total === null ? null : { total, security };
+  return total === null ? null : { total, security: Math.min(security ?? 0, total) };
 }
 
 /** What one `info` probe tells. */

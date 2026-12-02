@@ -358,7 +358,11 @@ export const useFiles = create<FilesState>((set, get) => {
           from === 'local'
             ? await api.transferUpload(b.id, paths, v.remote.path, policy)
             : await api.transferDownload(b.id, paths, v.local.path, policy);
-        queued.forEach((t) => get().applyTransfer(t));
+        // Events are the truth: a small file may already be running or done
+        // by the time this reply arrives, and its «queued» copy must not win.
+        queued.forEach((t) => {
+          if (!get().transfers[t.id]) get().applyTransfer(t);
+        });
         if (queued.length === 0) toast.info('Нечего передавать');
       } catch (e) {
         fail(tabId, e);

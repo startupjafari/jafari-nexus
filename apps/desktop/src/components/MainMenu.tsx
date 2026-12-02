@@ -122,7 +122,7 @@ function Entries({
           <>
             <span className="min-w-0 flex-1 truncate">{e.label}</span>
             {chord && (
-              <span className="ml-auto pl-6 text-xs text-muted-foreground">
+              <span className="ml-auto pl-6 text-caption text-muted-foreground">
                 {formatChord(chord)}
               </span>
             )}

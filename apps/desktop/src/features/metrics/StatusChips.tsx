@@ -15,9 +15,11 @@ import {
   type ChipId,
   type ChipView,
 } from './chips';
+import { ago, isStale } from './format';
 import { MetricPanel } from './MetricPopover';
 import { Sparkline, SPARK_SLOTS } from './Sparkline';
 import { latest, useMetrics } from './store';
+import { useNow } from './summary';
 import './metrics.css';
 
 /** One chip's box; the measuring copies use it too, so widths match. */
@@ -74,7 +76,13 @@ export function StatusChips({
   const enabled = useStatusBar((s) => s.chips);
   const m = useMetrics((s) => s.bySession[sessionId]);
   const sample = m?.failed ? null : latest(m);
-  const views = enabled.map((id) => chipView(id, sample, m?.info ?? null, m?.raw?.disk?.mount));
+  const now = useNow();
+  // The probe stopped answering (a hung channel): the last numbers stay, dimmed, with their age.
+  const stale = sample !== null && isStale(sample.at, now);
+  const views = enabled.map((id) => {
+    const v = chipView(id, sample, m?.info ?? null, m?.raw?.disk?.mount);
+    return stale ? { ...v, tip: `${v.tip} · данные ${ago(sample.at, now)}` } : v;
+  });
   const spark = (m?.samples ?? []).slice(-SPARK_SLOTS).map((s) => s.cpu);
 
   const measure = useRef<HTMLDivElement>(null);
@@ -132,8 +140,11 @@ export function StatusChips({
     <TooltipProvider delayDuration={300}>
       <div
         role="group"
-        aria-label="Показатели сервера"
-        className="relative flex items-center gap-1"
+        aria-label={
+          stale ? `Показатели сервера, данные ${ago(sample.at, now)}` : 'Показатели сервера'
+        }
+        data-stale={stale || undefined}
+        className={cn('relative flex items-center gap-1', stale && 'opacity-60')}
         {...menu}
       >
         {shown.map((v) => (

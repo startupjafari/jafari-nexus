@@ -74,6 +74,27 @@ export function SftpTabView({ tab }: { tab: SftpTab }) {
     void useFiles.getState().open(tab.id, tab.sessionId);
   }, [tab.id, tab.sessionId, connected]);
 
+  // The SSH session dropped and came back (a new connection): the old SFTP
+  // channel died with it, so reopen it on the new one instead of waiting
+  // for the next action to fail.
+  const hasBrowser = !!view.browser;
+  const hasSession = !!session;
+  const wasDown = useRef(false);
+  useEffect(() => {
+    if (!hasBrowser || !hasSession) {
+      wasDown.current = false;
+      return;
+    }
+    if (!connected) {
+      wasDown.current = true;
+      return;
+    }
+    if (wasDown.current) {
+      wasDown.current = false;
+      void useFiles.getState().reopen(tab.id);
+    }
+  }, [tab.id, hasBrowser, hasSession, connected]);
+
   // Files dropped from the OS onto this tab's remote panel are uploaded.
   useEffect(() => {
     let unlisten: (() => void) | undefined;

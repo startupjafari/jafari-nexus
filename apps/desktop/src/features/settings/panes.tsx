@@ -19,7 +19,7 @@ import {
   WINDOW_CHROME_RESTART,
   windowChromeHint,
 } from '../../layouts/windowChrome';
-import { useSettings } from '../../stores/settings';
+import { useSettings, type SettingsPatch } from '../../stores/settings';
 import { toast } from '../../stores/toasts';
 import { HotkeysSection } from './HotkeysSection';
 import { KnownHostsSection } from './KnownHostsSection';
@@ -94,7 +94,7 @@ function WindowChromeRow({ value }: { value: WindowChrome }) {
 }
 
 /** Saves a change at once (settings have no «Apply»); a refusal is shown as a toast. */
-async function apply(patch: Partial<Settings>) {
+async function apply(patch: SettingsPatch) {
   try {
     await useSettings.getState().save(patch);
   } catch (e) {
@@ -176,7 +176,7 @@ export function SettingsPane({ id, settings }: { id: SettingsPaneId; settings: S
       return (
         <TerminalSettingsSection
           value={settings.terminal}
-          onChange={(patch) => apply({ terminal: { ...settings.terminal, ...patch } })}
+          onChange={(terminal) => apply({ terminal })}
         />
       );
     case 'hotkeys':
@@ -197,7 +197,7 @@ export function SettingsPane({ id, settings }: { id: SettingsPaneId; settings: S
       return (
         <LogsSection
           value={settings.sessionLogging}
-          onChange={(patch) => apply({ sessionLogging: { ...settings.sessionLogging, ...patch } })}
+          onChange={(sessionLogging) => apply({ sessionLogging })}
         />
       );
   }

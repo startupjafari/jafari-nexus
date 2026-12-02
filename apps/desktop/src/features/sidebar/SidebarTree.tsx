@@ -45,10 +45,18 @@ export interface RowAdd {
 export interface SidebarTreeProps {
   label: string;
   rows: readonly SidebarRow[];
-  /** The selected row (the tree's own selection). */
+  /**
+   * The row picked in the tree (click, arrows), or null: then the current
+   * place is the selection. One row is highlighted — this one, else `current`.
+   */
   selected: string | null;
   /** The row standing for what the main area shows (`aria-current`). */
   current: string | null;
+  /**
+   * The keyboard focus went to another part of the window (not a menu the
+   * tree opened, not another app): the sidebar drops its own pick then.
+   */
+  onLeave?: () => void;
   onSelect: (row: SidebarRow, how: SelectHow) => void;
   /** Enter, or a double click on a row without children. */
   onActivate: (row: SidebarRow) => void;
@@ -127,6 +135,7 @@ export function SidebarTree({
   rows,
   selected,
   current,
+  onLeave,
   onSelect,
   onActivate,
   onToggle,
@@ -142,7 +151,11 @@ export function SidebarTree({
   const typed = useRef({ text: '', at: Number.NEGATIVE_INFINITY });
   const lastPointer = useRef(Number.NEGATIVE_INFINITY);
   const [drop, setDrop] = useState<Drop | null>(null);
-  const index = rows.findIndex((r) => r.key === selected);
+  // One highlighted row: the pick, else the current place (a pick that is no
+  // longer listed — filtered out, deleted — gives way to it too).
+  const picked = selected !== null && rows.some((r) => r.key === selected) ? selected : null;
+  const active = picked ?? current;
+  const index = active === null ? -1 : rows.findIndex((r) => r.key === active);
   const domId = (i: number) => `${uid}-row${i}`;
 
   const select = (i: number, how: SelectHow) => {
@@ -310,8 +323,16 @@ export function SidebarTree({
         // Tabbing in lands on the current place (or the first row); a click picks its own.
         if (e.target !== e.currentTarget || index >= 0 || rows.length === 0) return;
         if (e.timeStamp - lastPointer.current < POINTER_FOCUS_MS) return;
-        const at = rows.findIndex((r) => r.key === current);
-        onSelect(rows[at >= 0 ? at : 0]!, 'move');
+        onSelect(rows[0]!, 'move');
+      }}
+      onBlur={(e) => {
+        const to = e.relatedTarget;
+        if (to instanceof Node && e.currentTarget.contains(to)) return;
+        // A menu drawn in the page (Windows) is the tree's own; with no new
+        // target the window lost the focus (another app, a native menu).
+        if (to instanceof Element && to.closest('[role="menu"]')) return;
+        if (!to && !document.hasFocus()) return;
+        onLeave?.();
       }}
       onContextMenu={(e) => onContextMenu(e, null)}
       onDragLeave={(e) => {
@@ -324,7 +345,7 @@ export function SidebarTree({
       {rows.map((row, i) => {
         const n = row.node;
         const isSection = n.kind === 'section';
-        const isSelected = row.key === selected;
+        const isActive = i === index;
         const isCurrent = row.key === current;
         const target = drop?.key === row.key ? drop.place : null;
         const draggable = n.kind === 'group' || rowProfile(row) !== null;
@@ -339,7 +360,7 @@ export function SidebarTree({
             aria-posinset={row.pos}
             aria-setsize={row.size}
             aria-expanded={row.expandable ? row.expanded : undefined}
-            aria-selected={isSelected}
+            aria-selected={isActive}
             aria-current={isCurrent ? 'page' : undefined}
             aria-label={row.label}
             aria-description={row.status?.text}
@@ -348,7 +369,7 @@ export function SidebarTree({
             draggable={draggable || undefined}
             title={
               profile
-                ? `${profile.username}@${profile.host}${row.status ? ` — ${row.status.text}` : ''}`
+                ? `${row.label} — ${profile.username}@${profile.host}${row.status ? ` — ${row.status.text}` : ''}`
                 : undefined
             }
             onClick={() => onSelect(row, 'click')}
@@ -370,12 +391,14 @@ export function SidebarTree({
                 : n.kind === 'add'
                   ? 'text-muted-foreground hover:text-foreground'
                   : 'text-foreground',
-              isCurrent && !isSection && 'font-medium text-primary',
-              isCurrent && !isSelected && 'bg-primary/10',
-              !isSelected && !isCurrent && 'hover:bg-muted',
-              isSelected && 'bg-foreground/[0.07] group-focus/tree:bg-primary/15',
-              isSelected &&
-                'group-focus-visible/tree:outline group-focus-visible/tree:outline-1 group-focus-visible/tree:-outline-offset-1 group-focus-visible/tree:outline-primary',
+              // Exactly one highlighted row (the pick, else the current
+              // place); hover is grey and the keyboard focus is a ring, so
+              // neither reads as a second current row.
+              isActive
+                ? cn('bg-primary/10 text-primary', !isSection && 'font-medium')
+                : 'hover:bg-muted',
+              isActive &&
+                'group-focus-visible/tree:outline group-focus-visible/tree:outline-2 group-focus-visible/tree:-outline-offset-2 group-focus-visible/tree:outline-ring',
               target === 'into' && 'bg-primary/15 ring-1 ring-primary ring-inset',
               target === 'before' && 'shadow-[inset_0_2px_0_var(--primary)]',
               target === 'after' && 'shadow-[inset_0_-2px_0_var(--primary)]',
@@ -404,7 +427,10 @@ export function SidebarTree({
               </span>
               <RowIcon row={row} />
             </span>
-            <span className="min-w-0 flex-1 truncate">{row.label}</span>
+            {/* A cut name shows in full on hover (a server row's tooltip has it too). */}
+            <span className="min-w-0 flex-1 truncate" title={profile ? undefined : row.label}>
+              {row.label}
+            </span>
             {row.status && (
               <span
                 aria-hidden
@@ -434,9 +460,9 @@ export function SidebarTree({
                 }}
                 onDoubleClick={(e) => e.stopPropagation()}
                 className={cn(
-                  'grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground opacity-0 transition-[opacity,color,background-color] hover:bg-foreground/[0.07] hover:text-foreground focus-visible:opacity-100',
+                  'grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground opacity-0 transition-[opacity,color,background-color] hover:bg-foreground/10 hover:text-foreground focus-visible:opacity-100',
                   'group-focus-within/row:opacity-100 group-hover/row:opacity-100',
-                  isSelected && 'opacity-100',
+                  isActive && 'opacity-100',
                 )}
               >
                 <Plus className="size-4" aria-hidden />

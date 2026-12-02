@@ -115,22 +115,32 @@ export function SettingsWindow() {
 
   const label = paneLabel(pane);
   return (
-    <div className={cn('flex h-full bg-background', isMac ? 'flex-col' : 'flex-row')}>
+    <div className={cn('flex h-full min-h-0 bg-background', isMac ? 'flex-col' : 'flex-row')}>
       <PaneSwitcher pane={pane} onSelect={(p) => show(p)} />
-      <div
-        ref={content}
-        id="settings-pane"
-        role="tabpanel"
-        aria-labelledby={`settings-tab-${pane}`}
-        tabIndex={-1}
-        className="min-h-0 min-w-0 flex-1 overflow-auto focus:outline-none"
-      >
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {/* The pane's name stays put over its content; macOS shows it in the title bar. */}
+        {!isMac && (
+          <header className="flex h-(--h-lg) shrink-0 items-center border-b border-border px-5">
+            <h1 className="min-w-0 truncate text-lg font-semibold">{label}</h1>
+          </header>
+        )}
+        {/* The one scroll container: vertical only, nothing in a pane is wider than it. */}
         <div
-          className={cn('flex flex-col gap-5 px-4 py-4', isMac ? 'mx-auto max-w-2xl' : 'max-w-2xl')}
+          ref={content}
+          id="settings-pane"
+          role="tabpanel"
+          aria-labelledby={`settings-tab-${pane}`}
+          tabIndex={-1}
+          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto focus:outline-none"
         >
-          {/* macOS shows the pane's name in the title bar instead. */}
-          {!isMac && <h1 className="px-1 text-lg font-semibold">{label}</h1>}
-          {settings ? <SettingsPane id={pane} settings={settings} /> : <ListSkeleton rows={3} />}
+          <div
+            className={cn(
+              'flex flex-col gap-6 p-4 pb-6',
+              isMac ? 'mx-auto max-w-2xl' : 'max-w-2xl',
+            )}
+          >
+            {settings ? <SettingsPane id={pane} settings={settings} /> : <ListSkeleton rows={3} />}
+          </div>
         </div>
       </div>
       <Toasts />
@@ -195,7 +205,7 @@ function PaneSwitcher({
             className={cn(
               'font-medium transition-colors',
               vertical
-                ? 'flex h-(--control-md) shrink-0 items-center gap-2 rounded-lg px-2 text-left text-sm'
+                ? 'flex h-(--h-md) shrink-0 items-center gap-2 rounded-md px-2 text-left text-sm'
                 : 'flex min-w-16 flex-col items-center gap-1 rounded-md px-2 py-1 text-xs',
               active
                 ? vertical

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from './button';
-import { cn } from '../lib/utils';
+import { cn, titleIfTruncated } from '../lib/utils';
 
 export interface PageHeaderProps {
   title: ReactNode;
@@ -30,7 +30,14 @@ export interface PageHeaderProps {
 
 // Шапка страницы — самостоятельная горизонтальная полоса в том же визуальном языке,
 // что сайдбар: поверхность `bg-sidebar`, снизу разделительная линия. Внутри в одну
-// строку: [назад] [полоса] Заголовок(+описание) … справа: табы + действия.
+// строку: [назад] [полоса] Заголовок · описание … справа: табы + действия.
+//
+// Jafari Terminal: заголовок (`text-title`, 18/24) и описание (`text-caption`) стоят на одной
+// базовой линии, а не столбиком. Столбик из двух строк в полосе 40 px держался только на
+// `leading-tight` (22,5 px — мимо сетки) и упирался в линию шапки сверху и снизу; на полном
+// межстрочном он бы раздвинул полосу до 41 px. В строку заголовок всегда целиком по высоте,
+// а при нехватке ширины первым сжимается описание; заголовок получает многоточие, только
+// если не влез сам, и тогда показывает полный текст в подсказке.
 //
 // Полоса идёт вплотную к сайдбару и к верху области контента, без скругления и внешних
 // отступов. Если область контента задаёт свой padding (`p-6`), шапка с `bleed` гасит его
@@ -72,17 +79,27 @@ export function PageHeader({
           <ArrowLeft className="size-4" aria-hidden />
         </Button>
       )}
-      <div className="flex min-w-0 items-center gap-3">
+      {/* `flex-1`: блок заголовка забирает свободную ширину строки — в ней тянется описание;
+          действия от этого прижаты вправо. Перенос действий на вторую строку решает ширина
+          одного заголовка: описание в неё не входит (`w-0`) и просто сжимается первым. */}
+      <div className="flex min-w-0 flex-1 items-center gap-3">
         {/* Вертикальная полоса вместо иконки раздела: та же опора для заголовка, но без
             картинки, которая на каждой странице своя и спорит с иконкой того же раздела
-            в сайдбаре. */}
-        <span className="h-7 w-1 shrink-0 rounded-full bg-primary" aria-hidden />
-        {/* `leading-tight` — полоса шапки не должна расти: с обычной высотой строки
-            заголовок с подзаголовком добавляют к ней лишние ~6 px. */}
-        <div className="min-w-0">
-          <h1 className="truncate text-lg leading-tight font-semibold">{title}</h1>
+            в сайдбаре. Высота — строка заголовка. */}
+        <span className="h-6 w-1 shrink-0 rounded-full bg-primary" aria-hidden />
+        <div className="flex min-w-0 flex-1 items-baseline gap-2">
+          {/* `shrink-0` + `max-w-full`: сжимается описание, заголовок — только когда не
+              влез сам. */}
+          <h1 className="max-w-full shrink-0 truncate text-title" onMouseEnter={titleIfTruncated}>
+            {title}
+          </h1>
           {subtitle && (
-            <p className="truncate text-xs leading-tight text-muted-foreground">{subtitle}</p>
+            <p
+              className="w-0 min-w-0 flex-1 truncate text-caption text-muted-foreground"
+              onMouseEnter={titleIfTruncated}
+            >
+              {subtitle}
+            </p>
           )}
         </div>
       </div>

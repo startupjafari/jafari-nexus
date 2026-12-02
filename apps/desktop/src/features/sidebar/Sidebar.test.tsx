@@ -117,6 +117,52 @@ describe('Sidebar', () => {
     expect(useUi.getState()).toMatchObject({ view: 'terminals', selectedTunnel: 'pg' });
   });
 
+  it('lights exactly one row: the pick, else the current place; it follows the view', async () => {
+    const { tree, item } = await renderSidebar();
+    const lit = () =>
+      within(tree)
+        .getAllByRole('treeitem')
+        .filter(
+          (el) =>
+            el.getAttribute('aria-selected') === 'true' || el.className.includes('bg-primary/10'),
+        )
+        .map((el) => el.getAttribute('aria-label'));
+    expect(lit()).toEqual(['Терминалы']);
+
+    // A server picked in the terminals view: it alone is lit, not Терминалы too.
+    fireEvent.click(item('db'));
+    expect(lit()).toEqual(['db']);
+    expect(item('Терминалы')).toHaveAttribute('aria-current', 'page');
+
+    // The main area moves elsewhere (a tab, a hotkey): the highlight follows it.
+    act(() => useUi.getState().openServers(ALL_SERVERS));
+    expect(lit()).toEqual(['Все серверы']);
+    // Домой has no row: nothing is lit (the last tab closed goes there too).
+    act(() => useUi.getState().setView('home'));
+    expect(lit()).toEqual([]);
+    act(() => useUi.getState().setView('tunnels'));
+    expect(lit()).toEqual(['Туннели']);
+
+    // A click on a group shows it and lights only it.
+    fireEvent.click(item('Production'));
+    expect(lit()).toEqual(['Production']);
+    // A server of another group: the list widens to all servers, the server stays lit.
+    fireEvent.click(item('stage'));
+    expect(useUi.getState().serversScope).toEqual(ALL_SERVERS);
+    expect(lit()).toEqual(['stage']);
+
+    // The focus leaves the tree for the window's content: back to the current place.
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    try {
+      act(() => tree.focus());
+      act(() => outside.focus());
+      expect(lit()).toEqual(['Все серверы']);
+    } finally {
+      outside.remove();
+    }
+  });
+
   it('arrows follow inside the view shown: groups while the servers are listed', async () => {
     const { tree, item } = await renderSidebar();
     fireEvent.click(item('Production'));

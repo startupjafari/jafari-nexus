@@ -7,6 +7,7 @@ import { Dialog, DialogActions } from '../../components/Dialog';
 import { Field, TextInput } from '../../components/Field';
 import { api, type Credentials } from '../../ipc/api';
 import { describeError } from '../../ipc/errors';
+import { openAuxWindow } from '../../app/auxWindows';
 import { useProfiles } from '../../stores/profiles';
 import { useSessions } from '../../stores/sessions';
 import { toast } from '../../stores/toasts';
@@ -31,6 +32,13 @@ function promptFor(code: string): Prompt {
     default:
       return null;
   }
+}
+
+/** The fingerprint saved in known hosts, from a `ssh.hostkey_changed` error. */
+function expectedFingerprint(error: ErrorPayload): string | null {
+  const v = (error.details as { verification?: { expectedFingerprint?: unknown } } | null)
+    ?.verification;
+  return typeof v?.expectedFingerprint === 'string' ? v.expectedFingerprint : null;
 }
 
 /** State line + the dialog the error calls for, for one SSH tab. */
@@ -88,9 +96,19 @@ export function SessionBanner({ session: info }: { session: SessionInfo }) {
     tone = changed ? 'border-destructive/50 bg-destructive/10' : 'border-warning/40 bg-warning/10';
     text = `${viaJump ? 'Jump host: ' : ''}${describeError(error)}`;
     actions = changed ? (
-      <span className="font-mono text-xs" data-selectable>
-        новый отпечаток {String(error.details?.fingerprint)}
-      </span>
+      <>
+        <span className="flex flex-col font-mono text-xs" data-selectable>
+          {expectedFingerprint(error) && <span>сохранён {expectedFingerprint(error)}</span>}
+          <span>получен {String(error.details?.fingerprint)}</span>
+        </span>
+        <Button
+          size="sm"
+          icon={<ShieldAlert size={16} />}
+          onClick={() => void openAuxWindow('settings', 'security')}
+        >
+          Известные хосты
+        </Button>
+      </>
     ) : p ? (
       <Button
         size="sm"
@@ -233,7 +251,7 @@ export function HostKeyDialog({
             убедитесь, что это ожидаемо.
           </p>
         )}
-        <dl className="grid grid-cols-[96px_1fr] items-baseline gap-x-3 gap-y-2 rounded-xl bg-muted px-4 py-3">
+        <dl className="grid grid-cols-[--spacing(24)_1fr] items-baseline gap-x-3 gap-y-2 rounded-xl bg-muted px-4 py-3">
           <dt className="text-xs text-muted-foreground">Алгоритм</dt>
           <dd className="font-mono text-sm">{String(d.algorithm)}</dd>
           <dt className="text-xs text-muted-foreground">Отпечаток</dt>

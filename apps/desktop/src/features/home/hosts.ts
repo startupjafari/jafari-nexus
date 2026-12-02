@@ -1,11 +1,18 @@
-import { useEffect, useState } from 'react';
 import type { SshProfile } from '@jafari-terminal/shared-types';
 
 import { api } from '../../ipc/api';
-import { describeError } from '../../ipc/errors';
+import { describeError, toIpcError } from '../../ipc/errors';
 import { useProfiles } from '../../stores/profiles';
 import { toast } from '../../stores/toasts';
-import { DISK_ALERT_PCT, duration, LONG_UPTIME_SECS, pct } from '../metrics/format';
+import {
+  duration,
+  level,
+  LONG_UPTIME_SECS,
+  pct,
+  pendingUpdates,
+  plural,
+  updatesText,
+} from '../metrics/format';
 import type { KnownHost } from '../metrics/store';
 
 /**
@@ -143,8 +150,9 @@ const KIND_ORDER: AlertKind[] = ['disk', 'updates', 'uptime'];
 
 /**
  * Servers whose last known data (`useMetrics.byProfile`, written with every
- * live probe) shows pending updates, a root file system past
- * `DISK_ALERT_PCT` or an uptime past `LONG_UPTIME_SECS`. Critical first.
+ * live probe) shows a root file system at the critical level (the Disk chip
+ * is red), pending updates (Debian/Ubuntu only: elsewhere nothing is known,
+ * nothing is listed) or an uptime past `LONG_UPTIME_SECS`. Critical first.
  */
 export function hostAlerts(
   profiles: readonly SshProfile[],
@@ -153,28 +161,26 @@ export function hostAlerts(
   const out: HostAlert[] = [];
   for (const profile of profiles) {
     const k = known[profile.id];
-    if (!k) continue;
+    if (!k || !Number.isFinite(k.at)) continue;
     const { sample, info, at } = k;
-    if (sample?.disk != null && sample.disk > DISK_ALERT_PCT)
+    if (level(sample?.disk) === 'crit')
       out.push({
         profile,
         kind: 'disk',
         severity: 'crit',
         reason: 'Диск / почти заполнен',
-        value: pct(sample.disk),
+        value: pct(sample?.disk),
         at,
       });
-    const updates = info?.updates;
-    if (updates && updates.total > 0)
+    const updates = pendingUpdates(info?.updates);
+    if (updates)
       out.push({
         profile,
         kind: 'updates',
         severity: updates.security > 0 ? 'crit' : 'warn',
-        reason:
-          updates.security > 0
-            ? `Доступны обновления, из них безопасности: ${updates.security}`
-            : 'Доступны обновления',
-        value: String(updates.total),
+        reason: updates.security > 0 ? 'Обновления безопасности' : 'Доступны обновления',
+        // «12 обновлений, из них 3 — безопасности»: both counts, never «0» for unknown.
+        value: updatesText(updates),
         at,
       });
     if (sample?.uptime != null && sample.uptime > LONG_UPTIME_SECS)
@@ -198,14 +204,17 @@ export function hostAlerts(
 
 // ---- Page helpers.
 
-/** The current time, ticking every `ms`: «5 мин назад» stays true on an open page. */
-export function useNow(ms = 30_000): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), ms);
-    return () => clearInterval(timer);
-  }, [ms]);
-  return now;
+/** The ticking clock of the metrics views (ages and the stale marker). */
+export { useNow } from '../metrics/summary';
+
+/** What an import did, in words: «Добавлено 3 сервера, пропущено 1 (уже в списке)». */
+export function importSummary(added: number, skipped: number): string {
+  if (added === 0 && skipped === 0) return 'В ~/.ssh/config нет хостов для импорта';
+  const skippedText =
+    skipped > 0 ? `${skipped} ${plural(skipped, 'хост', 'хоста', 'хостов')} уже в списке` : '';
+  if (added === 0) return `Новых серверов нет: ${skippedText}`;
+  const head = `${plural(added, 'Добавлен', 'Добавлено', 'Добавлено')} ${added} ${plural(added, 'сервер', 'сервера', 'серверов')}`;
+  return skipped > 0 ? `${head}; ${skippedText}` : head;
 }
 
 /** Imports the hosts of `~/.ssh/config` as servers and says how many. */
@@ -214,8 +223,13 @@ export async function importSshConfig(): Promise<void> {
     const r = await api.profilesImportSshConfig();
     // The core announces the change too; the list is fresh before the toast.
     await useProfiles.getState().load();
-    toast.success(`Импортировано: ${r.added}, пропущено: ${r.skipped}`);
+    if (r.added > 0) toast.success(importSummary(r.added, r.skipped));
+    else toast.info(importSummary(r.added, r.skipped));
   } catch (e) {
-    toast.error(describeError(e));
+    toast.error(
+      toIpcError(e).code === 'ssh_config.unreadable'
+        ? 'Не удалось прочитать ~/.ssh/config: файла нет или к нему нет доступа'
+        : describeError(e),
+    );
   }
 }

@@ -436,3 +436,92 @@ async fn unreachable_server_is_reported() {
     assert_eq!(err.code, "ssh.refused");
     core.sessions().close(&ui.id).await.unwrap();
 }
+
+#[tokio::test]
+async fn ssh_config_import_links_jump_hosts_and_keeps_hosts_with_odd_keys() {
+    let (dir, core) = core();
+    let home = dir.path().display().to_string();
+    let config = dir.path().join("ssh_config");
+    // `db` names its bastion before the bastion's own block.
+    std::fs::write(
+        &config,
+        format!(
+            "Host db\n  HostName db.internal\n  User app\n  ProxyJump bastion\n\n\
+             Host bastion\n  HostName b.example.com\n  User ops\n  IdentityFile {home}/id\n\n\
+             Host chain\n  User x\n  ProxyJump ops@b.example.com:2222\n\n\
+             Host rel\n  User y\n  IdentityFile keys/id_rsa\n"
+        ),
+    )
+    .unwrap();
+    let r = core.import_ssh_config(Some(config)).await.unwrap();
+    assert_eq!((r.added, r.skipped), (4, 0), "{r:?}");
+    let all = core.list_profiles().await.unwrap();
+    let by = |n: &str| all.iter().find(|p| p.name == n).unwrap().clone();
+    let (bastion, db) = (by("bastion"), by("db"));
+    assert_eq!(db.jump_profile_id.as_deref(), Some(bastion.id.as_str()));
+    assert_eq!(bastion.jump_profile_id, None);
+    assert_eq!(bastion.auth_method, jafari_core::storage::AuthMethod::Key);
+    assert_eq!(by("chain").jump_profile_id, None, "not a single alias");
+    assert!(by("chain").notes.contains("ProxyJump"));
+    // A relative key path cannot be stored: imported with a password instead.
+    assert_eq!(
+        by("rel").auth_method,
+        jafari_core::storage::AuthMethod::Password
+    );
+}
+
+#[tokio::test]
+async fn resize_while_connecting_reaches_the_new_pty() {
+    let (_d, core) = core();
+    let server = TestServer::start(HOST_KEY_1, "pw").await;
+    // A gate in front of the server: each connection waits for a «go», so
+    // the session sits in Connecting while the pane is resized.
+    let gate = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let gate_port = gate.local_addr().unwrap().port();
+    let upstream = server.port();
+    let (go, go_rx) = mpsc::unbounded_channel::<()>();
+    let go_rx = Arc::new(tokio::sync::Mutex::new(go_rx));
+    tokio::spawn(async move {
+        while let Ok((mut s, _)) = gate.accept().await {
+            let go_rx = go_rx.clone();
+            tokio::spawn(async move {
+                if go_rx.lock().await.recv().await.is_none() {
+                    return;
+                }
+                if let Ok(mut up) = tokio::net::TcpStream::connect(("127.0.0.1", upstream)).await {
+                    let _ = tokio::io::copy_bidirectional(&mut s, &mut up).await;
+                }
+            });
+        }
+    });
+    let pid = profile(&core, gate_port, false).await;
+    go.send(()).unwrap();
+    let mut ui = open(&core, &pid, password("pw", false)).await;
+    let err = ui
+        .state(is(SessionState::Error), "unknown host key")
+        .await
+        .error
+        .unwrap();
+    core.trust_host_key(err.details.unwrap()["token"].as_str().unwrap())
+        .await
+        .unwrap();
+
+    core.sessions()
+        .reconnect(&ui.id, SshCredentials::default())
+        .await
+        .unwrap();
+    ui.state(is(SessionState::Connecting), "connecting").await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    // The PTY is requested at 90×30; the pane is 120×40 by the time it exists.
+    core.sessions().resize(&ui.id, 120, 40).await.unwrap();
+    go.send(()).unwrap();
+    ui.state(is(SessionState::Connected), "connected").await;
+    ui.expect(&core, "jafari-terminal-test-shell").await;
+    core.sessions()
+        .write(&ui.id, b"size\r".to_vec())
+        .await
+        .unwrap();
+    ui.expect(&core, "SIZE:120x40").await;
+    core.sessions().close(&ui.id).await.unwrap();
+    server.stop();
+}

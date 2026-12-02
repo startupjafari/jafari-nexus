@@ -110,6 +110,16 @@ async fn round_trip_resize_and_utf8() {
         .await;
     let err = core.sessions().resize(&ui.id, 0, 0).await.unwrap_err();
     assert_eq!(err.code(), "validation.invalid");
+    // Checked by the manager, before any backend: an SSH session would
+    // otherwise keep the size for its next PTY request unchecked.
+    for (cols, rows) in [(0, 24), (80, 0), (1001, 24), (80, 501)] {
+        let err = core
+            .sessions()
+            .resize("no-such-session", cols, rows)
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), "validation.invalid", "{cols}x{rows}");
+    }
     core.sessions().close(&ui.id).await.unwrap();
 }
 

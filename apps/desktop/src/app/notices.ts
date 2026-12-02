@@ -38,7 +38,18 @@ function clip(text: string, max: number): string {
 export function noticeError(error: ErrorPayload | null | undefined, fallback: string): string {
   if (!error) return fallback;
   const text = describeError(error);
-  return text === error.message ? fallback : clip(text, BODY_MAX);
+  return quotesCore(text, error.message) ? fallback : clip(text, BODY_MAX);
+}
+
+/**
+ * Whether the UI text repeats the core message or its detail part: texts such as
+ * «Нет прав: <путь>» quote what follows the core's «permission denied: ».
+ */
+function quotesCore(text: string, message: string): boolean {
+  if (!message) return false;
+  if (text.includes(message)) return true;
+  const detail = message.slice(message.indexOf(': ') + 2);
+  return message.includes(': ') && detail.trim().length >= 3 && text.includes(detail);
 }
 
 /**

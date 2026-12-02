@@ -104,7 +104,7 @@ function Group({ group }: { group: ShortcutGroup }) {
     <div className="mb-4 break-inside-avoid">
       <h3
         id={id}
-        className="mb-1 text-[11px] font-semibold tracking-wide text-muted-foreground/70 uppercase"
+        className="mb-1 text-caption font-semibold tracking-wide text-muted-foreground/70 uppercase"
       >
         {group.title}
       </h3>
@@ -130,7 +130,7 @@ function Group({ group }: { group: ShortcutGroup }) {
 
 function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="rounded-md bg-muted px-2 py-1 font-sans text-[11px] font-medium text-muted-foreground ring-1 ring-foreground/10">
+    <kbd className="rounded-sm bg-muted px-2 py-1 font-sans text-caption font-medium text-muted-foreground ring-1 ring-border">
       {children}
     </kbd>
   );

@@ -31,10 +31,17 @@ describe('shortcuts window: groups', () => {
       'newWindow',
       'newTerminal',
       'connect',
+      'openSftp',
       'saveWorkspace',
+      'closeTab',
       'closePane',
     ]);
     expect(keysOf(groups, 'newTerminal')).toEqual(['Ctrl+Shift+T']);
+    // ADR-0020: Ctrl+T (and Ctrl+Shift+O), workspace on Ctrl+Alt+S, Домой on Ctrl+H and Ctrl+1.
+    expect(keysOf(groups, 'connect')).toEqual(['Ctrl+T', 'Ctrl+Shift+O']);
+    expect(keysOf(groups, 'saveWorkspace')).toEqual(['Ctrl+Alt+S']);
+    expect(keysOf(groups, 'home')).toEqual(['Ctrl+H', 'Ctrl+1']);
+    expect(keysOf(groups, 'gotoTab.1')).toEqual(['Ctrl+2']);
     // Alternates are shown too.
     expect(keysOf(groups, 'fontZoomIn')).toEqual(['Ctrl+=', 'Ctrl+Shift+=']);
     // Справка → Диагностика… opens its window and has no chord: left out.
@@ -42,6 +49,7 @@ describe('shortcuts window: groups', () => {
     expect(keysOf(groups, 'showShortcuts')).toEqual(['Ctrl+Shift+/']);
     expect(ids(groups, OTHER_GROUP)).toEqual([
       'settings',
+      'focusFilter',
       'moveTab.left',
       'moveTab.right',
       'focusPane.left',
@@ -77,13 +85,13 @@ describe('shortcuts window: groups', () => {
       newTerminal: 'Ctrl+Alt+N',
       closePane: 'none',
       toggleLogging: 'Ctrl+Shift+H',
-      toggleSidebar: 'Ctrl+Alt+B',
+      toggleStatusBar: 'Ctrl+Alt+B',
     });
     expect(keysOf(groups, 'newTerminal')).toEqual(['Ctrl+Alt+N']);
     expect(keysOf(groups, 'closePane')).toBeUndefined();
     // Newly bound: under its menu.
     expect(ids(groups, 'Сессия')).toContain('toggleLogging');
-    expect(ids(groups, 'Вид')).toContain('toggleSidebar');
+    expect(ids(groups, 'Вид')).toContain('toggleStatusBar');
   });
 
   it('lists the sections under Вид in sidebar order', () => {
@@ -141,7 +149,9 @@ describe('shortcuts window: search', () => {
   it('finds by English keyword and keeps a whole group whose title matches', () => {
     expect(filterGroups(all, 'paste').flatMap((g) => g.rows.map((r) => r.id))).toEqual(['paste']);
     const sftp = filterGroups(all, 'sftp');
-    expect(titles(sftp)).toEqual(['Панель файлов (SFTP)']);
+    // Файл → SFTP к текущему серверу (ADR-0020), then the fixed SFTP panel keys.
+    expect(titles(sftp)).toEqual(['Файл', 'Панель файлов (SFTP)']);
+    expect(ids(sftp, 'Файл')).toEqual(['openSftp']);
     expect(ids(sftp, 'Панель файлов (SFTP)')).toHaveLength(6);
     // English keywords: «port forwarding» finds the Туннели section.
     expect(ids(filterGroups(all, 'port forwarding'), 'Вид')).toEqual(['nav.tunnels']);

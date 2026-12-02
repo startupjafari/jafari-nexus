@@ -43,7 +43,7 @@ function zoomFont(delta: 1 | -1 | 0): Promise<void> {
     if (fontSize === settings.terminal.fontSize) return;
     try {
       // Open terminals follow the saved settings (App's live-apply effect).
-      await useSettings.getState().save({ terminal: { ...settings.terminal, fontSize } });
+      await useSettings.getState().save({ terminal: { fontSize } });
     } catch (e) {
       toast.error(describeError(e));
     }

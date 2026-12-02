@@ -43,7 +43,7 @@ export function DiagnosticsContent({ benchmarks = import.meta.env.DEV }: { bench
     <div className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-4">
       <Section title="Приложение" subtitle="Сборка, платформа и где лежат данные">
         {info ? (
-          <dl className="grid grid-cols-[140px_1fr] gap-x-4 gap-y-2 px-4 py-3 text-sm">
+          <dl className="grid grid-cols-[--spacing(35)_1fr] gap-x-4 gap-y-2 px-4 py-3 text-sm">
             <Item k="Версия" v={`${info.version}${info.debugBuild ? ' (debug)' : ''}`} />
             <Item k="Платформа" v={`${info.os} / ${info.arch}`} />
             <Item k="SQLite" v={`${info.sqliteVersion}, схема v${info.schemaVersion}`} />

@@ -72,7 +72,7 @@ function AlertDialogTitle({
   return (
     <AlertDialogPrimitive.Title
       data-slot="alert-dialog-title"
-      className={cn('text-lg font-semibold', className)}
+      className={cn('text-title', className)}
       {...props}
     />
   );
@@ -85,7 +85,7 @@ function AlertDialogDescription({
   return (
     <AlertDialogPrimitive.Description
       data-slot="alert-dialog-description"
-      className={cn('text-sm text-muted-foreground', className)}
+      className={cn('text-body text-muted-foreground', className)}
       {...props}
     />
   );
@@ -95,7 +95,15 @@ function AlertDialogAction({
   className,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Action>) {
-  return <AlertDialogPrimitive.Action className={cn(buttonVariants(), className)} {...props} />;
+  // `data-slot="button"`: без него десктопный слой (styles/desktop.css) не снимал ореол
+  // `ring-4` кита, и у кнопок подтверждения фокус выглядел иначе, чем у всех остальных.
+  return (
+    <AlertDialogPrimitive.Action
+      data-slot="button"
+      className={cn(buttonVariants({ size: 'md' }), className)}
+      {...props}
+    />
+  );
 }
 
 function AlertDialogCancel({
@@ -104,7 +112,8 @@ function AlertDialogCancel({
 }: React.ComponentProps<typeof AlertDialogPrimitive.Cancel>) {
   return (
     <AlertDialogPrimitive.Cancel
-      className={cn(buttonVariants({ variant: 'outline' }), className)}
+      data-slot="button"
+      className={cn(buttonVariants({ variant: 'outline', size: 'md' }), className)}
       {...props}
     />
   );

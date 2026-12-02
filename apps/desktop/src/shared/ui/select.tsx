@@ -23,7 +23,7 @@ function SelectTrigger({
       className={cn(
         // Высота — из общей шкалы контролов (control-size.ts): селект встаёт в одну
         // строку с кнопкой и полем того же размера.
-        'flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-input bg-background py-2 transition-[color,box-shadow,border-color] outline-none hover:border-ring/50 focus-visible:border-ring focus-visible:ring-4 focus-visible:ring-ring/15 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-4 aria-invalid:ring-destructive/15 data-[placeholder]:text-muted-foreground/70 dark:bg-input/30 [&>span]:truncate',
+        'flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-input bg-background py-2 transition-[color,box-shadow,border-color] outline-none hover:border-ring/50 focus-visible:border-ring focus-visible:ring-4 focus-visible:ring-ring/15 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-4 aria-invalid:ring-destructive/15 data-[placeholder]:text-muted-foreground/70 dark:bg-input/30 [&>span]:truncate',
         FIELD_SIZE[size],
         className,
       )}
@@ -75,7 +75,7 @@ function SelectContent({
           {isEmpty ? (
             // Не `SelectItem`: строка не выбирается и не должна попадать в навигацию
             // стрелками — это подпись состояния, а не вариант.
-            <p className="flex h-(--control-md) items-center px-2 text-sm text-muted-foreground">
+            <p className="flex h-(--control-md) items-center px-2 text-body text-muted-foreground">
               Ничего нет
             </p>
           ) : (
@@ -96,7 +96,7 @@ function SelectItem({
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        'relative flex w-full cursor-pointer items-center gap-2 rounded-lg py-2 pr-8 pl-2 text-sm outline-none select-none focus:bg-muted focus:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
+        'relative flex w-full cursor-pointer items-center gap-2 rounded-sm py-2 pr-8 pl-2 text-body outline-none select-none focus:bg-muted focus:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
         className,
       )}
       {...props}

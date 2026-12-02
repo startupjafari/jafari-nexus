@@ -102,6 +102,42 @@ describe('hotkeys settings', () => {
     }
   });
 
+  it("takes an action's own default back (Ctrl+W, Ctrl+H) though new Ctrl+letter chords are refused", async () => {
+    setOsForTesting('linux');
+    const saved: Record<string, string>[] = [];
+    render(<Harness onSave={(v) => saved.push(v)} />);
+    const row = screen.getByRole('listitem', { name: 'Закрыть вкладку' });
+    expect(row).toHaveTextContent('Ctrl+W');
+    const user = userEvent.setup();
+    // Moved off Ctrl+W (the key goes back to the shell)…
+    await user.click(within(row).getByRole('button', { name: 'Изменить' }));
+    let capture = within(row).getByLabelText('Новое сочетание для «Закрыть вкладку»');
+    fireEvent.keyDown(capture, { code: 'KeyW', key: 'W', ctrlKey: true, altKey: true });
+    expect(saved.at(-1)).toEqual({ closeTab: 'Ctrl+Alt+W' });
+    // The row's button takes the focus back on the next frame.
+    await act(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+    // …and pressed again: its default, no «Нужен Ctrl+Shift…».
+    await user.click(within(row).getByRole('button', { name: 'Изменить' }));
+    capture = within(row).getByLabelText('Новое сочетание для «Закрыть вкладку»');
+    fireEvent.keyDown(capture, { code: 'KeyW', key: 'w', ctrlKey: true });
+    expect(within(row).queryByRole('alert')).toBeNull();
+    expect(saved.at(-1)).toEqual({});
+    expect(row).toHaveTextContent('Ctrl+W');
+
+    // Another action cannot take a Ctrl+letter; Esc cancels and clears the message.
+    const home = screen.getByRole('listitem', { name: 'Домой' });
+    expect(home).toHaveTextContent('Ctrl+H');
+    expect(home).toHaveTextContent('Ctrl+1');
+    const term = screen.getByRole('listitem', { name: 'Новый терминал' });
+    await user.click(within(term).getByRole('button', { name: 'Изменить' }));
+    capture = within(term).getByLabelText('Новое сочетание для «Новый терминал»');
+    fireEvent.keyDown(capture, { code: 'KeyH', key: 'h', ctrlKey: true });
+    expect(within(term).getByRole('alert')).toHaveTextContent('Ctrl+H');
+    fireEvent.keyDown(capture, { code: 'Escape', key: 'Escape' });
+    expect(within(term).queryByRole('alert')).toBeNull();
+    expect(within(term).queryByLabelText('Новое сочетание для «Новый терминал»')).toBeNull();
+  });
+
   it('ignores a binding saved on another OS', () => {
     setOsForTesting('linux');
     render(<HotkeysSection value={{ newTerminal: 'Meta+N' }} onChange={() => {}} />);

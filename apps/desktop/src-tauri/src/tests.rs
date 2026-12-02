@@ -1360,3 +1360,21 @@ fn main_windows_follow_the_title_bar_setting() {
         );
     }
 }
+
+/// Threat model T7: the IPC credentials type never prints a typed secret.
+#[test]
+fn credentials_input_debug_hides_secrets() {
+    let c: crate::commands::CredentialsInput = serde_json::from_value(json!({
+        "password": "Canary-Pw-1",
+        "jumpPassphrase": "Canary-Pp-2",
+        "savePassword": true,
+    }))
+    .unwrap();
+    let text = format!("{c:?}");
+    assert!(!text.contains("Canary"), "{text}");
+    assert!(
+        text.contains("password: \"***\"") && text.contains("passphrase: \"None\""),
+        "{text}"
+    );
+    assert!(text.contains("save_password: true"), "{text}");
+}

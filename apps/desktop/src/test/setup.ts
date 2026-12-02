@@ -39,6 +39,9 @@ if (!window.matchMedia) {
       media: query,
       addEventListener: () => {},
       removeEventListener: () => {},
+      // xterm's open() still uses the legacy listener API.
+      addListener: () => {},
+      removeListener: () => {},
     }) as unknown as MediaQueryList;
 }
 

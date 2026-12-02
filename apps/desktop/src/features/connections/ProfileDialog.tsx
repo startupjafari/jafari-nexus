@@ -13,6 +13,48 @@ import { defaultProfileInput, toInput, useProfiles } from '../../stores/profiles
 import { Choice } from '../../components/Choice';
 import { Checkbox } from '../../shared/ui/checkbox';
 
+type FieldError = { field: string; text: string };
+
+const isInt = (n: number, min: number, max: number) => Number.isInteger(n) && n >= min && n <= max;
+
+/** A key path the core accepts: absolute on this OS (`~/` is expanded before saving). */
+const absolutePath = (p: string) => /^(\/|[A-Za-z]:[\\/]|\\\\)/.test(p);
+
+/**
+ * The checks the core makes, in Russian and before the round trip: a port
+ * outside 1–65535 would not even reach it (the IPC layer rejects the number).
+ */
+export function validateProfile(v: SshProfileInput): FieldError | null {
+  const host = v.host.trim();
+  if (!host) return { field: 'host', text: 'Укажите адрес сервера.' };
+  if (/\s/.test(host) || host.startsWith('-'))
+    return { field: 'host', text: 'Адрес — имя хоста или IP, без пробелов и не с «-».' };
+  if (!isInt(v.port, 1, 65535)) return { field: 'port', text: 'Порт — целое число от 1 до 65535.' };
+  const user = v.username.trim();
+  if (!user) return { field: 'username', text: 'Укажите пользователя.' };
+  if (/\s/.test(user) || user.startsWith('-') || user.length > 64)
+    return { field: 'username', text: 'До 64 символов, без пробелов и не с «-».' };
+  if (v.authMethod === 'key') {
+    const key = v.keyPath.trim();
+    if (!key) return { field: 'keyPath', text: 'Укажите файл приватного ключа.' };
+    if (!absolutePath(key) && !/^~[\\/]/.test(key))
+      return { field: 'keyPath', text: 'Нужен полный путь к файлу ключа.' };
+  }
+  if (!isInt(v.keepaliveSecs, 0, 3600))
+    return { field: 'keepaliveSecs', text: 'От 0 до 3600 секунд.' };
+  if (!isInt(v.connectTimeoutSecs, 1, 300))
+    return { field: 'connectTimeoutSecs', text: 'От 1 до 300 секунд.' };
+  return null;
+}
+
+/** `~/.ssh/id` → `/home/me/.ssh/id`: the core stores absolute paths only. */
+async function expandHome(path: string): Promise<string> {
+  const p = path.trim();
+  if (!/^~[\\/]/.test(p)) return p;
+  const home = await api.localHome().catch(() => null);
+  return home ? `${home.replace(/[\\/]+$/, '')}${p.slice(1)}` : p;
+}
+
 export function ProfileDialog({
   open,
   initial,
@@ -70,18 +112,30 @@ function ProfileForm({
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState<{ field?: string; text: string } | null>(null);
-  const set = <K extends keyof SshProfileInput>(k: K, value: SshProfileInput[K]) =>
+  const set = <K extends keyof SshProfileInput>(k: K, value: SshProfileInput[K]) => {
     setV((old) => ({ ...old, [k]: value }));
+    // An edited field drops its own error (the others stay).
+    setError((old) => (old?.field === k ? null : old));
+  };
   // One hop: a jump host must itself connect directly.
   const jumpCandidates = profiles.filter((p) => p.id !== initial?.id && !p.jumpProfileId);
   const fieldError = (f: string) => (error?.field === f ? error.text : null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    const invalid = validateProfile(v);
+    if (invalid) {
+      setError(invalid);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
-      const input = { ...v, name: v.name.trim() || v.host.trim() };
+      const input = {
+        ...v,
+        name: v.name.trim() || v.host.trim(),
+        keyPath: v.authMethod === 'key' ? await expandHome(v.keyPath) : v.keyPath,
+      };
       if (initial) await update(initial.id, input);
       else await create(input);
       onDone();
@@ -224,7 +278,7 @@ function ProfileForm({
         <div className="col-span-6">
           <Field
             label="Путь к приватному ключу"
-            hint="Абсолютный путь; парольная фраза спрашивается при подключении и не сохраняется"
+            hint="Полный путь (можно ~/…); парольная фраза спрашивается при подключении и не сохраняется"
             error={fieldError('keyPath')}
           >
             {(id) => (

@@ -106,10 +106,22 @@ fn concrete(pattern: &str) -> bool {
 }
 
 fn expand_home(path: &str, home: Option<&Path>) -> String {
-    match (path.strip_prefix("~/"), home) {
+    let rest = path
+        .strip_prefix("~/")
+        .or_else(|| path.strip_prefix("%d/"))
+        .or_else(|| path.strip_prefix("~\\"));
+    match (rest, home) {
         (Some(rest), Some(home)) => home.join(rest).display().to_string(),
         _ => path.to_owned(),
     }
+}
+
+/// A key path a profile can hold: absolute once `~`/`%d` are expanded. Other
+/// tokens (`%h`, `%r`, …) or a relative path cannot be resolved here, so the
+/// host is imported without a key (password) instead of being skipped.
+fn identity_file(path: &str, home: Option<&Path>) -> Option<String> {
+    let p = expand_home(path.trim_matches('"'), home);
+    (Path::new(&p).is_absolute() && !p.contains('%')).then_some(p)
 }
 
 /// The concrete hosts of `text`, in file order, each once.
@@ -169,7 +181,7 @@ pub fn parse(text: &str, home: Option<&Path>) -> Vec<ConfigHost> {
                 user: opts.get("user").map(|u| (*u).to_owned()),
                 identity: opts
                     .get("identityfile")
-                    .map(|f| expand_home(f.trim_matches('"'), home)),
+                    .and_then(|f| identity_file(f, home)),
                 proxy_jump: opts
                     .get("proxyjump")
                     .filter(|j| !j.eq_ignore_ascii_case("none"))
@@ -212,7 +224,12 @@ Host *
 
     #[test]
     fn concrete_hosts_with_resolved_options() {
-        let hosts = parse(CONFIG, Some(Path::new("/home/u")));
+        let home = Path::new(if cfg!(windows) {
+            "C:\\Users\\u"
+        } else {
+            "/home/u"
+        });
+        let hosts = parse(CONFIG, Some(home));
         let names: Vec<_> = hosts.iter().map(|h| h.alias.as_str()).collect();
         assert_eq!(names, ["web", "prod-web", "db"]);
 
@@ -222,12 +239,7 @@ Host *
         assert_eq!(web.user.as_deref(), Some("deploy"));
         assert_eq!(
             web.identity.as_deref(),
-            Some(
-                Path::new("/home/u")
-                    .join(".ssh/deploy_ed25519")
-                    .to_str()
-                    .unwrap()
-            )
+            Some(home.join(".ssh/deploy_ed25519").to_str().unwrap())
         );
 
         let db = &hosts[2];
@@ -236,6 +248,31 @@ Host *
         // From `Host *`: the first value wins, later blocks fill what is missing.
         assert_eq!(db.user.as_deref(), Some("fallback"));
         assert_eq!(db.proxy_jump.as_deref(), Some("web"));
+    }
+
+    #[test]
+    fn identity_files_are_expanded_or_dropped() {
+        let home = Path::new(if cfg!(windows) {
+            "C:\\Users\\u"
+        } else {
+            "/home/u"
+        });
+        let at = |rest: &str| home.join(rest).display().to_string();
+        assert_eq!(identity_file("~/.ssh/a", Some(home)), Some(at(".ssh/a")));
+        assert_eq!(identity_file("%d/.ssh/b", Some(home)), Some(at(".ssh/b")));
+        assert_eq!(
+            identity_file("\"~/.ssh/c\"", Some(home)),
+            Some(at(".ssh/c"))
+        );
+        // Relative, per-host tokens or no known home: imported without a key.
+        assert_eq!(identity_file("id_rsa", Some(home)), None);
+        assert_eq!(identity_file("~/.ssh/%h.key", Some(home)), None);
+        assert_eq!(identity_file("~/.ssh/a", None), None);
+        let hosts = parse(
+            "Host rel\n  User u\n  IdentityFile keys/id\n",
+            Some(Path::new("/home/u")),
+        );
+        assert_eq!(hosts[0].identity, None);
     }
 
     #[test]

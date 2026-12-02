@@ -47,7 +47,32 @@ impl KdfParams {
             p: 1,
         }
     }
+
+    /// Parameters read from a vault file must stay within sane bounds: a
+    /// swapped or damaged header must neither make the derivation trivially
+    /// cheap nor ask for gigabytes of memory / hours of CPU (the header is
+    /// authenticated, but the key is derived *before* that check can run).
+    fn check_file_bounds(self) -> SecurityResult<()> {
+        let min = Self::insecure_fast_for_tests();
+        if self.m_kib < min.m_kib || self.t < min.t || self.p < min.p {
+            return Err(SecurityError::VaultCorrupt(
+                "KDF parameters too weak".into(),
+            ));
+        }
+        if self.m_kib > MAX_M_KIB || self.t > MAX_T || self.p > MAX_P {
+            return Err(SecurityError::VaultCorrupt(
+                "KDF parameters out of range".into(),
+            ));
+        }
+        Ok(())
+    }
 }
+
+/// Upper bounds for KDF parameters accepted from a vault file: 1 GiB, 16
+/// passes, 16 lanes (the defaults are 64 MiB, 3, 1).
+const MAX_M_KIB: u32 = 1024 * 1024;
+const MAX_T: u32 = 16;
+const MAX_P: u32 = 16;
 
 #[derive(Serialize, Deserialize)]
 struct Header {
@@ -109,10 +134,18 @@ fn random<const N: usize>() -> SecurityResult<[u8; N]> {
 fn derive(master: &SecretString, salt: &[u8], p: KdfParams) -> SecurityResult<Zeroizing<[u8; 32]>> {
     let params = argon2::Params::new(p.m_kib, p.t, p.p, Some(32))
         .map_err(|e| SecurityError::VaultCorrupt(format!("bad KDF parameters: {e}")))?;
+    // Our own work memory, wiped on drop: the last Argon2 blocks are as good
+    // as the key (the crate frees its own buffer without clearing it).
+    let mut memory = Zeroizing::new(vec![argon2::Block::default(); params.block_count()]);
     let argon = argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params);
     let mut key = Zeroizing::new([0u8; 32]);
     argon
-        .hash_password_into(master.expose().as_bytes(), salt, key.as_mut())
+        .hash_password_into_with_memory(
+            master.expose().as_bytes(),
+            salt,
+            key.as_mut(),
+            memory.as_mut_slice(),
+        )
         .map_err(|e| SecurityError::VaultCorrupt(format!("key derivation failed: {e}")))?;
     Ok(key)
 }
@@ -156,7 +189,9 @@ impl Vault {
             header,
             plain: Plain::default(),
         });
-        self.persist()
+        // Not on disk = no vault: never report "unlocked" for a file that
+        // could not be written.
+        self.persist().inspect_err(|_| self.unlocked = None)
     }
 
     pub(crate) fn unlock(&mut self, master: &SecretString) -> SecurityResult<()> {
@@ -170,12 +205,9 @@ impl Vault {
         if h.format != FORMAT || h.version != VERSION || h.kdf != "argon2id" {
             return Err(SecurityError::VaultCorrupt("unsupported format".into()));
         }
-        // Refuse parameters far below our minimum (downgrade by file swap).
-        if h.kdf_params.m_kib < KdfParams::insecure_fast_for_tests().m_kib || h.kdf_params.t == 0 {
-            return Err(SecurityError::VaultCorrupt(
-                "KDF parameters too weak".into(),
-            ));
-        }
+        // Refuse parameters far below our minimum (downgrade by file swap)
+        // or far above any sane cost (memory/CPU exhaustion).
+        h.kdf_params.check_file_bounds()?;
         let salt = B64
             .decode(&h.salt)
             .map_err(|_| SecurityError::VaultCorrupt("bad salt".into()))?;
@@ -286,12 +318,24 @@ impl Vault {
             std::fs::create_dir_all(dir)?;
         }
         let tmp = self.path.with_extension("tmp");
-        {
+        // A leftover temp file (crash, or planted with wider permissions)
+        // must not lend its mode to the vault: start from a fresh file.
+        match std::fs::remove_file(&tmp) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.into()),
+        }
+        let written = (|| -> std::io::Result<()> {
             let mut f = open_private(&tmp)?;
             f.write_all(&json)?;
             f.sync_all()?;
+            drop(f);
+            std::fs::rename(&tmp, &self.path)
+        })();
+        if written.is_err() {
+            let _ = std::fs::remove_file(&tmp);
         }
-        std::fs::rename(&tmp, &self.path)?;
+        written?;
         Ok(())
     }
 }
@@ -301,8 +345,7 @@ fn open_private(path: &std::path::Path) -> std::io::Result<std::fs::File> {
     use std::os::unix::fs::OpenOptionsExt;
     std::fs::OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .mode(0o600)
         .open(path)
 }
@@ -312,8 +355,7 @@ fn open_private(path: &std::path::Path) -> std::io::Result<std::fs::File> {
     // Windows: the per-user data directory already has a user-only ACL.
     std::fs::OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .open(path)
 }
 
@@ -378,6 +420,70 @@ mod tests {
             !dir.path().join("vault.tmp").exists(),
             "temp file cleaned up by rename"
         );
+    }
+
+    #[test]
+    fn kdf_parameters_from_the_file_are_bounded() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut v = vault(dir.path());
+        v.create(&SecretString::new("master-password")).unwrap();
+        let path = dir.path().join("vault.json");
+        let good: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        // Huge memory / passes / lanes would exhaust the machine before the
+        // AEAD check could reject the header: refused up front.
+        for (field, value) in [
+            ("m_kib", 64 * 1024 * 1024),
+            ("t", 1000),
+            ("p", 255),
+            ("m_kib", 8),
+        ] {
+            let mut bad = good.clone();
+            bad["header"]["kdf_params"][field] = value.into();
+            std::fs::write(&path, serde_json::to_vec(&bad).unwrap()).unwrap();
+            let mut v = vault(dir.path());
+            assert!(
+                matches!(
+                    v.unlock(&SecretString::new("master-password")),
+                    Err(SecurityError::VaultCorrupt(_))
+                ),
+                "{field}={value}"
+            );
+            assert!(!v.is_unlocked());
+        }
+    }
+
+    #[test]
+    fn a_vault_that_cannot_be_written_is_not_unlocked() {
+        let dir = tempfile::tempdir().unwrap();
+        // The parent "directory" is a regular file: nothing can be created.
+        let blocker = dir.path().join("file");
+        std::fs::write(&blocker, b"x").unwrap();
+        let mut v = Vault::new(
+            blocker.join("vault.json"),
+            KdfParams::insecure_fast_for_tests(),
+        );
+        assert!(v.create(&SecretString::new("master-password")).is_err());
+        assert!(!v.is_unlocked() && !v.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_stale_temp_file_does_not_widen_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let tmp = dir.path().join("vault.tmp");
+        std::fs::write(&tmp, b"leftover").unwrap();
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let mut v = vault(dir.path());
+        v.create(&SecretString::new("master-password")).unwrap();
+        v.insert("k", &SecretString::new("v")).unwrap();
+        let mode = std::fs::metadata(dir.path().join("vault.json"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
+        assert!(!tmp.exists());
     }
 
     #[test]

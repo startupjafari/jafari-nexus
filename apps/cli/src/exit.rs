@@ -33,9 +33,11 @@ pub fn for_code(code: &str) -> u8 {
         | "ssh.wrong_passphrase"
         | "ssh.key_unreadable"
         | "ssh.agent_unavailable"
-        | "vault.wrong_password"
-        | "vault.locked"
-        | "secrets.unavailable" => AUTH,
+        // The saved password cannot be read: credentials are needed.
+        | "secrets.vault_locked"
+        | "secrets.vault_missing"
+        | "secrets.wrong_master_password"
+        | "secrets.no_storage" => AUTH,
         c if c.starts_with("ssh.hostkey") => HOST_KEY,
         c if c.starts_with("ssh.") || c.starts_with("tunnel.") => CONNECTION,
         _ => FAILURE,
@@ -95,6 +97,9 @@ mod tests {
         assert_eq!(for_code("ssh.hostkey_changed"), HOST_KEY);
         assert_eq!(for_code("ssh.auth_failed"), AUTH);
         assert_eq!(for_code("ssh.password_required"), AUTH);
+        assert_eq!(for_code("secrets.vault_locked"), AUTH);
+        assert_eq!(for_code("secrets.wrong_master_password"), AUTH);
+        assert_eq!(for_code("ssh.disconnected"), CONNECTION);
         assert_eq!(for_code("ssh.refused"), CONNECTION);
         assert_eq!(for_code("ssh.timeout"), CONNECTION);
         assert_eq!(for_code("validation.invalid"), USAGE);

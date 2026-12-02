@@ -87,3 +87,39 @@ describe('private key picker', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('not allowed');
   });
 });
+
+describe('validation before saving', () => {
+  beforeEach(() => {
+    useGroups.setState({ groups: [] });
+    useProfiles.setState({ profiles: [], loaded: true });
+  });
+
+  it('a port outside 1–65535 is explained in Russian and nothing is sent', async () => {
+    const calls = core(() => null);
+    render(<ProfileDialog open initial={null} onClose={vi.fn()} />);
+    const user = userEvent.setup();
+    const dialog = screen.getByRole('dialog', { name: 'Новый сервер' });
+    await user.type(within(dialog).getByLabelText('Хост'), 'web1.example.com');
+    await user.type(within(dialog).getByLabelText('Пользователь'), 'deploy');
+    const port = within(dialog).getByLabelText('Порт');
+    await user.clear(port);
+    await user.type(port, '70000');
+    await user.click(within(dialog).getByRole('button', { name: 'Создать' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('от 1 до 65535');
+    expect(calls.some((c) => c.cmd === 'profile_create')).toBe(false);
+  });
+
+  it('a key path under ~ is saved as a full path', async () => {
+    const calls = core(() => null);
+    const { user, dialog, input } = await keyForm();
+    await user.type(input, '~/.ssh/id_ed25519');
+    await user.type(within(dialog).getByLabelText('Хост'), 'web1.example.com');
+    await user.type(within(dialog).getByLabelText('Пользователь'), 'deploy');
+    await user.click(within(dialog).getByRole('button', { name: 'Создать' }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.cmd === 'profile_create')?.args).toMatchObject({
+        input: { keyPath: '/home/u/.ssh/id_ed25519' },
+      }),
+    );
+  });
+});

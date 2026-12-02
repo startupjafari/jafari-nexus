@@ -9,7 +9,7 @@ import type {
 import { confirmDestructive } from '../../app/confirm';
 import type { CtxItem } from '../../app/contextMenu';
 import { api, type Credentials } from '../../ipc/api';
-import { describeError } from '../../ipc/errors';
+import { describeError, toIpcError } from '../../ipc/errors';
 import { useGroups } from '../../stores/groups';
 import { useLayout } from '../../stores/layout';
 import { toInput, useProfiles } from '../../stores/profiles';
@@ -18,7 +18,7 @@ import { toast } from '../../stores/toasts';
 import { useTunnels } from '../../stores/tunnels';
 import { useUi } from '../../stores/ui';
 import { openSftpTab } from '../files/openSftp';
-import { editGroup, editProfile, editTunnel } from './editors';
+import { editGroup, editProfile, editTunnel, unlockVault } from './editors';
 
 /**
  * Commands on servers, groups and tunnels, and their context menus: one set
@@ -53,7 +53,9 @@ async function forgetPassword(p: SshProfile) {
     await api.profileForgetPassword(p.id);
     toast.success('Сохранённый пароль удалён');
   } catch (e) {
-    fail(e);
+    // The password lives in the locked vault: unlock it, then forget.
+    if (toIpcError(e).code === 'secrets.vault_locked') unlockVault(() => void forgetPassword(p));
+    else fail(e);
   }
 }
 

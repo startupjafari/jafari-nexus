@@ -264,3 +264,49 @@ async fn ssh_drop_breaks_new_connections_until_restarted() {
     let port: u16 = addr.rsplit(':').next().unwrap().parse().unwrap();
     assert!(port_available("127.0.0.1", port).await);
 }
+
+#[tokio::test]
+async fn counters_move_live_and_drop_without_stop_frees_the_port() {
+    let (server, conn) = setup().await;
+    let (echo_port, _e) = echo().await;
+    let t = Tunnel::start(conn, None, &spec(TunnelKind::Local, 0, echo_port))
+        .await
+        .unwrap();
+    let addr = t.listening.clone();
+    let port: u16 = addr.rsplit(':').next().unwrap().parse().unwrap();
+    // A long-lived connection: its traffic shows before it closes.
+    let mut held = TcpStream::connect(&addr).await.unwrap();
+    held.write_all(b"live").await.unwrap();
+    let mut buf = [0u8; 64];
+    let n = tokio::time::timeout(Duration::from_secs(5), held.read(&mut buf))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(&buf[..n], b"ECHO:live");
+    let s = t.stats.snapshot();
+    assert_eq!(s.active, 1);
+    assert!(s.bytes_out >= 4 && s.bytes_in >= 9, "{s:?}");
+
+    // A supervisor cancelled mid-flight drops the tunnel without `stop`.
+    drop(t);
+    let closed = tokio::time::timeout(Duration::from_secs(3), async {
+        loop {
+            match held.read(&mut buf).await {
+                Ok(0) | Err(_) => return,
+                Ok(_) => {}
+            }
+        }
+    })
+    .await;
+    assert!(closed.is_ok(), "open connection closed with the tunnel");
+    let mut free = false;
+    for _ in 0..30 {
+        if port_available("127.0.0.1", port).await {
+            free = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(free, "listener closed on drop");
+    server.stop();
+}

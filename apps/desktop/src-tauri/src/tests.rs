@@ -741,6 +741,9 @@ fn every_command_survives_hostile_arguments() {
         "level",
         "message",
         "onOutput",
+        "kind",
+        "pane",
+        "dark",
     ];
     let mut errors = 0usize;
     for cmd in COMMANDS {
@@ -794,7 +797,8 @@ fn startup_workspace_argument() {
 fn startup_workspace_is_taken_once() {
     use tauri::Manager;
     let (_dir, app, w) = app();
-    *app.state::<crate::StartupWorkspace>().0.lock().unwrap() = Some("w9".into());
+    let startup = app.state::<crate::StartupWorkspace>();
+    assert!(startup.hold("w9"), "the UI has not asked yet: held");
     assert_eq!(
         invoke(&w, "app_take_startup_workspace", json!({})).unwrap(),
         "w9"
@@ -803,4 +807,554 @@ fn startup_workspace_is_taken_once() {
         invoke(&w, "app_take_startup_workspace", json!({})).unwrap(),
         Value::Null
     );
+    // The UI listens now: later requests go to it as events.
+    assert!(!startup.hold("w10"));
+    assert_eq!(
+        invoke(&w, "app_take_startup_workspace", json!({})).unwrap(),
+        Value::Null
+    );
+}
+
+#[test]
+fn second_launch_with_a_workspace_asks_this_instance_to_open_it() {
+    use jafari_core::CoreEvent;
+    use tauri::Manager;
+    let (_dir, app, _w) = app();
+    let mut events = app.state::<Arc<Core>>().events().subscribe();
+    let argv = |a: &[&str]| a.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+    // A plain second launch only focuses the window.
+    crate::on_second_instance(app.handle(), argv(&["jafari-nexus"]));
+    // `args[0]` is the program, never an option.
+    crate::on_second_instance(app.handle(), argv(&["--workspace", "x"]));
+    assert!(events.try_recv().is_err(), "nothing to open");
+    crate::on_second_instance(
+        app.handle(),
+        argv(&["/opt/nexus/jafari-nexus", "--workspace", "w7"]),
+    );
+    assert_eq!(
+        events.try_recv().unwrap(),
+        CoreEvent::WorkspaceOpenRequested { id: "w7".into() }
+    );
+}
+
+#[test]
+fn capability_grants_only_the_window_calls_the_ui_makes() {
+    let raw = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/capabilities/default.json"
+    ))
+    .unwrap();
+    let cap: Value = serde_json::from_str(&raw).unwrap();
+    let mut window: Vec<&str> = cap["permissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|p| p.as_str())
+        .filter(|p| p.starts_with("core:window:"))
+        .collect();
+    window.sort_unstable();
+    // Title follows the active tab; destroy = close confirmed by the user;
+    // close = File → Закрыть окно / Quit (asks first, via CloseRequested);
+    // minimize and fullscreen = the Window and View menu commands. The
+    // integrated title bar (ADR-0019): dragging the window by its empty part
+    // and double-clicking it (`data-tauri-drag-region` calls start-dragging
+    // and internal-toggle-maximize), the maximize/restore button and its
+    // glyph. No resize permission: Tauri resizes undecorated windows itself.
+    assert_eq!(
+        window,
+        [
+            "core:window:allow-close",
+            "core:window:allow-destroy",
+            "core:window:allow-internal-toggle-maximize",
+            "core:window:allow-is-fullscreen",
+            "core:window:allow-is-maximized",
+            "core:window:allow-minimize",
+            "core:window:allow-set-fullscreen",
+            "core:window:allow-set-title",
+            "core:window:allow-start-dragging",
+            "core:window:allow-toggle-maximize",
+        ]
+    );
+}
+
+fn capability(name: &str) -> Value {
+    let path = format!("{}/capabilities/{name}.json", env!("CARGO_MANIFEST_DIR"));
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+fn permissions(cap: &Value) -> Vec<&str> {
+    let mut p: Vec<&str> = cap["permissions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|p| p.as_str())
+        .collect();
+    p.sort_unstable();
+    p
+}
+
+/// Settings and Diagnostics get their own capability each (ADR-0001: one per
+/// window), with only what their screens call: nothing that opens sessions,
+/// runs commands on servers or touches files beyond the user's own choice.
+#[test]
+fn auxiliary_windows_have_their_own_minimal_capabilities() {
+    let settings = capability("settings");
+    assert_eq!(settings["windows"], json!(["settings"]));
+    assert_eq!(
+        permissions(&settings),
+        [
+            "allow-app-info",
+            // «Заголовок окна»: whether a change waits for a restart (macOS).
+            "allow-app-window-chrome",
+            "allow-known-host-delete",
+            "allow-known-hosts-import",
+            "allow-known-hosts-list",
+            "allow-local-home",
+            "allow-secrets-status",
+            "allow-session-log-delete",
+            "allow-session-log-export",
+            "allow-session-logs",
+            "allow-settings-get",
+            "allow-settings-save",
+            "allow-shells-list",
+            // Every window follows the OS accent when the setting is on.
+            "allow-system-accent",
+            "allow-ui-log",
+            "allow-vault-create",
+            "allow-vault-lock",
+            "allow-vault-unlock",
+            // Row menus of the trusted-keys table: create, show, release.
+            "core:event:default",
+            "core:menu:allow-new",
+            "core:menu:allow-popup",
+            "core:resources:allow-close",
+            // ⌘W / Ctrl+W closes it; the title follows the pane (macOS).
+            "core:window:allow-close",
+            "core:window:allow-set-title",
+            "dialog:allow-message",
+            "dialog:allow-open",
+        ]
+    );
+    let diagnostics = capability("diagnostics");
+    assert_eq!(diagnostics["windows"], json!(["diagnostics"]));
+    assert_eq!(
+        permissions(&diagnostics),
+        [
+            "allow-app-info",
+            "allow-diagnostic-report",
+            "allow-diagnostic-report-export",
+            "allow-ipc-benchmark",
+            "allow-ipc-ping",
+            "allow-local-home",
+            "allow-profile-probe",
+            "allow-profiles-list",
+            "allow-settings-get",
+            "allow-stream-ack",
+            "allow-system-accent",
+            "allow-ui-log",
+            "core:event:default",
+            "core:window:allow-close",
+            "dialog:allow-open",
+        ]
+    );
+    // Every command they name exists (a typo would silently grant nothing).
+    for cap in [&settings, &diagnostics] {
+        for p in permissions(cap) {
+            if let Some(cmd) = p.strip_prefix("allow-") {
+                assert!(COMMANDS.contains(&cmd.replace('-', "_").as_str()), "{p}");
+            }
+        }
+    }
+}
+
+fn aux(app: &App<MockRuntime>, label: &str) -> WebviewWindow<MockRuntime> {
+    use tauri::Manager;
+    app.get_webview_window(label)
+        .unwrap_or_else(|| panic!("no {label} window"))
+}
+
+#[test]
+fn settings_and_diagnostics_open_once_with_their_own_rights() {
+    use tauri::Manager;
+    let (_dir, app, main) = app();
+    assert_eq!(
+        invoke(&main, "app_open_window", json!({"kind": "settings"})).unwrap(),
+        Value::Null
+    );
+    // A second request brings the same window forward (and may name a pane).
+    invoke(
+        &main,
+        "app_open_window",
+        json!({"kind": "settings", "pane": "hotkeys", "dark": false}),
+    )
+    .unwrap();
+    assert_eq!(app.webview_windows().len(), 2);
+    let settings = aux(&app, "settings");
+    assert_eq!(
+        invoke(&settings, "settings_get", json!({})).unwrap()["theme"],
+        "system"
+    );
+    assert!(
+        invoke(&settings, "known_hosts_list", json!({}))
+            .unwrap()
+            .is_array()
+    );
+    for cmd in ["sessions_list", "profiles_list", "app_open_window"] {
+        let err = invoke(&settings, cmd, json!({})).unwrap_err();
+        assert!(
+            err.as_str().unwrap_or_default().contains("not allowed"),
+            "{cmd}: {err}"
+        );
+    }
+
+    invoke(&main, "app_open_window", json!({"kind": "diagnostics"})).unwrap();
+    let diagnostics = aux(&app, "diagnostics");
+    assert!(
+        invoke(&diagnostics, "profiles_list", json!({}))
+            .unwrap()
+            .is_array()
+    );
+    assert_eq!(
+        invoke(&diagnostics, "ipc_ping", json!({"seq": 3})).unwrap(),
+        3
+    );
+    for cmd in ["settings_save", "known_hosts_list", "session_open_local"] {
+        let err = invoke(&diagnostics, cmd, json!({})).unwrap_err();
+        assert!(
+            err.as_str().unwrap_or_default().contains("not allowed"),
+            "{cmd}: {err}"
+        );
+    }
+    assert_eq!(app.webview_windows().len(), 3);
+}
+
+#[test]
+fn opening_a_window_refuses_unknown_kinds_and_odd_panes() {
+    let (_dir, app, main) = app();
+    let err = invoke(&main, "app_open_window", json!({"kind": "main"})).unwrap_err();
+    assert!(
+        err.as_str().unwrap_or_default().contains("unknown variant"),
+        "{err}"
+    );
+    for pane in ["Hotkeys", "a\"; alert(1); \"", "../x", &"x".repeat(33)] {
+        let err = invoke(
+            &main,
+            "app_open_window",
+            json!({"kind": "settings", "pane": pane}),
+        )
+        .unwrap_err();
+        assert_eq!(err["code"], "validation.invalid", "{pane}");
+    }
+    use tauri::Manager;
+    assert_eq!(app.webview_windows().len(), 1, "nothing was opened");
+}
+
+#[test]
+fn pane_names_are_plain_words() {
+    use crate::window::valid_pane;
+    assert!(valid_pane("hotkeys"));
+    assert!(valid_pane("known-hosts"));
+    assert!(!valid_pane(""));
+    assert!(!valid_pane("Вид"));
+    assert!(!valid_pane("a b"));
+    assert!(!valid_pane(&"a".repeat(33)));
+}
+
+/// The OS accent: every window may ask (it follows the setting in each), and
+/// the answer is `null` or two `#rrggbb` colours — whatever this machine has.
+#[test]
+fn every_window_can_ask_for_the_system_accent() {
+    let (_dir, app, main) = app();
+    invoke(&main, "app_open_window", json!({"kind": "settings"})).unwrap();
+    invoke(&main, "app_open_window", json!({"kind": "diagnostics"})).unwrap();
+    let hex = |v: &Value| {
+        v.as_str().is_some_and(|s| {
+            s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
+        })
+    };
+    for w in [main, aux(&app, "settings"), aux(&app, "diagnostics")] {
+        let accent = invoke(&w, "system_accent", json!({})).unwrap();
+        assert!(
+            accent.is_null() || (hex(&accent["light"]) && hex(&accent["dark"])),
+            "{}: {accent}",
+            w.label()
+        );
+    }
+}
+
+// ---- several main windows (main_windows.rs) --------------------------------
+
+/// Every main window (`main`, `main-2`…) has the main capability — and only
+/// those: the pattern is `main-*`, Settings and Diagnostics keep their own.
+#[test]
+fn main_windows_share_the_main_capability() {
+    let cap = capability("default");
+    assert_eq!(cap["windows"], json!(["main", "main-*"]));
+    for name in ["settings", "diagnostics"] {
+        let windows = capability(name)["windows"].clone();
+        assert_eq!(windows, json!([name]), "{name}");
+    }
+}
+
+#[test]
+fn new_window_opens_with_the_main_rights_and_takes_its_tab_once() {
+    use tauri::Manager;
+    let (_dir, app, main) = app();
+    // «Новое окно»: nothing to take.
+    let label = invoke(&main, "app_new_window", json!({"dark": false})).unwrap();
+    assert_eq!(label, "main-2");
+    let second = aux(&app, "main-2");
+    assert_eq!(
+        invoke(&second, "app_take_window_payload", json!({})).unwrap(),
+        Value::Null
+    );
+    // The same commands as the first window.
+    assert!(
+        invoke(&second, "profiles_list", json!({}))
+            .unwrap()
+            .is_array()
+    );
+    assert!(
+        invoke(&second, "sessions_list", json!({}))
+            .unwrap()
+            .is_array()
+    );
+
+    // A tab moved out of `main`: its sessions belong to the new window at
+    // once, its payload waits for that window's page.
+    invoke(&main, "app_window_sessions", json!({"ids": ["s-1", "s-2"]})).unwrap();
+    let tab = json!({"payload": "{\"v\":1}", "sessions": ["s-2"]});
+    let label = invoke(
+        &main,
+        "app_new_window",
+        json!({"tab": tab, "atCursor": true}),
+    )
+    .unwrap();
+    assert_eq!(label, "main-3", "labels are not reused");
+    let third = aux(&app, "main-3");
+    let windows = app.state::<crate::main_windows::MainWindows>();
+    assert_eq!(windows.owned("main"), ["s-1"]);
+    assert_eq!(windows.owned("main-3"), ["s-2"]);
+    assert_eq!(
+        invoke(&main, "app_take_window_payload", json!({})).unwrap(),
+        Value::Null,
+        "only the window it is for"
+    );
+    assert_eq!(
+        invoke(&third, "app_take_window_payload", json!({})).unwrap(),
+        "{\"v\":1}"
+    );
+    assert_eq!(
+        invoke(&third, "app_take_window_payload", json!({})).unwrap(),
+        Value::Null
+    );
+
+    let list = invoke(&third, "app_main_windows", json!({})).unwrap();
+    let labels: Vec<&str> = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w["label"].as_str().unwrap())
+        .collect();
+    assert_eq!(labels, ["main", "main-2", "main-3"]);
+    assert_eq!(list[0]["primary"], true);
+    assert_eq!(list[2]["current"], true);
+}
+
+#[test]
+fn a_tab_goes_only_to_another_open_main_window() {
+    use tauri::Manager;
+    let (_dir, app, main) = app();
+    invoke(&main, "app_new_window", json!({})).unwrap();
+    invoke(&main, "app_open_window", json!({"kind": "settings"})).unwrap();
+    invoke(&main, "app_window_sessions", json!({"ids": ["s-1"]})).unwrap();
+    let tab = json!({"payload": "{}", "sessions": ["s-1"]});
+    for to in ["main", "settings", "main-9", "x"] {
+        let err = invoke(&main, "app_send_tab", json!({"to": to, "tab": tab})).unwrap_err();
+        assert!(
+            ["validation.invalid", "not_found"].contains(&err["code"].as_str().unwrap_or("")),
+            "{to}: {err}"
+        );
+    }
+    let windows = app.state::<crate::main_windows::MainWindows>();
+    assert_eq!(
+        windows.owned("main"),
+        ["s-1"],
+        "a refused move moves nothing"
+    );
+    invoke(&main, "app_send_tab", json!({"to": "main-2", "tab": tab})).unwrap();
+    assert_eq!(windows.owned("main-2"), ["s-1"]);
+    assert!(windows.owned("main").is_empty());
+}
+
+#[test]
+fn window_commands_check_their_arguments() {
+    let (_dir, app, main) = app();
+    let too_many: Vec<String> = (0..65).map(|i| format!("s{i}")).collect();
+    for (cmd, args) in [
+        ("app_window_sessions", json!({"ids": ["../x"]})),
+        ("app_tab_detach", json!({"sessions": [{"id": "a b"}]})),
+        (
+            "app_new_window",
+            json!({"tab": {"payload": "", "sessions": []}}),
+        ),
+        (
+            "app_new_window",
+            json!({"tab": {"payload": "{}", "sessions": too_many}}),
+        ),
+        ("app_quit", json!({"confirmed": false})),
+    ] {
+        let err = invoke(&main, cmd, args).unwrap_err();
+        assert_eq!(err["code"], "validation.invalid", "{cmd}: {err}");
+    }
+    // A session that does not exist cannot be held or taken over.
+    let err = invoke(
+        &main,
+        "app_tab_detach",
+        json!({"sessions": [{"id": "nope", "cols": 80, "rows": 24}]}),
+    )
+    .unwrap_err();
+    assert_eq!(err["code"], "not_found", "{err}");
+    use tauri::Manager;
+    assert_eq!(app.webview_windows().len(), 1, "nothing was opened");
+    // Settings and Diagnostics cannot move tabs, open main windows or quit.
+    invoke(&main, "app_open_window", json!({"kind": "settings"})).unwrap();
+    let settings = aux(&app, "settings");
+    for cmd in [
+        "app_new_window",
+        "app_take_window_payload",
+        "app_window_sessions",
+        "app_tab_detach",
+        "app_session_adopt",
+        "app_send_tab",
+        "app_main_windows",
+        "app_quit",
+    ] {
+        let err = invoke(&settings, cmd, json!({})).unwrap_err();
+        assert!(
+            err.as_str().unwrap_or_default().contains("not allowed"),
+            "{cmd}: {err}"
+        );
+    }
+}
+
+/// Closing a main window that is not the last one: its sessions are given
+/// up (and ended), Settings stays, the next window becomes the primary one.
+/// (The mock runtime does not run the window loop: the `Destroyed` handler
+/// is called as the loop would.)
+#[test]
+fn closing_one_of_several_windows_keeps_the_others() {
+    use crate::main_windows::{MAIN_WINDOWS_EVENT, MainWindows, on_destroyed};
+    use tauri::{Listener, Manager};
+    let (_dir, app, main) = app();
+    invoke(&main, "app_new_window", json!({})).unwrap();
+    invoke(&main, "app_open_window", json!({"kind": "settings"})).unwrap();
+    let second = aux(&app, "main-2");
+    invoke(&main, "app_window_sessions", json!({"ids": ["s-1"]})).unwrap();
+    invoke(&second, "app_window_sessions", json!({"ids": ["s-9"]})).unwrap();
+    let announced = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let sink = announced.clone();
+    app.listen(MAIN_WINDOWS_EVENT, move |e| {
+        sink.lock().unwrap().push(e.payload().to_owned());
+    });
+    on_destroyed(&main.as_ref().window());
+    let windows = app.state::<MainWindows>();
+    assert!(
+        windows.owned("main").is_empty(),
+        "main's sessions are ended"
+    );
+    assert_eq!(
+        windows.owned("main-2"),
+        ["s-9"],
+        "the other window keeps its own"
+    );
+    assert!(
+        app.get_webview_window("settings").is_some(),
+        "Settings stays"
+    );
+    assert_eq!(
+        announced.lock().unwrap().as_slice(),
+        [r#"{"primary":"main-2","windows":["main-2"]}"#]
+    );
+}
+
+// ---- the title bar (chrome.rs, ADR-0019) ---------------------------------------
+
+/// Main windows and Settings know the title bar of this run; Diagnostics has
+/// no use for it. The window buttons are for main windows only.
+#[test]
+fn the_title_bar_is_known_to_main_windows_and_settings() {
+    let (_dir, app, main) = app();
+    invoke(&main, "app_open_window", json!({"kind": "settings"})).unwrap();
+    invoke(&main, "app_open_window", json!({"kind": "diagnostics"})).unwrap();
+    let live = !cfg!(target_os = "macos");
+    for w in [&main, &aux(&app, "settings")] {
+        assert_eq!(
+            invoke(w, "app_window_chrome", json!({})).unwrap(),
+            json!({"chrome": "integrated", "live": live}),
+            "{}",
+            w.label()
+        );
+    }
+    let controls = invoke(&main, "window_controls", json!({})).unwrap();
+    for side in ["start", "end"] {
+        for b in controls[side].as_array().unwrap() {
+            assert!(
+                ["minimize", "maximize", "close"].contains(&b.as_str().unwrap()),
+                "{controls}"
+            );
+        }
+    }
+    for (w, cmd) in [
+        (aux(&app, "diagnostics"), "app_window_chrome"),
+        (aux(&app, "diagnostics"), "window_controls"),
+        (aux(&app, "settings"), "window_controls"),
+    ] {
+        let err = invoke(&w, cmd, json!({})).unwrap_err();
+        assert!(
+            err.as_str().unwrap_or_default().contains("not allowed"),
+            "{cmd}: {err}"
+        );
+    }
+}
+
+/// A new main window is built with the run's title bar and its page learns
+/// it (the init script); a change of the setting switches open windows on
+/// Windows and Linux and waits for the next start on macOS.
+#[test]
+fn main_windows_follow_the_title_bar_setting() {
+    use crate::chrome::{ChromeState, WINDOW_CHROME_EVENT, sync};
+    use jafari_core::storage::settings::WindowChrome;
+    use tauri::{Listener, Manager};
+    let (_dir, app, main) = app();
+    let heard = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let sink = heard.clone();
+    app.listen(WINDOW_CHROME_EVENT, move |e| {
+        sink.lock().unwrap().push(e.payload().to_owned());
+    });
+    // A window built now has the run's title bar (integrated by default).
+    invoke(&main, "app_new_window", json!({})).unwrap();
+    assert!(app.get_webview_window("main-2").is_some());
+    assert_eq!(app.state::<ChromeState>().get(), WindowChrome::Integrated);
+
+    let mut settings = invoke(&main, "settings_get", json!({})).unwrap();
+    assert_eq!(settings["windowChrome"], "integrated");
+    settings["windowChrome"] = json!("native");
+    invoke(&main, "settings_save", json!({"settings": settings})).unwrap();
+    let core = app.state::<Arc<Core>>().inner().clone();
+    tauri::async_runtime::block_on(sync(app.handle(), &core));
+
+    let now = invoke(&main, "app_window_chrome", json!({})).unwrap();
+    if cfg!(target_os = "macos") {
+        assert_eq!(now, json!({"chrome": "integrated", "live": false}));
+        assert!(heard.lock().unwrap().is_empty());
+    } else {
+        assert_eq!(now, json!({"chrome": "native", "live": true}));
+        // Announced once (the settings watcher and this call race; the
+        // second finds nothing to do).
+        assert_eq!(
+            heard.lock().unwrap().as_slice(),
+            [r#"{"chrome":"native","live":true}"#]
+        );
+    }
 }

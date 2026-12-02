@@ -33,8 +33,10 @@ export interface PageHeaderProps {
 // строку: [назад] [полоса] Заголовок(+описание) … справа: табы + действия.
 //
 // Полоса идёт вплотную к сайдбару и к верху области контента, без скругления и внешних
-// отступов. `main` в AppShell задаёт свой padding (p-4 / md:p-6 + safe-area сверху),
-// поэтому шапка гасит его отрицательными margin'ами — значения обязаны совпадать с main.
+// отступов. Если область контента задаёт свой padding (`p-6`), шапка с `bleed` гасит его
+// отрицательными margin'ами — значения обязаны совпадать. В Nexus у `main` отступов нет,
+// и обёртка components/PageHeader передаёт `bleed={false}`.
+// Окно не уже 900 px, поэтому раскладка одна, без мобильных брейкпоинтов.
 // Оформление задаётся здесь одним местом: все страницы уже используют PageHeader.
 export function PageHeader({
   title,
@@ -50,10 +52,11 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        'flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border bg-sidebar px-4 py-2 md:px-6',
-        // Значения зеркалят padding `main`: p-4 / md:p-6 по бокам и
-        // pt-[calc(1rem+env(safe-area-inset-top))] / md:pt-6 сверху.
-        bleed && 'mt-[calc(-1rem-env(safe-area-inset-top))] -mx-4 md:-mx-6 md:-mt-6',
+        // Nexus: 16 px до краёв окна (Windows Content basics), а не 24 px веба; высоту полосы
+        // держит min-h `--header-height` обёртки (components/PageHeader), а не отступы.
+        'flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border bg-sidebar px-4 py-0.5',
+        // Значения зеркалят padding области контента: p-6.
+        bleed && '-mx-6 -mt-6',
         className,
       )}
     >
@@ -73,34 +76,29 @@ export function PageHeader({
         {/* Вертикальная полоса вместо иконки раздела: та же опора для заголовка, но без
             картинки, которая на каждой странице своя и спорит с иконкой того же раздела
             в сайдбаре. */}
-        <span className="h-8 w-1 shrink-0 rounded-full bg-primary" aria-hidden />
+        <span className="h-7 w-1 shrink-0 rounded-full bg-primary" aria-hidden />
         {/* `leading-tight` — полоса шапки не должна расти: с обычной высотой строки
             заголовок с подзаголовком добавляют к ней лишние ~6 px. */}
         <div className="min-w-0">
-          <h1 className="truncate text-lg leading-tight font-bold">{title}</h1>
+          <h1 className="truncate text-lg leading-tight font-semibold">{title}</h1>
           {subtitle && (
             <p className="truncate text-xs leading-tight text-muted-foreground">{subtitle}</p>
           )}
         </div>
       </div>
-      {/* На телефоне полоса уходит отдельной строкой под заголовок. На широком экране —
-          в строку справа, по ширине своих плашек, но не шире половины шапки: заголовку
-          остаётся место, а длинный список прокручивается. Короткая полоса просто прижата
-          вправо. */}
-      {nav && (
-        <div className="order-last -mx-4 w-[calc(100%+2rem)] min-w-0 overflow-x-auto px-4 md:order-none md:mx-0 md:ml-auto md:w-auto md:max-w-1/2 md:px-0">
-          {nav}
-        </div>
-      )}
+      {/* Полоса выбора — в строку справа, по ширине своих плашек, но не шире половины
+          шапки: заголовку остаётся место, а длинный список прокручивается. Короткая полоса
+          просто прижата вправо. */}
+      {nav && <div className="ml-auto max-w-1/2 min-w-0 overflow-x-auto">{nav}</div>}
       {/* Табы и действия — одна правая зона: полоса читается как «слева кто я, справа чем
-          управляю». `max-w-full` + `flex-wrap`: набор из табов, поиска и кнопки не влезает
-          в строку на телефоне — он переносится внутри шапки, а не вылезает за её край. */}
+          управляю». `max-w-full` + `flex-wrap`: если набор из табов, поиска и кнопки не
+          влезает в узкое окно, он переносится внутри шапки, а не вылезает за её край. */}
       {(tabs || actions) && (
         <div
           className={cn(
             'flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2',
             // С полосой выбора вправо прижимает она — второй `ml-auto` поделил бы место пополам.
-            nav ? 'md:ml-0 ml-auto' : 'ml-auto',
+            !nav && 'ml-auto',
           )}
         >
           {tabs}

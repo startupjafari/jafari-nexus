@@ -6,6 +6,8 @@ import type {
   TerminalSettings,
 } from '@jafari-nexus/shared-types';
 
+import { onSessionChanged } from '../app/notices';
+import { SHORTCUT_LABELS } from '../app/shortcuts';
 import { currentTheme } from '../app/theme';
 import { createTerm, getTerm, terminalOptions, writeFrame } from '../features/terminal/registry';
 import { isMultiline, sanitizeTitle } from '../features/terminal/sanitize';
@@ -73,7 +75,11 @@ export const useSessions = create<SessionsState>((set, get) => ({
         termHooks(info.id),
       );
       const ack = (n: number) => void api.streamAck(info.id, n).catch(() => {});
-      ready = (frame) => writeFrame(handle, frame, ack);
+      // A session handed to another window (`releaseSession`) has no
+      // terminal here any more: a late frame is dropped, not written.
+      ready = (frame) => {
+        if (getTerm(info.id) === handle) writeFrame(handle, frame, ack);
+      };
       early.forEach((f) => ready!(f));
       set((s) => ({ sessions: { ...s.sessions, [info.id]: s.sessions[info.id] ?? info } }));
       // A state change may have been emitted before this call returned (e.g.
@@ -117,10 +123,12 @@ export const useSessions = create<SessionsState>((set, get) => ({
         session.kind.type === 'local'
       ) {
         getTerm(session.id)?.term.write(
-          `\r\n\x1b[2m[процесс завершён, код ${session.exit?.code ?? '?'} — Ctrl+Shift+W закрывает панель]\x1b[0m\r\n`,
+          `\r\n\x1b[2m[процесс завершён, код ${session.exit?.code ?? '?'}${closeHint()}]\x1b[0m\r\n`,
         );
       }
       set((s) => ({ sessions: { ...s.sessions, [session.id]: session } }));
+      // Lost for good while the window is in the background: tell the OS.
+      onSessionChanged(known, session);
       if (session.state === 'connected' && known.state !== 'connected') {
         // After a dialog (host key, password) the user expects to type at once.
         setTimeout(() => focusIfActive(session.id), 0);
@@ -141,6 +149,69 @@ export const useSessions = create<SessionsState>((set, get) => ({
     if (req) getTerm(req.sessionId)?.term.focus();
   },
 }));
+
+/** How a moved session's screen arrives (`features/workspace/screen.ts`). */
+export interface AdoptedScreen {
+  /** Written into the new terminal before any live output. */
+  data: string;
+  cols: number;
+  rows: number;
+  /** The shell's own title (OSC 0/2) the other window showed. */
+  title: string | null;
+}
+
+/**
+ * Shows a session another window had (its tab moved here): a terminal with
+ * the copied screen, then `attach` points the session's output at this
+ * window (`app_session_adopt`). False when the session is gone.
+ */
+export async function adoptSession(
+  info: SessionInfo,
+  screen: AdoptedScreen,
+  attach: (onOutput: (frame: ArrayBuffer) => void) => Promise<void>,
+): Promise<boolean> {
+  const terminal = useSettings.getState().settings?.terminal;
+  const handle = createTerm(
+    info.id,
+    terminalOptions(terminal ?? DEFAULT_TERMINAL, currentTheme()),
+    termHooks(info.id),
+  );
+  // The copy is laid out at the size it had; the pane fits it afterwards.
+  handle.term.resize(Math.max(2, screen.cols), Math.max(1, screen.rows));
+  if (screen.data) handle.term.write(screen.data);
+  const ack = (n: number) => void api.streamAck(info.id, n).catch(() => {});
+  useSessions.setState((s) => ({
+    sessions: { ...s.sessions, [info.id]: info },
+    remoteTitles: screen.title ? { ...s.remoteTitles, [info.id]: screen.title } : s.remoteTitles,
+  }));
+  try {
+    await attach((frame) => {
+      if (getTerm(info.id) === handle) writeFrame(handle, frame, ack);
+    });
+  } catch {
+    forget(info.id);
+    return false;
+  }
+  // Its state may have moved on while the tab travelled (events about it
+  // were ignored here until now), or it may have ended.
+  const list = await api.sessionsList().catch(() => null);
+  if (!list) return true;
+  const latest = list.find((x) => x.id === info.id);
+  if (!latest) {
+    forget(info.id);
+    return false;
+  }
+  useSessions.getState().applyEvent({ type: 'sessionChanged', session: latest });
+  return true;
+}
+
+/**
+ * Lets go of a session another window shows now: its terminal goes, the
+ * session itself keeps running (unlike `close`).
+ */
+export function releaseSession(id: string) {
+  forget(id);
+}
 
 /** Focuses a session's terminal when it is the one on screen (set by layout). */
 let focusIfActive: (id: string) => void = () => {};
@@ -201,7 +272,7 @@ function needsPasteConfirmation(sessionId: string, text: string): boolean {
   return false;
 }
 
-/** Paste from the app (Ctrl+Shift+V) with the same guard as a native paste. */
+/** Paste from the app (the copy/paste chords) with the same guard as a native paste. */
 export function pasteInto(sessionId: string, text: string) {
   if (!needsPasteConfirmation(sessionId, text)) getTerm(sessionId)?.term.paste(text);
 }
@@ -210,4 +281,10 @@ export function pasteInto(sessionId: string, text: string) {
 let isAppChord: (e: KeyboardEvent) => boolean = () => false;
 export function setAppChordFilter(f: (e: KeyboardEvent) => boolean) {
   isAppChord = f;
+}
+
+/** « — <chord> закрывает панель» for the current binding, or nothing if unbound. */
+function closeHint(): string {
+  const chord = SHORTCUT_LABELS.closePane;
+  return chord ? ` — ${chord} закрывает панель` : '';
 }

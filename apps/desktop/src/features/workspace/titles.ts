@@ -1,8 +1,8 @@
 import type { PaneSpec } from '@jafari-nexus/shared-types';
 
 import { useProfiles } from '../../stores/profiles';
-import { sessionTitle } from '../../stores/sessions';
-import type { LayoutState, Pane, TabState } from './layout';
+import { sessionTitle, useSessions } from '../../stores/sessions';
+import type { LayoutState, Pane, SftpTab, TabState } from './layout';
 
 export function specLabel(spec: PaneSpec): string {
   if (spec.type === 'local') return spec.shellId ?? 'Терминал';
@@ -15,6 +15,18 @@ export function paneTitle(pane: Pane | undefined): string {
   return sessionTitle(pane.sessionId) ?? specLabel(pane.spec);
 }
 
+/** «SFTP: <profile>» — the profile's current name, else the session's. */
+export function sftpTitle(tab: SftpTab): string {
+  const session = tab.sessionId ? useSessions.getState().sessions[tab.sessionId] : undefined;
+  const known = useProfiles.getState().profiles.some((p) => p.id === tab.profileId);
+  const name =
+    !known && session?.kind.type === 'ssh'
+      ? session.kind.profileName
+      : specLabel({ type: 'ssh', profileId: tab.profileId });
+  return `SFTP: ${name}`;
+}
+
 export function tabTitle(layout: LayoutState, tab: TabState): string {
-  return tab.title ?? paneTitle(layout.panes[tab.activePane]);
+  if (tab.title) return tab.title;
+  return tab.kind === 'sftp' ? sftpTitle(tab) : paneTitle(layout.panes[tab.activePane]);
 }

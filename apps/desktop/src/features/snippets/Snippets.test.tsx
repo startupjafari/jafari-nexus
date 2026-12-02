@@ -9,8 +9,9 @@ import { useSessions } from '../../stores/sessions';
 import { useSnippets } from '../../stores/snippets';
 import { installFakeCore } from '../../test/fakeCore';
 import { SnippetRunDialog } from './SnippetRunDialog';
-import { SnippetsView } from './SnippetsView';
 import { startSnippet } from './run';
+
+// The pane (list, forms, menus) is tested in SnippetsPane.test.tsx; here: running.
 
 const snippet = (command: string, name = 's'): Snippet => ({
   id: `id-${name}`,
@@ -30,51 +31,11 @@ const writes = (core: ReturnType<typeof installFakeCore>) =>
     .map((c) => (c.args as { data: string }).data)
     .join('');
 
-describe('snippets', () => {
+describe('running snippets', () => {
   beforeEach(() => {
     useLayout.setState({ layout: EMPTY, starting: {}, restored: false });
     useSessions.setState({ sessions: {}, remoteTitles: {} });
     useSnippets.setState({ snippets: [], loaded: false });
-  });
-
-  it('creates a snippet through the form (tags split, validation shown)', async () => {
-    const core = installFakeCore();
-    render(<SnippetsView />);
-    const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Сниппет' }));
-    const dialog = screen.getByRole('dialog', { name: 'Новый сниппет' });
-    await user.click(within(dialog).getByRole('button', { name: 'Создать' }));
-    expect(await within(dialog).findByRole('alert')).toBeInTheDocument();
-    await user.type(within(dialog).getByLabelText('Название'), 'Логи');
-    await user.type(
-      within(dialog).getByLabelText('Команда'),
-      'journalctl -u {{{{unit}} -n {{{{lines:100}}',
-    );
-    expect(dialog).toHaveTextContent('Переменные: unit, lines');
-    await user.type(within(dialog).getByLabelText('Теги (через пробел)'), 'logs systemd');
-    await user.click(within(dialog).getByRole('button', { name: 'Создать' }));
-    const input = core.calls.find(
-      (c) =>
-        c.cmd === 'snippet_create' && (c.args as { input: { name: string } }).input.name === 'Логи',
-    );
-    expect((input?.args as { input: { tags: string[]; command: string } }).input).toMatchObject({
-      tags: ['logs', 'systemd'],
-      command: 'journalctl -u {{unit}} -n {{lines:100}}',
-    });
-  });
-
-  it('filters by search text and #tag', async () => {
-    const core = installFakeCore();
-    core.setSnippets([
-      snippet('df -h', 'Диск') as never,
-      { ...snippet('uptime', 'Аптайм'), tags: [] } as never,
-    ]);
-    render(<SnippetsView />);
-    const user = userEvent.setup();
-    await screen.findByRole('listitem', { name: 'Диск' });
-    await user.type(screen.getByLabelText('Поиск сниппетов'), '#disk');
-    expect(screen.queryByRole('listitem', { name: 'Аптайм' })).toBeNull();
-    expect(screen.getByRole('listitem', { name: 'Диск' })).toBeInTheDocument();
   });
 
   it('fills variables and executes in the active terminal', async () => {

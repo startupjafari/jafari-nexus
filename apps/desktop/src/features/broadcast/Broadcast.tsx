@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { Radio, X } from 'lucide-react';
 
 import { Button } from '../../components/Button';
-import { Dialog } from '../../components/Dialog';
+import { Dialog, DialogActions } from '../../components/Dialog';
 import { useBroadcast } from '../../stores/broadcast';
 import { useLayout } from '../../stores/layout';
 import { sessionTitle, useSessions } from '../../stores/sessions';
-import { leaves } from '../workspace/layout';
+import { tabPanes } from '../workspace/layout';
 import { tabTitle } from '../workspace/titles';
 import { Checkbox } from '../../shared/ui/checkbox';
 
@@ -33,7 +33,7 @@ function Picker() {
   const where: Record<string, { label: string; order: number }> = {};
   let order = 0;
   layout.tabs.forEach((t, ti) => {
-    const ids = leaves(t.root);
+    const ids = tabPanes(t);
     ids.forEach((p, pi) => {
       const sid = layout.panes[p]?.sessionId;
       if (sid)
@@ -50,13 +50,13 @@ function Picker() {
   const toggle = (id: string) =>
     setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
   return (
-    <div className="flex flex-col gap-3 text-[13px]">
+    <div className="flex flex-col gap-3 text-sm">
       <p className="text-muted-foreground">
         Всё, что вы напечатаете в <b>любой</b> из выбранных сессий, уйдёт во <b>все</b> выбранные —
         включая Enter, Ctrl+C и вставки. Сниппеты тоже. Остальные сессии ничего не получат.
       </p>
       {live.length < 2 ? (
-        <p className="rounded-xl border border-dashed border-border p-6 text-center text-muted-foreground">
+        <p className="rounded-xl border border-dashed border-border p-4 text-center text-muted-foreground">
           Нужно хотя бы две подключённые сессии.
         </p>
       ) : (
@@ -81,22 +81,26 @@ function Picker() {
           ))}
         </ul>
       )}
-      <div className="flex justify-end gap-2">
-        {ids.length > 0 && (
-          <Button
-            onClick={() => {
-              disable();
-              setPicking(false);
-            }}
-          >
-            Выключить broadcast
-          </Button>
-        )}
-        <Button onClick={() => setPicking(false)}>Отмена</Button>
-        <Button variant="danger" disabled={chosen.length < 2} onClick={() => enable(chosen)}>
-          Включить для {chosen.length}
-        </Button>
-      </div>
+      <DialogActions
+        primary={{
+          label: `Включить для ${chosen.length}`,
+          disabled: chosen.length < 2,
+          onClick: () => enable(chosen),
+        }}
+        cancel={() => setPicking(false)}
+        extra={
+          ids.length > 0 && (
+            <Button
+              onClick={() => {
+                disable();
+                setPicking(false);
+              }}
+            >
+              Выключить broadcast
+            </Button>
+          )
+        }
+      />
     </div>
   );
 }
@@ -110,10 +114,10 @@ export function BroadcastBar() {
     <div
       role="status"
       aria-label="Broadcast включён"
-      className="flex min-h-10 items-center gap-2.5 border-b border-warning/50 bg-warning/10 px-4 py-1.5 text-xs"
+      className="flex h-(--bar-height) shrink-0 items-center gap-2 border-b border-warning/50 bg-warning/10 px-3 text-xs"
     >
       <Radio size={14} className="animate-pulse text-warning" />
-      <span className="rounded-md bg-warning px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-warning-foreground">
+      <span className="rounded-md bg-warning px-1.5 py-0.5 text-xs font-semibold tracking-wide text-warning-foreground">
         BROADCAST
       </span>
       <span className="truncate text-muted-foreground">
@@ -124,7 +128,7 @@ export function BroadcastBar() {
         <Button size="sm" onClick={() => setPicking(true)}>
           Изменить
         </Button>
-        <Button size="sm" icon={<X size={11} />} onClick={disable}>
+        <Button size="sm" icon={<X size={12} />} onClick={disable}>
           Выключить
         </Button>
       </span>

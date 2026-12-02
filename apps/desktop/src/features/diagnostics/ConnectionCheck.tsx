@@ -109,7 +109,7 @@ export function ConnectionCheck() {
           </Button>
         </div>
       </Row>
-      {error && <p className="px-4 py-3 text-[13px] text-destructive">{error}</p>}
+      {error && <p className="px-4 py-3 text-sm text-destructive">{error}</p>}
       {result && (
         <div className="px-4 py-3" data-testid="probe-result">
           {result.jump && (
@@ -129,7 +129,7 @@ export function ConnectionCheck() {
 
 function Steps({ report }: { report: ProbeReport }) {
   return (
-    <ul className="flex flex-col gap-1.5 text-[13px]">
+    <ul className="flex flex-col gap-1.5 text-sm">
       <li className="font-mono text-xs text-muted-foreground" data-selectable>
         {report.host}:{report.port}
       </li>

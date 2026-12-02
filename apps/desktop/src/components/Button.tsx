@@ -7,7 +7,9 @@ import { cn } from '../shared/lib/utils';
  * Nexus API over StudentHub's Button (`shared/ui/button`): the same look,
  * focus ring and loading state everywhere. Variants map onto the kit's:
  * primary → default, secondary → outline, ghost → ghost, danger → destructive.
- * Sizes: `md` is the default for a dense desktop UI, `sm` for rows/toolbars.
+ * Sizes follow the desktop density tokens (`--control-*`, styles/desktop.css):
+ * `md` (28 px) is the default control, `sm` (24 px) for toolbars, table rows
+ * and icon buttons, `lg` (32 px) matches form fields.
  */
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 type Size = 'sm' | 'md' | 'lg';

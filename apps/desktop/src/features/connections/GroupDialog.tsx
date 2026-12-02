@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import type { ConnectionGroup, GroupInput } from '@jafari-nexus/shared-types';
 
-import { Button } from '../../components/Button';
-import { Dialog } from '../../components/Dialog';
+import { Dialog, DialogActions } from '../../components/Dialog';
 import { Field, TextInput } from '../../components/Field';
 import { GROUP_ICONS, GroupIcon } from '../../components/GroupIcon';
 import { describeError, toIpcError } from '../../ipc/errors';
@@ -148,12 +147,11 @@ function GroupForm({
           {error.text}
         </p>
       )}
-      <div className="flex justify-end gap-2 pt-1">
-        <Button onClick={onCancel}>Отмена</Button>
-        <Button type="submit" variant="primary" busy={busy}>
-          {initial ? 'Сохранить' : 'Создать'}
-        </Button>
-      </div>
+      <DialogActions
+        className="pt-1"
+        primary={{ label: initial ? 'Сохранить' : 'Создать', submit: true, busy }}
+        cancel={onCancel}
+      />
     </form>
   );
 }

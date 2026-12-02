@@ -1,0 +1,150 @@
+import { useEffect, useState } from 'react';
+import { create } from 'zustand';
+import type { ConnectionGroup, SshProfile, TunnelProfile } from '@jafari-nexus/shared-types';
+
+import { api, type Credentials } from '../../ipc/api';
+import { describeError } from '../../ipc/errors';
+import { useGroups } from '../../stores/groups';
+import { toast } from '../../stores/toasts';
+import { useTunnels } from '../../stores/tunnels';
+import { useCreateRequest } from '../../stores/ui';
+import { CredentialDialog, HostKeyDialog } from '../terminal/SessionBanner';
+import { GroupDialog } from './GroupDialog';
+import { ProfileDialog } from './ProfileDialog';
+import { TunnelDialog } from './TunnelDialog';
+
+/**
+ * The server, group and tunnel dialogs, open over whatever the window shows:
+ * the sidebar, the servers table, the inspector, the tunnels view and the
+ * palette («Создать → …») all edit through here.
+ */
+interface EditorsState {
+  profile: SshProfile | 'new' | null;
+  /** The group a new server starts in. */
+  profileGroup: string | null;
+  group: ConnectionGroup | 'new' | null;
+  tunnel: TunnelProfile | 'new' | null;
+}
+
+export const useEditors = create<EditorsState>(() => ({
+  profile: null,
+  profileGroup: null,
+  group: null,
+  tunnel: null,
+}));
+
+/** Edits a server, or creates one (in `groupId` when given). */
+export function editProfile(profile: SshProfile | 'new', groupId: string | null = null) {
+  useEditors.setState({ profile, profileGroup: groupId });
+}
+
+export function editGroup(group: ConnectionGroup | 'new') {
+  useEditors.setState({ group });
+}
+
+export function editTunnel(tunnel: TunnelProfile | 'new') {
+  useEditors.setState({ tunnel });
+}
+
+/** Mounted once (App): the dialogs and the tunnel login prompts. */
+export function ConnectionEditors() {
+  const { profile, profileGroup, group, tunnel } = useEditors();
+  const { create, update } = useGroups();
+  useCreateRequest('server', () => editProfile('new'));
+  useCreateRequest('group', () => editGroup('new'));
+  useCreateRequest('tunnel', () => editTunnel('new'));
+
+  return (
+    <>
+      <ProfileDialog
+        open={profile !== null}
+        initial={profile === 'new' ? null : profile}
+        defaultGroupId={profileGroup}
+        onClose={() => useEditors.setState({ profile: null, profileGroup: null })}
+      />
+      <GroupDialog
+        open={group !== null}
+        initial={group === 'new' ? null : group}
+        onClose={() => useEditors.setState({ group: null })}
+        onSubmit={async (input) => {
+          if (group && group !== 'new') {
+            await update(group.id, input);
+            toast.success(`Группа «${input.name.trim()}» сохранена`);
+          } else {
+            await create(input);
+            toast.success(`Группа «${input.name.trim()}» создана`);
+          }
+        }}
+      />
+      <TunnelDialog
+        open={tunnel !== null}
+        initial={tunnel === 'new' ? null : tunnel}
+        onClose={() => useEditors.setState({ tunnel: null })}
+      />
+      <TunnelPrompts />
+    </>
+  );
+}
+
+/**
+ * A tunnel that stopped on an unknown host key or a missing/wrong password
+ * asks for it (once per new error), wherever it was started from.
+ */
+function TunnelPrompts() {
+  const statuses = useTunnels((s) => s.statuses);
+  const [prompt, setPrompt] = useState<{
+    tunnel: TunnelProfile;
+    kind: 'hostkey' | 'password';
+  } | null>(null);
+
+  useEffect(
+    () =>
+      useTunnels.subscribe((st, prev) => {
+        for (const t of st.tunnels) {
+          const now = st.statuses[t.id];
+          if (now?.state !== 'error' || now === prev.statuses[t.id] || !now.error) continue;
+          const code = now.error.code;
+          if (code === 'ssh.hostkey_unknown') setPrompt({ tunnel: t, kind: 'hostkey' });
+          if (code === 'ssh.password_required' || code === 'ssh.auth_failed')
+            setPrompt({ tunnel: t, kind: 'password' });
+        }
+      }),
+    [],
+  );
+
+  const start = (t: TunnelProfile, credentials: Credentials | null = null) =>
+    api.tunnelStart(t.id, credentials).catch((e) => toast.error(describeError(e)));
+  const status = prompt ? statuses[prompt.tunnel.id] : undefined;
+  if (!prompt || !status?.error) return null;
+  const error = status.error;
+  return (
+    <>
+      <HostKeyDialog
+        open={prompt.kind === 'hostkey'}
+        error={error}
+        onClose={() => setPrompt(null)}
+        onTrusted={() => {
+          setPrompt(null);
+          void start(prompt.tunnel);
+        }}
+      />
+      <CredentialDialog
+        open={prompt.kind === 'password'}
+        kind="password"
+        who={`${String(error.details?.username)}@${String(error.details?.host)}`}
+        failed={error.code === 'ssh.auth_failed'}
+        onClose={() => setPrompt(null)}
+        onSubmit={(secret, save) => {
+          setPrompt(null);
+          const via = error.details?.viaJump === true;
+          void start(
+            prompt.tunnel,
+            via
+              ? { jumpPassword: secret, savePassword: save }
+              : { password: secret, savePassword: save },
+          );
+        }}
+      />
+    </>
+  );
+}

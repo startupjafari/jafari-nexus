@@ -1,9 +1,12 @@
 import { useState } from 'react';
+import { FolderOpen } from 'lucide-react';
 import type { SshProfile, SshProfileInput } from '@jafari-nexus/shared-types';
 
 import { Button } from '../../components/Button';
-import { Dialog } from '../../components/Dialog';
+import { Dialog, DialogActions } from '../../components/Dialog';
 import { Field, TextInput } from '../../components/Field';
+import { api } from '../../ipc/api';
+import { openFile } from '../../ipc/dialog';
 import { describeError, toIpcError } from '../../ipc/errors';
 import { useGroups } from '../../stores/groups';
 import { defaultProfileInput, toInput, useProfiles } from '../../stores/profiles';
@@ -13,10 +16,13 @@ import { Checkbox } from '../../shared/ui/checkbox';
 export function ProfileDialog({
   open,
   initial,
+  defaultGroupId = null,
   onClose,
 }: {
   open: boolean;
   initial: SshProfile | null;
+  /** The group a new server starts in. */
+  defaultGroupId?: string | null;
   onClose: () => void;
 }) {
   return (
@@ -26,17 +32,35 @@ export function ProfileDialog({
       onClose={onClose}
       width={620}
     >
-      {open && <ProfileForm key={initial?.id ?? 'new'} initial={initial} onDone={onClose} />}
+      {open && (
+        <ProfileForm
+          key={initial?.id ?? 'new'}
+          initial={initial}
+          defaultGroupId={defaultGroupId}
+          onDone={onClose}
+        />
+      )}
     </Dialog>
   );
 }
 
-function ProfileForm({ initial, onDone }: { initial: SshProfile | null; onDone: () => void }) {
+function ProfileForm({
+  initial,
+  defaultGroupId,
+  onDone,
+}: {
+  initial: SshProfile | null;
+  defaultGroupId: string | null;
+  onDone: () => void;
+}) {
   const groups = useGroups((s) => s.groups);
   const profiles = useProfiles((s) => s.profiles);
   const { create, update } = useProfiles();
-  const [v, setV] = useState<SshProfileInput>(initial ? toInput(initial) : defaultProfileInput());
+  const [v, setV] = useState<SshProfileInput>(
+    initial ? toInput(initial) : { ...defaultProfileInput(), groupId: defaultGroupId },
+  );
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [error, setError] = useState<{ field?: string; text: string } | null>(null);
   const set = <K extends keyof SshProfileInput>(k: K, value: SshProfileInput[K]) =>
     setV((old) => ({ ...old, [k]: value }));
@@ -59,6 +83,27 @@ function ProfileForm({ initial, onDone }: { initial: SshProfile | null; onDone: 
       setError({ field, text: describeError(err) });
     } finally {
       setBusy(false);
+    }
+  }
+
+  // Only the path is stored; the key is read by the core when connecting.
+  async function browseKey() {
+    setPicking(true);
+    try {
+      let defaultPath = v.keyPath.trim();
+      if (!defaultPath) {
+        const home = await api.localHome().catch(() => null);
+        if (home) defaultPath = `${home.replace(/[\\/]+$/, '')}/.ssh`;
+      }
+      const picked = await openFile({ title: 'Приватный ключ SSH', defaultPath });
+      if (picked) {
+        set('keyPath', picked);
+        setError((old) => (old?.field === 'keyPath' ? null : old));
+      }
+    } catch (err) {
+      setError({ field: 'keyPath', text: describeError(err) });
+    } finally {
+      setPicking(false);
     }
   }
 
@@ -175,13 +220,23 @@ function ProfileForm({ initial, onDone }: { initial: SshProfile | null; onDone: 
             error={fieldError('keyPath')}
           >
             {(id) => (
-              <TextInput
-                id={id}
-                value={v.keyPath}
-                placeholder="/home/user/.ssh/id_ed25519"
-                onChange={(e) => set('keyPath', e.target.value)}
-                className="w-full font-mono"
-              />
+              <div className="flex gap-2">
+                <TextInput
+                  id={id}
+                  value={v.keyPath}
+                  placeholder="/home/user/.ssh/id_ed25519"
+                  onChange={(e) => set('keyPath', e.target.value)}
+                  className="min-w-0 flex-1 font-mono"
+                />
+                <Button
+                  icon={<FolderOpen size={14} />}
+                  busy={picking}
+                  title="Выбрать файл ключа"
+                  onClick={() => void browseKey()}
+                >
+                  Выбрать…
+                </Button>
+              </div>
             )}
           </Field>
         </div>
@@ -228,7 +283,7 @@ function ProfileForm({ initial, onDone }: { initial: SshProfile | null; onDone: 
           )}
         </Field>
       </div>
-      <label className="col-span-6 flex items-center gap-2 text-[13px]">
+      <label className="col-span-6 flex items-center gap-2 text-sm">
         <Checkbox
           checked={v.autoReconnect}
           onCheckedChange={(c) => set('autoReconnect', c === true)}
@@ -250,12 +305,11 @@ function ProfileForm({ initial, onDone }: { initial: SshProfile | null; onDone: 
             {error.text}
           </p>
         )}
-      <div className="col-span-6 flex justify-end gap-2 pt-1">
-        <Button onClick={onDone}>Отмена</Button>
-        <Button type="submit" variant="primary" busy={busy}>
-          {initial ? 'Сохранить' : 'Создать'}
-        </Button>
-      </div>
+      <DialogActions
+        className="col-span-6 pt-1"
+        primary={{ label: initial ? 'Сохранить' : 'Создать', submit: true, busy }}
+        cancel={onDone}
+      />
     </form>
   );
 }

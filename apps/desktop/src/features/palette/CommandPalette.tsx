@@ -10,7 +10,8 @@ import {
 import type { HistoryEntry, Workspace } from '@jafari-nexus/shared-types';
 
 import { runAction } from '../../app/actions';
-import { ACTIONS, chordFor } from '../../app/shortcuts';
+import { formatChord, isMac } from '../../app/platform';
+import { ACTIONS, chordLabel, useBindings } from '../../app/shortcuts';
 import { api } from '../../ipc/api';
 import { describeError } from '../../ipc/errors';
 import { useLayout } from '../../stores/layout';
@@ -20,6 +21,7 @@ import { toast } from '../../stores/toasts';
 import { useTunnels } from '../../stores/tunnels';
 import { useUi } from '../../stores/ui';
 import { startSnippet } from '../snippets/run';
+import { usePaletteMode, type PaletteMode } from './mode';
 import { QuickPick, type PickItem } from './QuickPick';
 
 const fail = (e: unknown) => toast.error(describeError(e));
@@ -29,15 +31,37 @@ export function connectProfile(profileId: string) {
   void useLayout.getState().newTab({ type: 'ssh', profileId });
 }
 
-/** Ctrl+Shift+P: every action, server, snippet, tunnel and workspace in one list. */
+/** What a narrowed palette shows (File → Подключиться…, Открыть workspace…). */
+const MODES: Record<
+  Exclude<PaletteMode, 'all'>,
+  { label: string; placeholder: string; empty: string; groups: string[] }
+> = {
+  connect: {
+    label: 'Подключиться к серверу',
+    placeholder: 'Сервер: имя, хост или пользователь…',
+    empty: 'Нет таких серверов — добавьте их в боковой панели («Все серверы» → «Добавить сервер…»)',
+    groups: ['Недавние', 'Серверы'],
+  },
+  workspaces: {
+    label: 'Открыть workspace',
+    placeholder: 'Название workspace…',
+    empty: 'Нет сохранённых workspaces',
+    groups: ['Workspaces'],
+  },
+};
+
+/** Ctrl+Shift+P / ⇧⌘P: every action, server, snippet, tunnel and workspace in one list. */
 export function CommandPalette() {
   const open = useUi((s) => s.palette);
   const setOpen = useUi((s) => s.setPalette);
+  const mode = usePaletteMode((s) => s.mode);
   const profiles = useProfiles((s) => s.profiles);
   const snippets = useSnippets((s) => s.snippets);
   const { tunnels, statuses } = useTunnels();
   const [recent, setRecent] = useState<HistoryEntry[]>([]);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
+  // Rows show the current bindings; rebuilt when they change.
+  const bindings = useBindings();
 
   useEffect(() => {
     if (!open) return;
@@ -72,7 +96,7 @@ export function CommandPalette() {
         id: `action:${a.id}`,
         label: a.label,
         group: a.group,
-        hint: chordFor(a.id),
+        hint: chordLabel(a.id),
         keywords: a.keywords,
         icon: <Command size={14} />,
         run: () => void runAction(a.action),
@@ -131,16 +155,32 @@ export function CommandPalette() {
       });
     }
     return out;
-  }, [recent, profiles, snippets, tunnels, statuses, workspaces]);
+    // `bindings` is not read: it changes when the chords behind `chordLabel` do.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recent, profiles, snippets, tunnels, statuses, workspaces, bindings]);
+
+  const narrow = mode === 'all' ? null : MODES[mode];
+  const shown = useMemo(
+    () => (narrow ? items.filter((i) => i.group && narrow.groups.includes(i.group)) : items),
+    [items, narrow],
+  );
 
   return (
     <QuickPick
       open={open}
-      label="Палитра команд"
-      placeholder="Команда, сервер, сниппет, туннель…"
-      items={items}
-      onClose={() => setOpen(false)}
-      footer="↑↓ — выбор · Enter — выполнить · Ctrl+Enter — сниппет сразу выполнить · Esc — закрыть"
+      label={narrow?.label ?? 'Палитра команд'}
+      placeholder={narrow?.placeholder ?? 'Команда, сервер, сниппет, туннель…'}
+      items={shown}
+      empty={narrow?.empty}
+      onClose={() => {
+        setOpen(false);
+        usePaletteMode.setState({ mode: 'all' });
+      }}
+      footer={
+        narrow
+          ? `↑↓ — выбор · ${isMac ? '↩' : 'Enter'} — открыть · ${isMac ? '⎋' : 'Esc'} — закрыть`
+          : `↑↓ — выбор · ${isMac ? '↩' : 'Enter'} — выполнить · ${formatChord(isMac ? 'Meta+Enter' : 'Ctrl+Enter')} — сниппет сразу выполнить · ${isMac ? '⎋' : 'Esc'} — закрыть`
+      }
     />
   );
 }

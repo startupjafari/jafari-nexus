@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Download, Trash2 } from 'lucide-react';
+import { Download, FolderOpen, Trash2 } from 'lucide-react';
 import type { LogFileInfo, SessionLogSettings } from '@jafari-nexus/shared-types';
 
 import { Button, IconButton } from '../../components/Button';
-import { Dialog } from '../../components/Dialog';
+import { confirmDestructive } from '../../app/confirm';
+import { Dialog, DialogActions } from '../../components/Dialog';
 import { Field, TextInput } from '../../components/Field';
 import { api } from '../../ipc/api';
+import { openDirectory } from '../../ipc/dialog';
 import { describeError } from '../../ipc/errors';
 import { toast } from '../../stores/toasts';
 import { formatSize } from '../files/format';
@@ -27,12 +29,24 @@ export function LogsSection({
   useEffect(() => {
     void refresh();
   }, [refresh]);
+  async function removeLog(name: string) {
+    try {
+      const yes = await confirmDestructive({
+        title: `Удалить лог «${name}»?`,
+        message: 'Файл будет удалён без корзины.',
+        action: 'Удалить',
+      });
+      if (yes) await api.sessionLogDelete(name).then(refresh);
+    } catch (e) {
+      fail(e);
+    }
+  }
   return (
     <Section
       title="Логи сессий"
       subtitle="Запись вывода терминала в файл — только по вашему выбору"
     >
-      <p className="px-5 py-3 text-xs text-muted-foreground">
+      <p className="px-4 py-3 text-xs text-muted-foreground">
         Пишется только вывод сессии (не ввод с клавиатуры). Включается для вкладки в её меню,
         палитрой команд или для всех новых сессий ниже. Если команда сама печатает секрет, он
         попадёт в лог.
@@ -67,7 +81,7 @@ export function LogsSection({
           onCommit={(keepFiles) => onChange({ keepFiles })}
         />
       </Row>
-      <div className="px-5 py-3">
+      <div className="px-4 py-3">
         <div className="mb-2 flex items-center justify-between">
           <p className="text-sm font-medium">Файлы логов</p>
           <Button size="sm" onClick={() => void refresh()}>
@@ -97,7 +111,7 @@ export function LogsSection({
                   label={`Удалить ${f.name}`}
                   icon={<Trash2 size={13} />}
                   className="hover:bg-destructive/10 hover:text-destructive"
-                  onClick={() => void api.sessionLogDelete(f.name).then(refresh, fail)}
+                  onClick={() => void removeLog(f.name)}
                 />
               </li>
             ))}
@@ -114,12 +128,33 @@ export function LogsSection({
 function ExportForm({ name, onDone }: { name: string; onDone: () => void }) {
   const [dir, setDir] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
   useEffect(() => {
     api.localHome().then(
       (h) => setDir((d) => d || h),
       () => {},
     );
   }, []);
+
+  // The native dialog only returns a folder; the core copies the log there.
+  async function browse() {
+    setPicking(true);
+    try {
+      const picked = await openDirectory({
+        title: 'Папка для копии лога',
+        defaultPath: dir.trim(),
+      });
+      if (picked) {
+        setDir(picked);
+        setError(null);
+      }
+    } catch (err) {
+      setError(describeError(err));
+    } finally {
+      setPicking(false);
+    }
+  }
+
   return (
     <form
       className="flex flex-col gap-3"
@@ -141,20 +176,28 @@ function ExportForm({ name, onDone }: { name: string; onDone: () => void }) {
         hint="Существующий файл не перезаписывается"
       >
         {(id) => (
-          <TextInput
-            id={id}
-            className="w-full font-mono"
-            value={dir}
-            onChange={(e) => setDir(e.target.value)}
-          />
+          <div className="flex gap-2">
+            <TextInput
+              id={id}
+              className="min-w-0 flex-1 font-mono"
+              value={dir}
+              onChange={(e) => setDir(e.target.value)}
+            />
+            <Button
+              icon={<FolderOpen size={14} />}
+              busy={picking}
+              title="Выбрать папку"
+              onClick={() => void browse()}
+            >
+              Выбрать…
+            </Button>
+          </div>
         )}
       </Field>
-      <div className="flex justify-end gap-2">
-        <Button onClick={onDone}>Отмена</Button>
-        <Button type="submit" variant="primary" disabled={!dir.trim()}>
-          Сохранить копию
-        </Button>
-      </div>
+      <DialogActions
+        primary={{ label: 'Сохранить копию', submit: true, disabled: !dir.trim() }}
+        cancel={onDone}
+      />
     </form>
   );
 }

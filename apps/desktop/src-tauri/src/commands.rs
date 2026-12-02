@@ -717,10 +717,179 @@ pub async fn diagnostic_report_export(
         .map_err(err)
 }
 
-/// The workspace the app was started with (`--workspace <id>`), once.
+/// The workspace the app was started with (`--workspace <id>`) or asked for
+/// before the UI was up, once; later requests arrive as core events.
 #[tauri::command]
 pub fn app_take_startup_workspace(
     startup: tauri::State<'_, crate::StartupWorkspace>,
 ) -> Option<String> {
-    startup.0.lock().unwrap_or_else(|p| p.into_inner()).take()
+    startup.take()
+}
+
+// ---- windows -----------------------------------------------------------------
+
+use crate::window::AuxWindow;
+
+/// Opens Settings or Diagnostics, or brings the open one forward. `pane`:
+/// the Settings pane to show; `dark`: the theme the caller shows now (the
+/// new window's background until its page paints).
+#[tauri::command]
+pub async fn app_open_window<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    kind: AuxWindow,
+    pane: Option<String>,
+    dark: Option<bool>,
+) -> CmdResult<()> {
+    let pane = pane.filter(|p| !p.is_empty());
+    if let Some(p) = &pane
+        && !crate::window::valid_pane(p)
+    {
+        return Err(CoreError::invalid("pane", "lowercase letters and dashes").payload());
+    }
+    crate::window::open_aux(&app, kind, pane.as_deref(), dark.unwrap_or(true))
+        .map_err(|e| CoreError::Internal(format!("cannot open the window: {e}")).payload())
+}
+
+// ---- main windows (several; tabs moving between them) ------------------------
+
+use crate::main_windows::{self, DetachRequest, MainWindowInfo, MainWindows, TabHandoff};
+
+/// «Новое окно», or `tab` moved out of the calling window into a new one
+/// (placed under the pointer with `atCursor`). Returns the new label.
+#[tauri::command]
+pub async fn app_new_window<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::WebviewWindow<R>,
+    tab: Option<TabHandoff>,
+    at_cursor: Option<bool>,
+    dark: Option<bool>,
+) -> CmdResult<String> {
+    main_windows::new_window(
+        &app,
+        &window,
+        tab,
+        at_cursor.unwrap_or(false),
+        dark.unwrap_or(true),
+    )
+    .map_err(err)
+}
+
+/// The tab this window was opened for, once (`null` for «Новое окно»).
+#[tauri::command]
+pub fn app_take_window_payload<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
+    windows: tauri::State<'_, MainWindows>,
+) -> Option<String> {
+    windows.take_payload(window.label())
+}
+
+/// The sessions this window shows now (closing it ends those).
+#[tauri::command]
+pub fn app_window_sessions<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
+    windows: tauri::State<'_, MainWindows>,
+    ids: Vec<String>,
+) -> CmdResult<()> {
+    main_windows::report_command(&windows, window.label(), &ids).map_err(err)
+}
+
+/// Holds the output of a tab's sessions before the tab moves (its screens
+/// are copied after this returns).
+#[tauri::command]
+pub async fn app_tab_detach(
+    core: CoreState<'_>,
+    windows: tauri::State<'_, MainWindows>,
+    sessions: Vec<DetachRequest>,
+) -> CmdResult<()> {
+    main_windows::detach(&core, &windows, &sessions)
+        .await
+        .map_err(err)
+}
+
+/// Attaches this window to a session that moved here (held output first).
+#[tauri::command]
+pub async fn app_session_adopt<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
+    core: CoreState<'_>,
+    id: String,
+    on_output: Channel<InvokeResponseBody>,
+) -> CmdResult<()> {
+    main_windows::adopt_command(&window, &core, &id, on_output)
+        .await
+        .map_err(err)
+}
+
+/// Moves `tab` from the calling window into the open main window `to`.
+#[tauri::command]
+pub async fn app_send_tab<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::WebviewWindow<R>,
+    to: String,
+    tab: TabHandoff,
+) -> CmdResult<()> {
+    main_windows::send_tab(&app, window.label(), &to, tab).map_err(err)
+}
+
+/// The main windows with their titles («Переместить в окно»).
+#[tauri::command]
+pub async fn app_main_windows<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::WebviewWindow<R>,
+) -> Vec<MainWindowInfo> {
+    main_windows::list(&app, window.label())
+}
+
+/// «Выход» after the one question for every window's sessions (or with none
+/// live): the app ends, the core closes every session on exit. `confirmed`
+/// must be `true` — a stray call does not quit.
+#[tauri::command]
+pub fn app_quit<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    windows: tauri::State<'_, MainWindows>,
+    confirmed: bool,
+) -> CmdResult<()> {
+    if !confirmed {
+        return Err(CoreError::invalid("confirmed", "true").payload());
+    }
+    tracing::info!("quit requested");
+    windows.set_quitting();
+    app.exit(0);
+    Ok(())
+}
+
+// ---- appearance ----------------------------------------------------------------
+
+/// The accent colour picked in the OS (Windows, macOS, GNOME 47+), or `null`
+/// where there is none to follow — the UI then keeps the brand blue. Asked by
+/// every window at start and on focus when «Акцентный цвет системы» is on;
+/// the OS tools run on a blocking thread, answers are reused for a moment.
+#[tauri::command]
+pub async fn system_accent() -> Option<jafari_core::platform::SystemAccent> {
+    tauri::async_runtime::spawn_blocking(jafari_core::platform::system_accent)
+        .await
+        .ok()
+        .flatten()
+}
+
+// ---- title bar (ADR-0019) ------------------------------------------------------
+
+/// The main windows' title bar now, and whether a change of the setting
+/// applies at once (Windows, Linux) or on the next start (macOS). Main
+/// windows lay out for it; Settings says when a change waits for a restart.
+#[tauri::command]
+pub fn app_window_chrome(
+    state: tauri::State<'_, crate::chrome::ChromeState>,
+) -> crate::chrome::ChromeInfo {
+    state.info()
+}
+
+/// The window buttons the integrated title bar draws: fixed on Windows, none
+/// on macOS (the traffic lights are the system's), the desktop's
+/// `button-layout` on Linux. Asked at start and when a window gets focus;
+/// `gsettings` runs on a blocking thread, answers are reused for a moment.
+#[tauri::command]
+pub async fn window_controls() -> jafari_core::platform::WindowControls {
+    tauri::async_runtime::spawn_blocking(jafari_core::platform::window_controls)
+        .await
+        .unwrap_or_default()
 }

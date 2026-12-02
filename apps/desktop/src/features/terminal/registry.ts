@@ -6,6 +6,7 @@ import { WebglAddon } from '@xterm/addon-webgl';
 import '@xterm/xterm/css/xterm.css';
 import type { TerminalRenderer, TerminalSettings } from '@jafari-nexus/shared-types';
 
+import { isMac } from '../../app/platform';
 import { reportToCore } from '../../boot';
 import { api } from '../../ipc/api';
 import { InputQueue } from './input';
@@ -37,7 +38,7 @@ export interface TermHandle {
 export interface TermHooks {
   onTitle(title: string): void;
   onInputError(e: unknown): void;
-  /** Called for Ctrl+Shift+C/V and other app chords; return true if handled. */
+  /** Called on keydown; true when it is an app chord (copy/paste, tabs…) the app handles. */
   onAppKey(e: KeyboardEvent): boolean;
   /** Paste interception (multi-line confirmation). Return true to let it through. */
   onPaste(text: string): boolean;
@@ -117,11 +118,7 @@ export function createTerm(
     const sel = term.getSelection();
     if (sel) hooks.onSelection(sel);
   });
-  term.attachCustomKeyEventHandler((e) => {
-    // false = xterm ignores it and the event reaches the app shortcuts.
-    if (e.type === 'keydown' && hooks.onAppKey(e)) return false;
-    return true;
-  });
+  term.attachCustomKeyEventHandler((e) => terminalKeyFilter(e, term, hooks));
   // Capture phase: decide before xterm's own paste listener runs.
   host.addEventListener(
     'paste',
@@ -164,6 +161,36 @@ export function createTerm(
   };
   handles.set(sessionId, handle);
   return handle;
+}
+
+/**
+ * xterm's key filter; false = xterm ignores the event. App chords then reach
+ * the window listener (app shortcuts). On macOS no ⌘ chord ever reaches the
+ * shell: xterm would otherwise send ⌘⌫ as DEL and ⌘↩ as CR.
+ * Unbound ⌘ chords keep their native meaning (menu items, copy/paste events).
+ */
+export function terminalKeyFilter(
+  e: KeyboardEvent,
+  term: Pick<Terminal, 'selectAll'>,
+  hooks: Pick<TermHooks, 'onAppKey'>,
+): boolean {
+  const appChord = e.type === 'keydown' && hooks.onAppKey(e);
+  if (isMac && e.metaKey) {
+    // ⌘A selects the whole buffer, as in Terminal.app (unless rebound).
+    if (
+      !appChord &&
+      e.type === 'keydown' &&
+      e.code === 'KeyA' &&
+      !e.ctrlKey &&
+      !e.altKey &&
+      !e.shiftKey
+    ) {
+      term.selectAll();
+      e.preventDefault();
+    }
+    return false;
+  }
+  return !appChord;
 }
 
 /** Puts the terminal into `container`; opens it on first mount (xterm needs layout). */

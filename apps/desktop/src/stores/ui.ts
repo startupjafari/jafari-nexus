@@ -1,20 +1,58 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
 
-export type View = 'terminals' | 'connections' | 'files' | 'snippets' | 'settings' | 'diagnostics';
+/**
+ * What the main area shows. The sidebar (features/sidebar) is a source list of
+ * objects; the main area is the terminals, or a list the sidebar opened.
+ */
+export type View = 'terminals' | 'servers' | 'tunnels' | 'history' | LegacyView;
+
+/**
+ * `connections` is the old name of `servers` (`setView` maps it). Settings and
+ * diagnostics are their own windows now; their view names stay only while
+ * tests of their stand-in views still set them (nothing in the app does).
+ */
+export type LegacyView = 'connections' | 'settings' | 'diagnostics';
+
+/** Which servers the servers view lists. */
+export type ServersScope = { type: 'all' } | { type: 'favorites' } | { type: 'group'; id: string };
+
+export const ALL_SERVERS: ServersScope = { type: 'all' };
 
 interface UiState {
   view: View;
   setView: (view: View) => void;
+  /** The servers view's list: all servers, the favourites or one group. */
+  serversScope: ServersScope;
+  /** Shows the servers view, with `scope` when given. */
+  openServers: (scope?: ServersScope) => void;
+  /** Servers selected in the servers view (or the sidebar), in display order. */
+  serverSelection: string[];
+  /** The server the inspector shows (the table's focused row). */
+  focusedServer: string | null;
+  selectServers: (ids: string[], focused: string | null) => void;
+  /** The tunnel selected in the sidebar or the tunnels view. */
+  selectedTunnel: string | null;
+  selectTunnel: (id: string | null) => void;
+  /** The user folded the sidebar to its rail (kept between runs). */
+  sidebarHidden: boolean;
+  /** The window is too narrow for the sidebar: the shell shows the rail (set by AppShell). */
+  narrow: boolean;
+  /** Narrow window: the full sidebar shown over the content for a moment. */
+  sidebarOverlay: boolean;
+  setSidebarOverlay: (open: boolean) => void;
+  /** Hide/show the sidebar; on a narrow window, open/close it over the content. */
+  toggleSidebar: () => void;
+  /** The servers view's inspector pane (kept between runs). */
+  inspector: boolean;
+  /** Hide/show the inspector; from another view, show the servers with it. */
+  toggleInspector: () => void;
   /** Bumped to ask the tab bar to start renaming the active tab. */
   renameRequest: number;
   requestRename: () => void;
   /** Bumped to open the "save workspace" dialog. */
   saveWorkspaceRequest: number;
   requestSaveWorkspace: () => void;
-  /** Tab to show when Connections opens (e.g. history from the palette). */
-  connectionsTab: string;
-  openConnections: (tab: string) => void;
   /** Overlays. */
   palette: boolean;
   setPalette: (open: boolean) => void;
@@ -24,22 +62,71 @@ interface UiState {
   /** Snippet picker (insert into the active terminal). */
   snippetPicker: boolean;
   setSnippetPicker: (open: boolean) => void;
-  /** "Create …" asked from the palette; the owning screen opens its dialog. */
+  /**
+   * "Create …" asked from the palette or a menu: the dialog opens over any
+   * view — servers, tunnels and groups in features/connections/editors (the
+   * snippet form is the snippets pane's, `requestNewSnippet`).
+   */
   pendingCreate: CreateKind | null;
   requestCreate: (kind: CreateKind) => void;
 }
 
 export type CreateKind = 'server' | 'tunnel' | 'snippet' | 'group';
 
-export const useUi = create<UiState>((set) => ({
+const SIDEBAR_KEY = 'nexus.sidebar.collapsed';
+const INSPECTOR_KEY = 'nexus.inspector';
+
+function readFlag(key: string, fallback: boolean): boolean {
+  try {
+    const v = localStorage.getItem(key);
+    return v === null ? fallback : v === '1';
+  } catch {
+    return fallback;
+  }
+}
+
+function writeFlag(key: string, value: boolean) {
+  try {
+    localStorage.setItem(key, value ? '1' : '0');
+  } catch {
+    // Storage unavailable: the choice lasts for this run only.
+  }
+}
+
+export const useUi = create<UiState>((set, get) => ({
   view: 'terminals',
-  setView: (view) => set({ view }),
+  setView: (view) => set({ view: view === 'connections' ? 'servers' : view }),
+  serversScope: ALL_SERVERS,
+  openServers: (scope) => set({ view: 'servers', ...(scope ? { serversScope: scope } : {}) }),
+  serverSelection: [],
+  focusedServer: null,
+  selectServers: (serverSelection, focusedServer) => set({ serverSelection, focusedServer }),
+  selectedTunnel: null,
+  selectTunnel: (selectedTunnel) => set({ selectedTunnel }),
+  sidebarHidden: readFlag(SIDEBAR_KEY, false),
+  narrow: false,
+  sidebarOverlay: false,
+  setSidebarOverlay: (sidebarOverlay) => set({ sidebarOverlay }),
+  toggleSidebar: () => {
+    const s = get();
+    if (s.narrow) {
+      set({ sidebarOverlay: !s.sidebarOverlay });
+      return;
+    }
+    writeFlag(SIDEBAR_KEY, !s.sidebarHidden);
+    set({ sidebarHidden: !s.sidebarHidden });
+  },
+  inspector: readFlag(INSPECTOR_KEY, true),
+  toggleInspector: () => {
+    const s = get();
+    const inspector = s.view === 'servers' ? !s.inspector : true;
+    writeFlag(INSPECTOR_KEY, inspector);
+    set({ inspector, view: 'servers' });
+  },
   renameRequest: 0,
   requestRename: () => set((s) => ({ renameRequest: s.renameRequest + 1 })),
   saveWorkspaceRequest: 0,
   requestSaveWorkspace: () => set((s) => ({ saveWorkspaceRequest: s.saveWorkspaceRequest + 1 })),
-  connectionsTab: 'servers',
-  openConnections: (tab) => set({ view: 'connections', connectionsTab: tab }),
   palette: false,
   setPalette: (palette) => set({ palette }),
   search: null,
@@ -47,20 +134,8 @@ export const useUi = create<UiState>((set) => ({
   snippetPicker: false,
   setSnippetPicker: (snippetPicker) => set({ snippetPicker }),
   pendingCreate: null,
-  requestCreate: (kind) =>
-    set({
-      pendingCreate: kind,
-      ...(kind === 'snippet'
-        ? { view: 'snippets' as View }
-        : { view: 'connections' as View, connectionsTab: CREATE_TAB[kind] }),
-    }),
+  requestCreate: (kind) => set({ pendingCreate: kind }),
 }));
-
-const CREATE_TAB: Record<Exclude<CreateKind, 'snippet'>, string> = {
-  server: 'servers',
-  tunnel: 'tunnels',
-  group: 'groups',
-};
 
 /** Opens a screen's "new …" dialog when the palette asks for it (now or on mount). */
 export function useCreateRequest(kind: CreateKind, open: () => void) {

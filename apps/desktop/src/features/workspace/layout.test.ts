@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
   EMPTY,
   activePane,
+  addSftpTab,
   addTab,
+  exportTab,
+  importTab,
   cycleTab,
   focusPane,
   fromWorkspaceLayout,
@@ -23,6 +26,7 @@ import {
   togglePin,
   type LayoutState,
   type Pane,
+  type TerminalTab,
 } from './layout';
 
 const local = (id: string): Pane => ({
@@ -35,6 +39,13 @@ const ssh = (id: string, profileId = 'p1'): Pane => ({
   spec: { type: 'ssh', profileId },
   sessionId: null,
 });
+
+/** The `i`-th tab, which the test expects to be a terminal tab. */
+function term(s: LayoutState, i = 0): TerminalTab {
+  const t = s.tabs[i];
+  if (t?.kind !== 'terminal') throw new Error(`tab ${i} is not a terminal tab`);
+  return t;
+}
 
 function threeTabs(): LayoutState {
   let s = addTab(EMPTY, local('a'));
@@ -82,7 +93,7 @@ describe('split panes', () => {
     let s = addTab(EMPTY, local('a'));
     s = splitPane(s, 'a', 'row', local('b'));
     s = splitPane(s, 'b', 'row', local('c'));
-    const root = s.tabs[0]!.root;
+    const root = term(s).root;
     expect(root.type).toBe('split');
     if (root.type === 'split') {
       expect(root.children).toHaveLength(3);
@@ -90,7 +101,7 @@ describe('split panes', () => {
     }
     expect(activePane(s)?.id).toBe('c');
     s = splitPane(s, 'c', 'column', local('d'));
-    expect(leaves(s.tabs[0]!.root)).toEqual(['a', 'b', 'c', 'd']);
+    expect(leaves(term(s).root)).toEqual(['a', 'b', 'c', 'd']);
   });
 
   it('refuses splits deeper than the limit', () => {
@@ -98,7 +109,7 @@ describe('split panes', () => {
     for (let i = 1; i <= 6; i++) {
       s = splitPane(s, `p${i - 1}`, i % 2 ? 'row' : 'column', local(`p${i}`));
     }
-    expect(leaves(s.tabs[0]!.root).length).toBeLessThanOrEqual(5);
+    expect(leaves(term(s).root).length).toBeLessThanOrEqual(5);
   });
 
   it('removing panes collapses splits and closes the empty tab', () => {
@@ -106,10 +117,10 @@ describe('split panes', () => {
     s = splitPane(s, 'a', 'row', local('b'));
     s = splitPane(s, 'b', 'column', local('c'));
     s = removePane(s, 'b');
-    expect(leaves(s.tabs[0]!.root)).toEqual(['a', 'c']);
+    expect(leaves(term(s).root)).toEqual(['a', 'c']);
     expect(s.panes.b).toBeUndefined();
     s = removePane(s, 'a');
-    expect(s.tabs[0]!.root).toEqual({ type: 'leaf', paneId: 'c' });
+    expect(term(s).root).toEqual({ type: 'leaf', paneId: 'c' });
     s = removePane(s, 'c');
     expect(s.tabs).toHaveLength(0);
     expect(s.activeTab).toBeNull();
@@ -132,10 +143,10 @@ describe('split panes', () => {
     let s = addTab(EMPTY, local('a'));
     s = splitPane(s, 'a', 'row', local('b'));
     s = resizePane(s, 'a', 0.2);
-    const root = s.tabs[0]!.root;
+    const root = term(s).root;
     expect(root.type === 'split' && root.sizes.map((x) => +x.toFixed(2))).toEqual([0.7, 0.3]);
     expect(resizePane(s, 'a', 0.3)).toBe(s); // would leave b below the minimum
-    expect(setSizes(s, s.tabs[0]!.id, [], [1, 3]).tabs[0]!.root).toMatchObject({
+    expect(term(setSizes(s, s.tabs[0]!.id, [], [1, 3])).root).toMatchObject({
       sizes: [0.25, 0.75],
     });
   });
@@ -146,8 +157,8 @@ describe('split panes', () => {
     s = addTab(s, local('x'));
     const xTab = s.tabs[1]!.id;
     const moved = movePaneToTab(s, 'b', xTab);
-    expect(leaves(moved.tabs[0]!.root)).toEqual(['a']);
-    expect(leaves(moved.tabs[1]!.root)).toEqual(['x', 'b']);
+    expect(leaves(term(moved).root)).toEqual(['a']);
+    expect(leaves(term(moved, 1).root)).toEqual(['x', 'b']);
     const own = movePaneToNewTab(s, 'b');
     expect(own.tabs).toHaveLength(3);
     expect(own.panes.b?.sessionId).toBe('s-b'); // the live session moves with it
@@ -179,5 +190,44 @@ describe('workspace persistence', () => {
     const merged = merge(mine, other);
     expect(merged.tabs).toHaveLength(4);
     expect(merged.activeTab).toBe(other.activeTab);
+  });
+});
+
+describe('a tab moving to another window', () => {
+  it('travels with its splits, sizes, title and sessions, and arrives with new ids', () => {
+    let src = addTab(EMPTY, local('a'));
+    src = addTab(src, local('b'));
+    src = splitPane(src, 'b', 'row', ssh('c'));
+    src = setSizes(src, src.activeTab!, [], [0.7, 0.3]);
+    src = renameTab(src, src.activeTab!, 'deploy');
+    src = focusPane(src, 'b');
+    const moved = exportTab(src, src.activeTab!)!;
+    expect(moved.sessions).toEqual(['s-b', null]);
+    expect(moved.tab.title).toBe('deploy');
+
+    // Into a window with a pinned tab, dropped at the front.
+    let dst = addTab(EMPTY, local('x'));
+    dst = togglePin(dst, dst.activeTab!);
+    const result = importTab(dst, moved, 0)!;
+    const tabs = result.state.tabs;
+    // Pinned tabs stay in front; the new tab is shown.
+    expect(tabs.map((t) => t.pinned)).toEqual([true, false]);
+    expect(result.state.activeTab).toBe(result.tabId);
+    const arrived = term(result.state, 1);
+    expect(arrived.title).toBe('deploy');
+    const ids = leaves(arrived.root);
+    expect(ids).not.toContain('b');
+    expect(ids.map((p) => result.state.panes[p]!.sessionId)).toEqual(['s-b', null]);
+    expect(ids.map((p) => result.state.panes[p]!.spec.type)).toEqual(['local', 'ssh']);
+    expect(arrived.activePane).toBe(ids[0]);
+    expect(arrived.root.type === 'split' && arrived.root.sizes).toEqual([0.7, 0.3]);
+    // The window's own panes are untouched.
+    expect(result.state.panes.x).toEqual(dst.panes.x);
+  });
+
+  it('an SFTP tab stays in its window', () => {
+    const s = addSftpTab(addTab(EMPTY, local('a')), { profileId: 'p1', sessionId: 's-a' });
+    expect(exportTab(s, s.activeTab!)).toBeNull();
+    expect(exportTab(s, 'nope')).toBeNull();
   });
 });

@@ -1,0 +1,295 @@
+import { useEffect, useMemo, useState } from 'react';
+import { ArrowLeftRight, Pencil, Play, Plus, Square, Trash2 } from 'lucide-react';
+import type {
+  TunnelProfile,
+  TunnelState,
+  TunnelStatus,
+  TunnelType,
+} from '@jafari-nexus/shared-types';
+
+import { Button } from '../../components/Button';
+import { DataTable, type DataTableColumn } from '../../components/DataTable';
+import { PageHeader } from '../../components/PageHeader';
+import { describeError } from '../../ipc/errors';
+import { cn } from '../../shared/lib/utils';
+import { EmptyState } from '../../shared/ui/empty-state';
+import { useProfiles } from '../../stores/profiles';
+import { toast } from '../../stores/toasts';
+import { useTunnels } from '../../stores/tunnels';
+import { useUi } from '../../stores/ui';
+import { formatSize } from '../files/format';
+import {
+  removeTunnel,
+  removeTunnels,
+  startTunnel,
+  stopTunnel,
+  tunnelActive,
+  tunnelsMenu,
+} from './commands';
+import { editTunnel } from './editors';
+
+export const KIND_LABEL: Record<TunnelType, string> = {
+  local: 'Local (L)',
+  remote: 'Remote (R)',
+  dynamic: 'SOCKS5 (D)',
+};
+
+/** How a tunnel's state reads, and its dot (the sidebar shows the same dots). */
+export const TUNNEL_STATE: Record<TunnelState, { label: string; dot: string }> = {
+  stopped: { label: 'остановлен', dot: 'bg-muted-foreground/50' },
+  starting: { label: 'запуск…', dot: 'bg-warning' },
+  running: { label: 'работает', dot: 'bg-success' },
+  reconnecting: { label: 'переподключение…', dot: 'bg-warning' },
+  error: { label: 'ошибка', dot: 'bg-destructive' },
+};
+
+export function describeTunnel(t: TunnelProfile): string {
+  const bind = `${t.bindHost}:${t.bindPort || 'авто'}`;
+  if (t.kind === 'local') return `${bind} → ${t.targetHost}:${t.targetPort} (через сервер)`;
+  if (t.kind === 'remote')
+    return `сервер ${bind} → ${t.targetHost}:${t.targetPort} (на этом компьютере)`;
+  return `SOCKS5 на ${bind}`;
+}
+
+const tunnelId = (t: TunnelProfile) => t.id;
+const BY_NAME = { column: 'name', direction: 'asc' } as const;
+
+function stateOf(statuses: Record<string, TunnelStatus>, id: string): TunnelState {
+  return statuses[id]?.state ?? 'stopped';
+}
+
+function tunnelColumns(
+  statuses: Record<string, TunnelStatus>,
+  profileName: (id: string) => string,
+): DataTableColumn<TunnelProfile>[] {
+  return [
+    {
+      id: 'name',
+      header: 'Имя',
+      width: 160,
+      minWidth: 80,
+      grow: true,
+      className: 'font-medium',
+      sortValue: (t) => t.name,
+      cell: (t) => t.name,
+    },
+    {
+      id: 'kind',
+      header: 'Тип',
+      width: 110,
+      className: 'text-muted-foreground',
+      sortValue: (t) => KIND_LABEL[t.kind],
+      cell: (t) => KIND_LABEL[t.kind],
+    },
+    {
+      id: 'server',
+      header: 'Сервер',
+      width: 140,
+      sortValue: (t) => profileName(t.profileId),
+      cell: (t) => profileName(t.profileId),
+    },
+    {
+      id: 'route',
+      header: 'Маршрут',
+      width: 280,
+      selectable: true,
+      className: 'font-mono text-xs text-muted-foreground',
+      sortValue: describeTunnel,
+      cellTitle: describeTunnel,
+      cell: describeTunnel,
+    },
+    {
+      id: 'state',
+      header: 'Состояние',
+      width: 190,
+      sortValue: (t) => TUNNEL_STATE[stateOf(statuses, t.id)].label,
+      cellTitle: (t) => {
+        const st = statuses[t.id];
+        return st?.state === 'error' && st.error ? describeError(st.error) : undefined;
+      },
+      cell: (t) => {
+        const st = statuses[t.id];
+        const state = stateOf(statuses, t.id);
+        return (
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className={cn('size-1.5 shrink-0 rounded-full', TUNNEL_STATE[state].dot)} />
+            <span className="truncate">
+              {TUNNEL_STATE[state].label}
+              {state === 'running' && st?.listening && (
+                <span className="font-mono text-xs text-muted-foreground"> · {st.listening}</span>
+              )}
+            </span>
+          </span>
+        );
+      },
+    },
+    {
+      id: 'traffic',
+      header: 'Трафик',
+      width: 150,
+      align: 'end',
+      optional: true,
+      className: 'text-xs text-muted-foreground tabular-nums',
+      sortValue: (t) => {
+        const s = statuses[t.id]?.stats;
+        return s ? s.bytesIn + s.bytesOut : 0;
+      },
+      cell: (t) => {
+        const st = statuses[t.id];
+        if (st?.state !== 'running') return '—';
+        return `↑ ${formatSize(st.stats.bytesOut)} ↓ ${formatSize(st.stats.bytesIn)}`;
+      },
+    },
+  ];
+}
+
+/**
+ * Port forwarding through SSH: a table of tunnels (Enter or a double click
+ * starts the selected ones; Delete removes them) and, under it, the selected
+ * tunnel's state, counters and last error. Each tunnel keeps its own SSH
+ * connection and reconnects when it drops.
+ */
+export function TunnelsView() {
+  const { tunnels, statuses, load } = useTunnels();
+  const profiles = useProfiles((s) => s.profiles);
+  const focused = useUi((s) => s.selectedTunnel);
+  const [own, setSelected] = useState<string[]>([]);
+  // Picked in the sidebar: becomes the selection here.
+  const selected = focused && !own.includes(focused) ? [focused] : own;
+
+  useEffect(() => {
+    load().catch((e) => toast.error(describeError(e)));
+  }, [load]);
+
+  const columns = useMemo(() => {
+    const names = new Map(profiles.map((p) => [p.id, p.name]));
+    return tunnelColumns(statuses, (id) => names.get(id) ?? '—');
+  }, [statuses, profiles]);
+  const current = tunnels.find((t) => t.id === focused) ?? null;
+
+  return (
+    <>
+      <PageHeader
+        title="Туннели"
+        subtitle="Перенаправление портов через SSH"
+        actions={
+          <Button
+            variant="primary"
+            icon={<Plus size={14} />}
+            disabled={profiles.length === 0}
+            onClick={() => editTunnel('new')}
+          >
+            Туннель
+          </Button>
+        }
+      />
+      <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
+        {tunnels.length === 0 ? (
+          <EmptyState
+            icon={<ArrowLeftRight size={22} />}
+            title={profiles.length === 0 ? 'Сначала добавьте SSH-сервер' : 'Туннелей пока нет'}
+            description="Туннель пробрасывает порт через SSH: база данных за сервером становится доступной на 127.0.0.1, или сервер получает прокси SOCKS5."
+          />
+        ) : (
+          <>
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg bg-card ring-1 ring-foreground/10">
+              <DataTable
+                label="Туннели"
+                tableId="tunnels"
+                rows={tunnels}
+                columns={columns}
+                getRowId={tunnelId}
+                defaultSort={BY_NAME}
+                selected={selected}
+                focused={focused}
+                onSelectionChange={(next, focus) => {
+                  setSelected(next);
+                  useUi.getState().selectTunnel(focus);
+                }}
+                typeahead={(t) => t.name}
+                onActivate={(rows) => {
+                  for (const t of rows) if (!tunnelActive(t.id)) void startTunnel(t);
+                }}
+                onDelete={(rows) => void removeTunnels(rows)}
+                contextMenu={tunnelsMenu}
+              />
+            </div>
+            {current && <TunnelDetails tunnel={current} status={statuses[current.id]} />}
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** The selected tunnel: what it does, how it is doing, and its commands. */
+function TunnelDetails({
+  tunnel: t,
+  status: st,
+}: {
+  tunnel: TunnelProfile;
+  status?: TunnelStatus;
+}) {
+  const state = st?.state ?? 'stopped';
+  const active = state !== 'stopped' && state !== 'error';
+  return (
+    <section
+      aria-label={`Туннель «${t.name}»`}
+      className="flex shrink-0 flex-col gap-2 rounded-lg bg-card px-3 py-2 ring-1 ring-foreground/10"
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium">{t.name}</p>
+          <p className="truncate font-mono text-xs text-muted-foreground">{describeTunnel(t)}</p>
+        </div>
+        <span role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <span className={cn('size-1.5 rounded-full', TUNNEL_STATE[state].dot)} />
+          {TUNNEL_STATE[state].label}
+          {st?.listening && state === 'running' && (
+            <span className="font-mono">· {st.listening}</span>
+          )}
+        </span>
+        {active ? (
+          <Button size="sm" icon={<Square size={11} />} onClick={() => void stopTunnel(t)}>
+            Остановить
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            variant="primary"
+            icon={<Play size={11} />}
+            onClick={() => void startTunnel(t)}
+          >
+            Запустить
+          </Button>
+        )}
+        <Button
+          size="sm"
+          icon={<Pencil size={12} />}
+          disabled={active}
+          onClick={() => editTunnel(t)}
+        >
+          Изменить…
+        </Button>
+        <Button size="sm" icon={<Trash2 size={12} />} onClick={() => void removeTunnel(t)}>
+          Удалить
+        </Button>
+      </div>
+      {state === 'running' && st && (
+        <p className="text-xs text-muted-foreground tabular-nums">
+          соединений: {st.stats.active} активных / {st.stats.total} всего
+          {st.stats.failed > 0 && ` · отказов ${st.stats.failed}`} · ↑{' '}
+          {formatSize(st.stats.bytesOut)} ↓ {formatSize(st.stats.bytesIn)}
+        </p>
+      )}
+      {state === 'error' && st?.error && (
+        <p
+          role="alert"
+          className="rounded-md bg-destructive/10 px-2 py-1.5 text-xs text-destructive"
+        >
+          {describeError(st.error)}
+        </p>
+      )}
+    </section>
+  );
+}

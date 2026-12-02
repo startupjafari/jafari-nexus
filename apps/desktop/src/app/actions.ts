@@ -1,11 +1,89 @@
+import { getCurrentWindow } from '@tauri-apps/api/window';
+
+import { openPalette } from '../features/palette/mode';
+import { openShortcuts } from '../features/shortcuts/store';
+import { requestNewSnippet, toggleSnippetsPane } from '../features/snippets/paneStore';
 import { toggleLogging } from '../features/terminal/logging';
 import { getTerm } from '../features/terminal/registry';
+import { describeError } from '../ipc/errors';
 import { useBroadcast } from '../stores/broadcast';
 import { activeSessionId, useLayout } from '../stores/layout';
 import { pasteInto } from '../stores/sessions';
+import { useSettings } from '../stores/settings';
 import { toast } from '../stores/toasts';
 import { useUi } from '../stores/ui';
-import type { AppAction } from './shortcuts';
+import { useStatusBar } from '../layouts/statusBarStore';
+import { openAbout } from './About';
+import { openAuxWindow } from './auxWindows';
+import { markQuit } from './background';
+import { requestQuit } from './closeGuard';
+import { isMac } from './platform';
+import type { ActionDef, AppAction } from './shortcuts';
+import { openNewWindow, useMainWindows } from './windows';
+
+/** Terminal font size bounds, as the core validates them (`terminal.fontSize`). */
+export const FONT_SIZE_MIN = 8;
+export const FONT_SIZE_MAX = 32;
+export const FONT_SIZE_DEFAULT = 13;
+
+export function zoomedFontSize(current: number, delta: 1 | -1 | 0): number {
+  if (delta === 0) return FONT_SIZE_DEFAULT;
+  return Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, Math.round(current) + delta));
+}
+
+// One save at a time: a held ⌘= / Ctrl+= steps from the saved size each time.
+let zoomQueue: Promise<void> = Promise.resolve();
+
+function zoomFont(delta: 1 | -1 | 0): Promise<void> {
+  zoomQueue = zoomQueue.then(async () => {
+    const settings = useSettings.getState().settings;
+    if (!settings) return;
+    const fontSize = zoomedFontSize(settings.terminal.fontSize, delta);
+    if (fontSize === settings.terminal.fontSize) return;
+    try {
+      // Open terminals follow the saved settings (App's live-apply effect).
+      await useSettings.getState().save({ terminal: { ...settings.terminal, fontSize } });
+    } catch (e) {
+      toast.error(describeError(e));
+    }
+  });
+  return zoomQueue;
+}
+
+/** Where a command came from: a key press in the WebView or a menu (native or «≡»). */
+export type ActionSource = 'keyboard' | 'menu';
+
+/**
+ * The same action from the other source this soon after is one key press seen
+ * twice (a native menu key equivalent and the WebView keydown), never two.
+ * WKWebView gives the page the key first and the menu only what the page did
+ * not take (`preventDefault`), so this should never trigger; it is the guard
+ * should a WebKit version deliver both.
+ */
+const ECHO_MS = 250;
+let lastRun: { id: string; source: ActionSource; at: number } | null = null;
+
+/** Runs a registry action from a key press or a menu item (see `ECHO_MS`). */
+export function runActionFrom(source: ActionSource, def: ActionDef): Promise<void> {
+  const now = performance.now();
+  if (lastRun && lastRun.id === def.id && lastRun.source !== source && now - lastRun.at < ECHO_MS)
+    return Promise.resolve();
+  lastRun = { id: def.id, source, at: now };
+  return runAction(def.action);
+}
+
+/** Tests only. */
+export function resetActionEcho() {
+  lastRun = null;
+}
+
+async function windowCall(f: (w: ReturnType<typeof getCurrentWindow>) => Promise<unknown>) {
+  try {
+    await f(getCurrentWindow());
+  } catch (e) {
+    toast.error(describeError(e));
+  }
+}
 
 /** Executes an application action (from a shortcut or the Command Palette). */
 export async function runAction(action: AppAction): Promise<void> {
@@ -21,7 +99,9 @@ export async function runAction(action: AppAction): Promise<void> {
       return;
     case 'closePane': {
       const tab = layout.layout.tabs.find((t) => t.id === layout.layout.activeTab);
-      if (inTerminals && tab) await layout.closePane(tab.activePane);
+      // An SFTP tab has no panes: the shortcut closes the tab (its channel).
+      if (inTerminals && tab)
+        await (tab.kind === 'sftp' ? layout.closeTab(tab.id) : layout.closePane(tab.activePane));
       return;
     }
     case 'nextTab':
@@ -37,6 +117,8 @@ export async function runAction(action: AppAction): Promise<void> {
       layout.moveActiveTab(action.delta);
       return;
     case 'renameTab':
+      // The tab bar renames in place: it has to be on screen.
+      useUi.getState().setView('terminals');
       useUi.getState().requestRename();
       return;
     case 'split':
@@ -64,10 +146,45 @@ export async function runAction(action: AppAction): Promise<void> {
       return;
     }
     case 'palette':
-      useUi.getState().setPalette(true);
+      openPalette('all');
+      return;
+    case 'connect':
+      openPalette('connect');
+      return;
+    case 'openWorkspace':
+      openPalette('workspaces');
+      return;
+    // Closing asks first when sessions are live (CloseRequested → close
+    // guard): this window's own, or all of them when it is the last one.
+    // A predefined Quit item would not ask.
+    case 'closeWindow':
+      return windowCall((w) => w.close());
+    case 'newWindow':
+      return openNewWindow();
+    // Several windows: one question for all their sessions, then the app
+    // ends (`requestQuit`, an exit — never background mode). One window:
+    // quitting is closing it, told to the shell first so the close is not
+    // turned into background mode (tray.rs).
+    case 'quit':
+      if (useMainWindows.getState().windows.length > 1) return requestQuit();
+      return windowCall(async (w) => {
+        await markQuit();
+        await w.close();
+      });
+    case 'minimize':
+      return windowCall((w) => w.minimize());
+    case 'toggleFullscreen':
+      return windowCall(async (w) => w.setFullscreen(!(await w.isFullscreen())));
+    case 'about':
+      openAbout();
+      return;
+    case 'showShortcuts':
+      openShortcuts();
       return;
     case 'create':
-      useUi.getState().requestCreate(action.what);
+      // Snippets are made in their pane next to the terminal.
+      if (action.what === 'snippet') requestNewSnippet();
+      else useUi.getState().requestCreate(action.what);
       return;
     case 'search': {
       const sid = activeSessionId();
@@ -79,6 +196,9 @@ export async function runAction(action: AppAction): Promise<void> {
     case 'snippetPicker':
       useUi.getState().setSnippetPicker(true);
       return;
+    case 'toggleSnippetsPane':
+      toggleSnippetsPane();
+      return;
     case 'broadcast':
       useUi.getState().setView('terminals');
       useBroadcast.getState().setPicking(true);
@@ -89,9 +209,23 @@ export async function runAction(action: AppAction): Promise<void> {
       toggleLogging(sid);
       return;
     }
-    case 'history':
-      useUi.getState().openConnections('history');
+    case 'toggleSidebar':
+      useUi.getState().toggleSidebar();
       return;
+    case 'toggleInspector':
+      useUi.getState().toggleInspector();
+      return;
+    // Their own windows (focused if open); the core makes them (auxWindows.ts).
+    case 'settings':
+    case 'diagnostics':
+      return openAuxWindow(action.type).catch((e: unknown) => {
+        toast.error(describeError(e));
+      });
+    case 'toggleStatusBar':
+      useStatusBar.getState().toggle();
+      return;
+    case 'fontZoom':
+      return zoomFont(action.delta);
     case 'paste': {
       const sid = activeSessionId();
       if (!sid) return;
@@ -99,7 +233,11 @@ export async function runAction(action: AppAction): Promise<void> {
       try {
         text = await navigator.clipboard.readText();
       } catch {
-        toast.info('Буфер обмена недоступен для чтения — используйте Shift+Insert');
+        toast.info(
+          isMac
+            ? 'Буфер обмена недоступен для чтения — вставьте через меню (Edit → Paste)'
+            : 'Буфер обмена недоступен для чтения — используйте Shift+Insert',
+        );
         return;
       }
       if (text) pasteInto(sid, text);

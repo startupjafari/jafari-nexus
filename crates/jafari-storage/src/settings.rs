@@ -16,10 +16,42 @@ const KEY: &str = "app.settings";
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum Theme {
-    #[default]
     Dark,
     Light,
+    /// Follows the OS light/dark preference, live. The default for new
+    /// installs; saved settings keep whatever the user had.
+    #[default]
     System,
+}
+
+/// How tightly the interface is laid out. `Compact` is the desktop density
+/// (28 px controls, 24 px toolbar and table rows); `Comfortable` adds about
+/// 4 px to controls and rows for touch screens and larger pointers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum UiDensity {
+    #[default]
+    Compact,
+    Comfortable,
+}
+
+/// Who draws the main windows' title bar (ADR-0019). Settings and
+/// Diagnostics keep the system one either way.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum WindowChrome {
+    /// The system title bar above the tab row, as before.
+    Native,
+    /// The tab row is the title bar: macOS keeps its traffic lights over it,
+    /// Windows and Linux get the app's own window buttons. The default, also
+    /// for settings saved before the option existed. A value from a newer
+    /// build that this one does not know reads as this one, so the rest of
+    /// the settings survive (serde's `other` must be the last variant).
+    #[default]
+    #[serde(other)]
+    Integrated,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -27,9 +59,29 @@ pub enum Theme {
 #[ts(export)]
 pub struct Settings {
     pub theme: Theme,
+    /// Interface density; settings saved before it existed get `Compact`.
+    pub ui_density: UiDensity,
+    /// The main windows' title bar. Windows and Linux switch at once; macOS
+    /// on the next start (ADR-0019).
+    pub window_chrome: WindowChrome,
+    /// Paint primary controls, selection and focus in the accent picked in
+    /// the OS instead of the brand blue. Off by default (and for settings
+    /// saved before it existed); where the OS has no accent to follow (macOS
+    /// «Multicolor», desktops other than GNOME 47+) the brand blue stays.
+    pub use_system_accent: bool,
     pub terminal: TerminalSettings,
     /// Reopen the last tabs and panes on start (SSH panes wait for the user).
     pub restore_on_startup: bool,
+    /// Ask before closing the window while terminal or SSH sessions are live.
+    pub confirm_close_with_sessions: bool,
+    /// Keep running in the background while tunnels are active: closing the
+    /// last window hides it and a tray / menu bar icon stays (ADR-0018,
+    /// «Трей и фоновый режим»). Off by default and for settings saved before
+    /// it existed.
+    pub run_in_background: bool,
+    /// System notifications for background events (lost SSH connection,
+    /// stopped tunnel, long transfer finished) while the window is not focused.
+    pub system_notifications: bool,
     pub session_logging: SessionLogSettings,
     /// Custom shortcuts: action id → chord (`Ctrl+Shift+T`). Missing = default.
     #[ts(type = "Record<string, string>")]
@@ -65,9 +117,15 @@ impl Default for SessionLogSettings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            theme: Theme::Dark,
+            theme: Theme::System,
+            ui_density: UiDensity::Compact,
+            window_chrome: WindowChrome::Integrated,
+            use_system_accent: false,
             terminal: TerminalSettings::default(),
             restore_on_startup: true,
+            confirm_close_with_sessions: true,
+            run_in_background: false,
+            system_notifications: true,
             session_logging: SessionLogSettings::default(),
             keybindings: Default::default(),
         }
@@ -300,6 +358,209 @@ mod tests {
             s.save_settings(&ok).unwrap().keybindings["newTerminal"],
             "Ctrl+Alt+T"
         );
+    }
+
+    #[test]
+    fn new_installs_follow_the_system_theme_and_ask_before_closing() {
+        let s = Storage::open_in_memory().unwrap();
+        let fresh = s.load_settings().unwrap();
+        assert_eq!(fresh.theme, Theme::System);
+        assert!(fresh.confirm_close_with_sessions);
+        let mut off = fresh;
+        off.confirm_close_with_sessions = false;
+        assert!(!s.save_settings(&off).unwrap().confirm_close_with_sessions);
+        assert!(!s.load_settings().unwrap().confirm_close_with_sessions);
+    }
+
+    #[test]
+    fn settings_saved_by_an_older_build_keep_their_theme() {
+        // The full document an older build wrote: explicit dark theme, no
+        // close confirmation field yet.
+        let s = Storage::open_in_memory().unwrap();
+        s.conn()
+            .execute(
+                "INSERT INTO settings (key, value, updated_at) VALUES (?1, ?2, 0)",
+                params![
+                    KEY,
+                    r#"{"theme":"dark","terminal":{"fontSize":14},"restoreOnStartup":false,
+                        "sessionLogging":{"autoLog":false},"keybindings":{}}"#
+                ],
+            )
+            .unwrap();
+        let loaded = s.load_settings().unwrap();
+        assert_eq!(loaded.theme, Theme::Dark, "a saved choice is not reset");
+        assert!(!loaded.restore_on_startup);
+        assert_eq!(loaded.terminal.font_size, 14);
+        assert!(loaded.confirm_close_with_sessions, "new field: its default");
+        assert!(loaded.system_notifications, "new field: its default");
+    }
+
+    #[test]
+    fn system_notifications_are_on_by_default_and_can_be_turned_off() {
+        let s = Storage::open_in_memory().unwrap();
+        assert!(s.load_settings().unwrap().system_notifications);
+        let off = Settings {
+            system_notifications: false,
+            ..Settings::default()
+        };
+        assert!(!s.save_settings(&off).unwrap().system_notifications);
+        assert!(!s.load_settings().unwrap().system_notifications);
+        // The wire name the WebView sends and reads.
+        let json = serde_json::to_value(&off).unwrap();
+        assert_eq!(json["systemNotifications"], serde_json::Value::Bool(false));
+    }
+
+    #[test]
+    fn ui_density_defaults_to_compact_and_round_trips() {
+        let s = Storage::open_in_memory().unwrap();
+        assert_eq!(s.load_settings().unwrap().ui_density, UiDensity::Compact);
+        // A document saved before the field existed keeps its choices and
+        // gets the compact density.
+        s.conn()
+            .execute(
+                "INSERT INTO settings (key, value, updated_at) VALUES (?1, ?2, 0)",
+                params![KEY, r#"{"theme":"light","restoreOnStartup":false}"#],
+            )
+            .unwrap();
+        let old = s.load_settings().unwrap();
+        assert_eq!(old.theme, Theme::Light);
+        assert!(!old.restore_on_startup);
+        assert_eq!(old.ui_density, UiDensity::Compact);
+        let comfortable = Settings {
+            ui_density: UiDensity::Comfortable,
+            ..old
+        };
+        assert_eq!(
+            s.save_settings(&comfortable).unwrap().ui_density,
+            UiDensity::Comfortable
+        );
+        assert_eq!(
+            s.load_settings().unwrap().ui_density,
+            UiDensity::Comfortable
+        );
+        // The wire name and values the WebView sends and reads.
+        let json = serde_json::to_value(&comfortable).unwrap();
+        assert_eq!(json["uiDensity"], "comfortable");
+        assert_eq!(
+            serde_json::to_value(Settings::default()).unwrap()["uiDensity"],
+            "compact"
+        );
+    }
+
+    #[test]
+    fn system_accent_is_off_by_default_and_round_trips() {
+        let s = Storage::open_in_memory().unwrap();
+        assert!(!s.load_settings().unwrap().use_system_accent);
+        // A document saved before the field existed keeps its choices and
+        // stays on the brand blue.
+        s.conn()
+            .execute(
+                "INSERT INTO settings (key, value, updated_at) VALUES (?1, ?2, 0)",
+                params![KEY, r#"{"theme":"light","uiDensity":"comfortable"}"#],
+            )
+            .unwrap();
+        let old = s.load_settings().unwrap();
+        assert_eq!(old.theme, Theme::Light);
+        assert_eq!(old.ui_density, UiDensity::Comfortable);
+        assert!(!old.use_system_accent);
+        let on = Settings {
+            use_system_accent: true,
+            ..old
+        };
+        assert!(s.save_settings(&on).unwrap().use_system_accent);
+        assert!(s.load_settings().unwrap().use_system_accent);
+        // The wire name the WebView sends and reads.
+        let json = serde_json::to_value(&on).unwrap();
+        assert_eq!(json["useSystemAccent"], serde_json::Value::Bool(true));
+    }
+
+    #[test]
+    fn background_mode_is_off_by_default_and_round_trips() {
+        let s = Storage::open_in_memory().unwrap();
+        assert!(!s.load_settings().unwrap().run_in_background);
+        // A document saved before the field existed keeps its choices and
+        // does not start running in the background.
+        s.conn()
+            .execute(
+                "INSERT INTO settings (key, value, updated_at) VALUES (?1, ?2, 0)",
+                params![
+                    KEY,
+                    r#"{"theme":"light","confirmCloseWithSessions":false,"systemNotifications":false}"#
+                ],
+            )
+            .unwrap();
+        let old = s.load_settings().unwrap();
+        assert_eq!(old.theme, Theme::Light);
+        assert!(!old.confirm_close_with_sessions);
+        assert!(!old.system_notifications);
+        assert!(!old.run_in_background, "new field: off");
+        let on = Settings {
+            run_in_background: true,
+            ..old
+        };
+        assert!(s.save_settings(&on).unwrap().run_in_background);
+        assert!(s.load_settings().unwrap().run_in_background);
+        // The wire name the WebView sends and reads.
+        let json = serde_json::to_value(&on).unwrap();
+        assert_eq!(json["runInBackground"], serde_json::Value::Bool(true));
+    }
+
+    #[test]
+    fn window_chrome_defaults_to_integrated_and_round_trips() {
+        let s = Storage::open_in_memory().unwrap();
+        assert_eq!(
+            s.load_settings().unwrap().window_chrome,
+            WindowChrome::Integrated
+        );
+        // A document saved before the field existed keeps its choices and
+        // gets the integrated title bar (the owner's default, ADR-0019).
+        s.conn()
+            .execute(
+                "INSERT INTO settings (key, value, updated_at) VALUES (?1, ?2, 0)",
+                params![KEY, r#"{"theme":"light","uiDensity":"comfortable"}"#],
+            )
+            .unwrap();
+        let old = s.load_settings().unwrap();
+        assert_eq!(old.theme, Theme::Light);
+        assert_eq!(old.ui_density, UiDensity::Comfortable);
+        assert_eq!(old.window_chrome, WindowChrome::Integrated);
+        let native = Settings {
+            window_chrome: WindowChrome::Native,
+            ..old
+        };
+        assert_eq!(
+            s.save_settings(&native).unwrap().window_chrome,
+            WindowChrome::Native
+        );
+        assert_eq!(
+            s.load_settings().unwrap().window_chrome,
+            WindowChrome::Native
+        );
+        // The wire name and values the WebView sends and reads.
+        let json = serde_json::to_value(&native).unwrap();
+        assert_eq!(json["windowChrome"], "native");
+        assert_eq!(
+            serde_json::to_value(Settings::default()).unwrap()["windowChrome"],
+            "integrated"
+        );
+    }
+
+    #[test]
+    fn a_window_chrome_from_a_newer_build_keeps_the_other_settings() {
+        let s = Storage::open_in_memory().unwrap();
+        s.conn()
+            .execute(
+                "INSERT INTO settings (key, value, updated_at) VALUES (?1, ?2, 0)",
+                params![
+                    KEY,
+                    r#"{"theme":"light","windowChrome":"floating","restoreOnStartup":false}"#
+                ],
+            )
+            .unwrap();
+        let loaded = s.load_settings().unwrap();
+        assert_eq!(loaded.window_chrome, WindowChrome::Integrated);
+        assert_eq!(loaded.theme, Theme::Light, "not reset to the defaults");
+        assert!(!loaded.restore_on_startup);
     }
 
     #[test]

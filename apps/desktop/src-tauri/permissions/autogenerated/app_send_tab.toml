@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-app-send-tab"
+description = "Enables the app_send_tab command without any pre-configured scope."
+commands.allow = ["app_send_tab"]
+
+[[permission]]
+identifier = "deny-app-send-tab"
+description = "Denies the app_send_tab command without any pre-configured scope."
+commands.deny = ["app_send_tab"]

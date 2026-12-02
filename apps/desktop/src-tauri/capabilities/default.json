@@ -1,12 +1,29 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Main window: core events plus exactly the Nexus commands it needs.",
+  "description": "Main windows (main, main-2, main-3…): core events plus exactly the Nexus commands they need.",
   "windows": [
-    "main"
+    "main",
+    "main-*"
   ],
   "permissions": [
     "core:event:default",
+    "core:menu:default",
+    "core:resources:default",
+    "core:window:allow-set-title",
+    "core:window:allow-destroy",
+    "core:window:allow-close",
+    "core:window:allow-minimize",
+    "core:window:allow-is-fullscreen",
+    "core:window:allow-set-fullscreen",
+    "core:window:allow-is-maximized",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-start-dragging",
+    "dialog:allow-open",
+    "dialog:allow-save",
+    "dialog:allow-message",
+    "notification:default",
     "allow-app-info",
     "allow-settings-get",
     "allow-settings-save",
@@ -94,6 +111,18 @@
     "allow-app-take-startup-workspace",
     "allow-profile-probe",
     "allow-diagnostic-report",
-    "allow-diagnostic-report-export"
+    "allow-diagnostic-report-export",
+    "allow-app-open-window",
+    "allow-app-new-window",
+    "allow-app-take-window-payload",
+    "allow-app-window-sessions",
+    "allow-app-tab-detach",
+    "allow-app-session-adopt",
+    "allow-app-send-tab",
+    "allow-app-main-windows",
+    "allow-app-quit",
+    "allow-system-accent",
+    "allow-app-window-chrome",
+    "allow-window-controls"
   ]
 }

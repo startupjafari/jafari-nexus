@@ -4,14 +4,15 @@ import { reportToCore } from '../boot';
 import { api } from '../ipc/api';
 
 import { Toasts } from '../components/Toasts';
-import { ConnectionsView } from '../features/connections/ConnectionsView';
-import { DiagnosticsView } from '../features/diagnostics/DiagnosticsView';
-import { FilesView } from '../features/files/FilesView';
+import { ConnectionEditors } from '../features/connections/editors';
+import { HistoryPanel } from '../features/connections/HistoryPanel';
+import { TunnelsView } from '../features/connections/TunnelsView';
+import { ServersView } from '../features/servers/ServersView';
 import { BroadcastDialog } from '../features/broadcast/Broadcast';
 import { CommandPalette } from '../features/palette/CommandPalette';
+import { ShortcutsDialog } from '../features/shortcuts/ShortcutsDialog';
 import { SnippetPicker } from '../features/snippets/SnippetPicker';
 import { SnippetRunDialog } from '../features/snippets/SnippetRunDialog';
-import { SnippetsView } from '../features/snippets/SnippetsView';
 import { LogConfirm } from '../features/terminal/LogConfirm';
 import {
   setInputRouter,
@@ -22,7 +23,6 @@ import { routeInput, useBroadcast } from '../stores/broadcast';
 import { useSnippets } from '../stores/snippets';
 import { useFiles } from '../stores/files';
 import { useTunnels } from '../stores/tunnels';
-import { SettingsView } from '../features/settings/SettingsView';
 import { allTerms } from '../features/terminal/registry';
 import { TERMINAL_THEMES, DEFAULT_FONT_STACK } from '../features/terminal/theme';
 import { TerminalView } from '../features/terminal/TerminalView';
@@ -36,20 +36,32 @@ import { setAppChordFilter, useSessions } from '../stores/sessions';
 import { useSettings } from '../stores/settings';
 import { toast } from '../stores/toasts';
 import { useUi } from '../stores/ui';
-import { runAction } from './actions';
-import { appShortcut, setCustomBindings } from './shortcuts';
-import { applyTheme, currentTheme } from './theme';
+import { AboutDialog } from './About';
+import { runActionFrom } from './actions';
+import { CloseConfirm } from './CloseConfirm';
+import { cachedTheme } from './appearance';
+import { startCloseGuard } from './closeGuard';
+import { startNativeMenu } from './menu';
+import { setNotificationGate, startNotifications } from './notify';
+import { appShortcutDef, setCustomBindings } from './shortcuts';
+import { applyTheme } from './theme';
+import { startWindowTitle } from './windowTitle';
+import { isFirstWindow, isPrimaryWindow, openWindowContent, startWindows } from './windows';
 
 export function App() {
   const view = useUi((s) => s.view);
   const settings = useSettings((s) => s.settings);
-  const theme = settings?.theme ?? 'dark';
+  // Until settings arrive: what index.html paints (no flash for saved choices).
+  const theme = settings?.theme ?? cachedTheme();
 
-  useEffect(() => {
-    const undo = applyTheme(theme);
-    for (const h of allTerms()) h.term.options.theme = TERMINAL_THEMES[currentTheme()];
-    return undo;
-  }, [theme]);
+  // "system" switches with the OS while the app runs: terminals follow too.
+  useEffect(
+    () =>
+      applyTheme(theme, (resolved) => {
+        for (const h of allTerms()) h.term.options.theme = TERMINAL_THEMES[resolved];
+      }),
+    [theme],
+  );
 
   useEffect(() => setCustomBindings(settings?.keybindings), [settings?.keybindings]);
 
@@ -69,20 +81,27 @@ export function App() {
 
   useEffect(() => {
     const fail = (e: unknown) => toast.error(describeError(e));
-    const stopAutosave = startAutosave();
+    // Several windows (windows.ts): only the primary one autosaves; the first
+    // window of a run restores the previous tabs, any other opens with the
+    // tab it was made for or one local terminal.
+    const first = isFirstWindow();
+    const stopAutosave = startAutosave(isPrimaryWindow);
     setInputRouter(routeInput);
+    const content = (restore: boolean) =>
+      first ? restoreLastSession(restore) : openWindowContent();
     useSettings
       .getState()
       .load()
       .then(
-        () => restoreLastSession(useSettings.getState().settings?.restoreOnStartup ?? true),
+        () => content(useSettings.getState().settings?.restoreOnStartup ?? true),
         (e) => {
           fail(e);
-          return restoreLastSession(false);
+          return content(false);
         },
       )
+      .finally(() => useLayout.setState({ restored: true }))
       // Started by `jafari workspace open` (ADR-0010).
-      .then(() => api.appTakeStartupWorkspace())
+      .then(() => (first ? api.appTakeStartupWorkspace() : null))
       .then((id) => (id ? openRequestedWorkspace(id) : undefined))
       .catch(fail);
     // WebViews mask the GPU name; the core knows whether GL is software.
@@ -134,22 +153,36 @@ export function App() {
           useProfiles.getState().loadSecrets().catch(fail);
           break;
         case 'workspaceOpenRequested':
-          openRequestedWorkspace(event.id).catch(fail);
+          // Every window hears it; the primary one (brought forward) opens it.
+          if (isPrimaryWindow()) openRequestedWorkspace(event.id).catch(fail);
           break;
       }
     });
     // App chords pass through xterm to the window listener below.
-    setAppChordFilter((e) => appShortcut(e) !== null);
+    setAppChordFilter((e) => appShortcutDef(e) !== null);
+    // Taken here (preventDefault), an app chord does not reach the macOS menu
+    // bar as well: WKWebView offers the menu only what the page left (menu.ts).
     const onKey = (e: KeyboardEvent) => {
-      const action = appShortcut(e);
-      if (!action) return;
+      const def = appShortcutDef(e);
+      if (!def) return;
       e.preventDefault();
       e.stopPropagation();
-      void runAction(action);
+      void runActionFrom('keyboard', def);
     };
     window.addEventListener('keydown', onKey);
+    const stopWindows = startWindows();
+    const stopTitle = startWindowTitle();
+    const stopCloseGuard = startCloseGuard();
+    const stopMenu = startNativeMenu();
+    setNotificationGate(isPrimaryWindow);
+    const stopNotifications = startNotifications();
     return () => {
       stopAutosave();
+      stopWindows();
+      stopTitle();
+      stopCloseGuard();
+      stopMenu();
+      stopNotifications();
       window.removeEventListener('keydown', onKey);
       void unlisten.then((f) => f());
     };
@@ -161,16 +194,18 @@ export function App() {
       <div className={view === 'terminals' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
         <TerminalView />
       </div>
-      {view === 'connections' && <ConnectionsView />}
-      {view === 'files' && <FilesView />}
-      {view === 'snippets' && <SnippetsView />}
-      {view === 'diagnostics' && <DiagnosticsView />}
-      {view === 'settings' && <SettingsView />}
+      {view === 'servers' && <ServersView />}
+      {view === 'tunnels' && <TunnelsView />}
+      {view === 'history' && <HistoryPanel />}
       <CommandPalette />
+      <ConnectionEditors />
       <SnippetPicker />
       <SnippetRunDialog />
       <BroadcastDialog />
       <LogConfirm />
+      <CloseConfirm />
+      <AboutDialog />
+      <ShortcutsDialog />
       <Toasts />
     </AppShell>
   );

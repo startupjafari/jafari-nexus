@@ -1,7 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { setOsForTesting } from '../../app/platform';
 import { EMPTY } from '../workspace/layout';
 import { useLayout } from '../../stores/layout';
 import { useProfiles } from '../../stores/profiles';
@@ -9,8 +10,10 @@ import { useSessions } from '../../stores/sessions';
 import { useUi } from '../../stores/ui';
 import { installFakeCore } from '../../test/fakeCore';
 import { CommandPalette } from './CommandPalette';
+import { openPalette, usePaletteMode } from './mode';
 
 describe('command palette', () => {
+  afterEach(() => setOsForTesting(null));
   beforeEach(() => {
     useLayout.setState({ layout: EMPTY, starting: {}, restored: false });
     useSessions.setState({ sessions: {}, remoteTitles: {} });
@@ -23,17 +26,23 @@ describe('command palette', () => {
   });
 
   it('finds an action by fuzzy text, shows its shortcut and runs it with Enter', async () => {
-    installFakeCore();
+    const core = installFakeCore();
     render(<CommandPalette />);
     useUi.getState().setPalette(true);
     const input = await screen.findByRole('combobox', { name: 'Палитра команд' });
     const user = userEvent.setup();
     await user.type(input, 'настр');
-    const first = screen.getAllByRole('option')[0]!;
-    expect(first).toHaveTextContent('Открыть раздел «Настройки»');
-    expect(first).toHaveTextContent('Ctrl+Shift+6');
+    const [first] = screen.getAllByRole('option');
+    expect(first).toHaveTextContent('Настройки');
+    expect(first).toHaveTextContent('Ctrl+,');
     await user.keyboard('{Enter}');
-    expect(useUi.getState().view).toBe('settings');
+    // Settings open in their own window; the main window stays where it was.
+    await waitFor(() =>
+      expect(core.calls.find((c) => c.cmd === 'app_open_window')?.args).toMatchObject({
+        kind: 'settings',
+      }),
+    );
+    expect(useUi.getState().view).toBe('terminals');
     expect(useUi.getState().palette).toBe(false);
   });
 
@@ -88,5 +97,32 @@ describe('command palette', () => {
     expect(screen.getAllByRole('option')[1]).toHaveAttribute('aria-selected', 'true');
     await user.keyboard('{Escape}');
     expect(useUi.getState().palette).toBe(false);
+  });
+
+  it('File → Подключиться… lists only servers, then the palette is whole again', async () => {
+    installFakeCore();
+    render(<CommandPalette />);
+    openPalette('connect');
+    const input = await screen.findByRole('combobox', { name: 'Подключиться к серверу' });
+    expect(input).toHaveAttribute('placeholder', 'Сервер: имя, хост или пользователь…');
+    const options = screen.getAllByRole('option');
+    expect(options.map((o) => o.textContent)).toEqual(['Подключиться: prod-webdeploy@web.example']);
+    const user = userEvent.setup();
+    await user.keyboard('{Escape}');
+    expect(useUi.getState().palette).toBe(false);
+    expect(usePaletteMode.getState().mode).toBe('all');
+    openPalette();
+    expect(await screen.findByRole('combobox', { name: 'Палитра команд' })).toBeInTheDocument();
+  });
+
+  it('shows macOS chords on a Mac', async () => {
+    setOsForTesting('macos');
+    installFakeCore();
+    render(<CommandPalette />);
+    useUi.getState().setPalette(true);
+    const user = userEvent.setup();
+    await user.type(await screen.findByRole('combobox'), 'новый терм');
+    expect(screen.getAllByRole('option')[0]).toHaveTextContent('⌘T');
+    expect(screen.getByText(/⌘↩ — сниппет сразу выполнить/)).toBeInTheDocument();
   });
 });

@@ -1,0 +1,25 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "diagnostics",
+  "description": "Diagnostics window: build info, connection check, the diagnostic report and (dev builds) the IPC benchmarks.",
+  "windows": [
+    "diagnostics"
+  ],
+  "permissions": [
+    "core:event:default",
+    "core:window:allow-close",
+    "dialog:allow-open",
+    "allow-ui-log",
+    "allow-app-info",
+    "allow-settings-get",
+    "allow-local-home",
+    "allow-profiles-list",
+    "allow-profile-probe",
+    "allow-diagnostic-report",
+    "allow-diagnostic-report-export",
+    "allow-ipc-ping",
+    "allow-ipc-benchmark",
+    "allow-stream-ack",
+    "allow-system-accent"
+  ]
+}

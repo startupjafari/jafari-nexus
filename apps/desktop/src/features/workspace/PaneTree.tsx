@@ -1,19 +1,125 @@
 import { useRef } from 'react';
 import { Globe, Loader2, Play } from 'lucide-react';
+import type { SplitDirection } from '@jafari-nexus/shared-types';
 
+import { runAction } from '../../app/actions';
+import {
+  openContextMenuFromKey,
+  openContextMenuFromPointer,
+  type CtxItem,
+  type Point,
+} from '../../app/contextMenu';
 import { Button } from '../../components/Button';
 import { useLayout } from '../../stores/layout';
 import { useSessions } from '../../stores/sessions';
 import { SessionBanner } from '../terminal/SessionBanner';
 import { TerminalPane } from '../terminal/TerminalPane';
 import { SearchBar } from '../terminal/SearchBar';
+import { getTerm } from '../terminal/registry';
 import { useBroadcast } from '../../stores/broadcast';
 import { useUi } from '../../stores/ui';
-import { leaves, type Node, type TabState } from './layout';
+import { leaves, type Node, type TerminalTab } from './layout';
 import { specLabel } from './titles';
 
+/**
+ * The pane's context menu, for its own session. Built when it opens: Copy is
+ * enabled only with a selection, Paste only while the session is connected
+ * (HIG: Copy/Paste are disabled, not hidden).
+ */
+export function paneMenu(paneId: string): CtxItem[] {
+  const store = useLayout.getState();
+  const pane = store.layout.panes[paneId];
+  if (!pane) return [];
+  // The terminal actions work on the focused pane: make it this one.
+  const focus = () => store.focusPane(paneId);
+  const split = (direction: SplitDirection) => () => {
+    focus();
+    return store.split(direction);
+  };
+  const paneItems: CtxItem[] = [
+    { label: 'Разделить вправо', action: split('row') },
+    { label: 'Разделить вниз', action: split('column') },
+    { label: 'Закрыть панель', action: () => store.closePane(paneId) },
+  ];
+  const session = pane.sessionId ? useSessions.getState().sessions[pane.sessionId] : undefined;
+  const handle = pane.sessionId ? getTerm(pane.sessionId) : undefined;
+  if (!session || !handle) {
+    return [
+      !store.starting[paneId] && {
+        label: pane.spec.type === 'ssh' ? 'Подключить' : 'Запустить',
+        action: () => {
+          focus();
+          return store.startPane(paneId);
+        },
+      },
+      'separator',
+      ...paneItems,
+    ];
+  }
+  const { term } = handle;
+  return [
+    {
+      label: 'Копировать',
+      enabled: term.hasSelection(),
+      action: () => {
+        focus();
+        return runAction({ type: 'copy' });
+      },
+    },
+    {
+      label: 'Вставить',
+      enabled: session.state === 'connected',
+      action: () => {
+        focus();
+        return runAction({ type: 'paste' });
+      },
+    },
+    { label: 'Выделить всё', action: () => term.selectAll() },
+    'separator',
+    {
+      label: 'Найти…',
+      action: () => {
+        focus();
+        return runAction({ type: 'search' });
+      },
+    },
+    {
+      label: 'Очистить',
+      action: () => {
+        term.clear();
+        term.focus();
+      },
+    },
+    'separator',
+    ...paneItems,
+  ];
+}
+
+/**
+ * Where the keyboard opens the pane's menu: under the text cursor (xterm keeps
+ * its input element there), else near the pane's top-left corner.
+ */
+function cursorPoint(pane: HTMLElement): Point {
+  const input = pane.querySelector('.xterm-helper-textarea');
+  const r = (input ?? pane).getBoundingClientRect();
+  return input
+    ? { x: Math.round(r.left), y: Math.round(r.bottom) }
+    : { x: Math.round(r.left + 8), y: Math.round(r.top + 8) };
+}
+
+/**
+ * With mouse reporting on (tmux, htop, mc, vim with `mouse=a`) a right click
+ * belongs to the program in the terminal; Shift+right click still opens the menu
+ * (as in GNOME Terminal and iTerm2).
+ */
+function programWantsMouse(paneId: string): boolean {
+  const sid = useLayout.getState().layout.panes[paneId]?.sessionId;
+  const term = sid ? getTerm(sid)?.term : undefined;
+  return !!term && term.modes.mouseTrackingMode !== 'none';
+}
+
 /** Renders one tab's split tree. */
-export function PaneTree({ tab }: { tab: TabState }) {
+export function PaneTree({ tab }: { tab: TerminalTab }) {
   const multi = leaves(tab.root).length > 1;
   return <NodeView tab={tab} node={tab.root} path={[]} multi={multi} />;
 }
@@ -24,7 +130,7 @@ function NodeView({
   path,
   multi,
 }: {
-  tab: TabState;
+  tab: TerminalTab;
   node: Node;
   path: number[];
   multi: boolean;
@@ -53,7 +159,7 @@ function Splitter({
   sizes,
   row,
 }: {
-  tab: TabState;
+  tab: TerminalTab;
   path: number[];
   index: number;
   sizes: number[];
@@ -97,7 +203,7 @@ function Splitter({
   );
 }
 
-function PaneView({ tab, paneId, multi }: { tab: TabState; paneId: string; multi: boolean }) {
+function PaneView({ tab, paneId, multi }: { tab: TerminalTab; paneId: string; multi: boolean }) {
   const pane = useLayout((s) => s.layout.panes[paneId]);
   const isActiveTab = useLayout((s) => s.layout.activeTab === tab.id);
   const starting = useLayout((s) => !!s.starting[paneId]);
@@ -118,6 +224,20 @@ function PaneView({ tab, paneId, multi }: { tab: TabState; paneId: string; multi
       className={`absolute inset-0 flex flex-col ${border}`}
       data-broadcast={broadcast || undefined}
       onMouseDownCapture={() => !focused && focusPane(paneId)}
+      onContextMenu={(e) => {
+        const inTerminal = e.target instanceof Element && e.target.closest('.xterm') !== null;
+        if (inTerminal && !e.shiftKey && programWantsMouse(paneId)) return;
+        openContextMenuFromPointer(e, () => paneMenu(paneId));
+      }}
+      // Capture: decide before xterm turns Shift+F10 into an escape sequence.
+      onKeyDownCapture={(e) => {
+        const el = e.currentTarget;
+        openContextMenuFromKey(
+          e,
+          () => paneMenu(paneId),
+          () => cursorPoint(el),
+        );
+      }}
       data-pane={paneId}
     >
       {session ? (

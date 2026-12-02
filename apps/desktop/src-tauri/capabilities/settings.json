@@ -1,0 +1,36 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "settings",
+  "description": "Settings window: settings, the terminal's shell list, session logs, secrets and trusted host keys — nothing that opens sessions or touches servers.",
+  "windows": [
+    "settings"
+  ],
+  "permissions": [
+    "core:event:default",
+    "core:menu:allow-new",
+    "core:menu:allow-popup",
+    "core:resources:allow-close",
+    "core:window:allow-set-title",
+    "core:window:allow-close",
+    "dialog:allow-open",
+    "dialog:allow-message",
+    "allow-ui-log",
+    "allow-app-info",
+    "allow-settings-get",
+    "allow-settings-save",
+    "allow-shells-list",
+    "allow-local-home",
+    "allow-session-logs",
+    "allow-session-log-export",
+    "allow-session-log-delete",
+    "allow-secrets-status",
+    "allow-vault-create",
+    "allow-vault-unlock",
+    "allow-vault-lock",
+    "allow-known-hosts-list",
+    "allow-known-host-delete",
+    "allow-known-hosts-import",
+    "allow-system-accent",
+    "allow-app-window-chrome"
+  ]
+}

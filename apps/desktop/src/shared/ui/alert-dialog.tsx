@@ -2,8 +2,8 @@ import * as React from 'react';
 import { AlertDialog as AlertDialogPrimitive } from 'radix-ui';
 
 import { cn } from '../lib/utils';
-import { modalOriginRef } from '../lib/modal-origin';
 import { buttonVariants } from './button';
+import { MODAL_CONTENT, MODAL_OVERLAY } from './dialog';
 
 function AlertDialog(props: React.ComponentProps<typeof AlertDialogPrimitive.Root>) {
   return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />;
@@ -20,10 +20,7 @@ function AlertDialogOverlay({
   return (
     <AlertDialogPrimitive.Overlay
       data-slot="alert-dialog-overlay"
-      className={cn(
-        'fixed inset-0 z-[250] bg-overlay/40 backdrop-blur-sm data-[state=open]:animate-in data-[state=open]:duration-(--motion-modal) data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
-        className,
-      )}
+      className={cn(MODAL_OVERLAY, 'z-[250]', className)}
       {...props}
     />
   );
@@ -31,7 +28,6 @@ function AlertDialogOverlay({
 
 function AlertDialogContent({
   className,
-  ref,
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Content>) {
   // Слой z-[250]: подтверждение всегда вторично к поверхности, из которой вызвано —
@@ -41,14 +37,8 @@ function AlertDialogContent({
     <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal">
       <AlertDialogOverlay />
       <AlertDialogPrimitive.Content
-        // Подтверждение вырастает из кнопки, которой его вызвали (shared/lib/modal-origin).
-        ref={modalOriginRef(ref)}
         data-slot="alert-dialog-content"
-        className={cn(
-          'fixed top-1/2 left-1/2 z-[250] grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-2xl border border-border bg-card p-6 sm:max-w-lg',
-          'data-[state=open]:animate-in data-[state=open]:duration-(--motion-modal) data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
-          className,
-        )}
+        className={cn(MODAL_CONTENT, 'z-[250]', className)}
         {...props}
       />
     </AlertDialogPrimitive.Portal>
@@ -59,7 +49,7 @@ function AlertDialogHeader({ className, ...props }: React.ComponentProps<'div'>)
   return (
     <div
       data-slot="alert-dialog-header"
-      className={cn('flex flex-col gap-2 text-center sm:text-left', className)}
+      className={cn('flex flex-col gap-1.5', className)}
       {...props}
     />
   );
@@ -69,7 +59,7 @@ function AlertDialogFooter({ className, ...props }: React.ComponentProps<'div'>)
   return (
     <div
       data-slot="alert-dialog-footer"
-      className={cn('flex flex-col-reverse gap-2 sm:flex-row sm:justify-between', className)}
+      className={cn('flex items-center justify-end gap-2', className)}
       {...props}
     />
   );

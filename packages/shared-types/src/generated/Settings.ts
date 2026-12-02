@@ -2,12 +2,46 @@
 import type { SessionLogSettings } from "./SessionLogSettings";
 import type { TerminalSettings } from "./TerminalSettings";
 import type { Theme } from "./Theme";
+import type { UiDensity } from "./UiDensity";
+import type { WindowChrome } from "./WindowChrome";
 
-export type Settings = { theme: Theme, terminal: TerminalSettings, 
+export type Settings = { theme: Theme, 
+/**
+ * Interface density; settings saved before it existed get `Compact`.
+ */
+uiDensity: UiDensity, 
+/**
+ * The main windows' title bar. Windows and Linux switch at once; macOS
+ * on the next start (ADR-0019).
+ */
+windowChrome: WindowChrome, 
+/**
+ * Paint primary controls, selection and focus in the accent picked in
+ * the OS instead of the brand blue. Off by default (and for settings
+ * saved before it existed); where the OS has no accent to follow (macOS
+ * «Multicolor», desktops other than GNOME 47+) the brand blue stays.
+ */
+useSystemAccent: boolean, terminal: TerminalSettings, 
 /**
  * Reopen the last tabs and panes on start (SSH panes wait for the user).
  */
-restoreOnStartup: boolean, sessionLogging: SessionLogSettings, 
+restoreOnStartup: boolean, 
+/**
+ * Ask before closing the window while terminal or SSH sessions are live.
+ */
+confirmCloseWithSessions: boolean, 
+/**
+ * Keep running in the background while tunnels are active: closing the
+ * last window hides it and a tray / menu bar icon stays (ADR-0018,
+ * «Трей и фоновый режим»). Off by default and for settings saved before
+ * it existed.
+ */
+runInBackground: boolean, 
+/**
+ * System notifications for background events (lost SSH connection,
+ * stopped tunnel, long transfer finished) while the window is not focused.
+ */
+systemNotifications: boolean, sessionLogging: SessionLogSettings, 
 /**
  * Custom shortcuts: action id → chord (`Ctrl+Shift+T`). Missing = default.
  */

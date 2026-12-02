@@ -1,0 +1,143 @@
+import { useState, type ReactNode } from 'react';
+import { Cable, FileInput, Plug, Plus, Server, SquareTerminal } from 'lucide-react';
+
+import { Button } from '../../shared/ui/button';
+import { Card } from '../../shared/ui/card';
+import { EmptyState } from '../../shared/ui/empty-state';
+import { useGroups } from '../../stores/groups';
+import { useProfiles } from '../../stores/profiles';
+import { editProfile } from '../connections/editors';
+import { plural, useFleetSummary } from '../metrics/summary';
+import { Attention } from './Attention';
+import { importSshConfig, recentServers, useNow } from './hosts';
+import { QuickConnect } from './QuickConnect';
+import { RecentServers } from './RecentServers';
+
+/**
+ * The pinned Домой tab: the start page. Up to 1200 px wide, centred, on a
+ * 12-column grid — quick connect, the fleet in four numbers, the recent
+ * servers and what needs attention; with no servers yet, how to add them.
+ * Card spans follow the page's own width (container queries), not the window's.
+ */
+export function HomeView() {
+  const profiles = useProfiles((s) => s.profiles);
+  const loaded = useProfiles((s) => s.loaded);
+  const now = useNow();
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-(--content-pad)">
+      <h1 className="sr-only">Домой</h1>
+      {!loaded ? null : profiles.length === 0 ? (
+        <div className="mx-auto flex w-full max-w-(--page-max) flex-1 flex-col">
+          <NoServers />
+        </div>
+      ) : (
+        <div className="@container mx-auto grid w-full max-w-(--page-max) grid-cols-12 content-start gap-(--gap)">
+          <QuickConnect />
+          <Kpis />
+          <RecentServers servers={recentServers(profiles)} now={now} />
+          <Attention servers={profiles} now={now} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Four equal cards; 2×2 when the page is narrower than 720 px. */
+function Kpis() {
+  const { servers, online, sessions, tunnels, tunnelsTotal } = useFleetSummary();
+  const groups = useGroups((s) => s.groups.length);
+  return (
+    <>
+      <Kpi
+        icon={<Server size={16} />}
+        label="Серверы"
+        value={servers}
+        caption={
+          groups > 0 ? `в ${groups} ${plural(groups, 'группе', 'группах', 'группах')}` : 'без групп'
+        }
+      />
+      <Kpi
+        icon={<Plug size={16} />}
+        label="Онлайн"
+        value={online}
+        caption={`из ${servers} ${plural(servers, 'сервера', 'серверов', 'серверов')}`}
+      />
+      <Kpi
+        icon={<SquareTerminal size={16} />}
+        label="Активные сессии"
+        value={sessions}
+        caption="SSH и локальные"
+      />
+      <Kpi
+        icon={<Cable size={16} />}
+        label="Туннели"
+        value={`${tunnels} / ${tunnelsTotal}`}
+        caption={tunnelsTotal > 0 ? 'запущено / всего' : 'не настроены'}
+      />
+    </>
+  );
+}
+
+function Kpi({
+  icon,
+  label,
+  value,
+  caption,
+}: {
+  icon: ReactNode;
+  label: string;
+  value: ReactNode;
+  caption: string;
+}) {
+  return (
+    <Card
+      role="group"
+      aria-label={label}
+      className="col-span-6 items-center justify-center gap-1 px-4 text-center @min-[720px]:col-span-3"
+    >
+      <span className="flex h-4 items-center gap-2 text-xs text-muted-foreground">
+        <span aria-hidden className="grid size-4 place-items-center">
+          {icon}
+        </span>
+        {label}
+      </span>
+      <span className="text-3xl leading-10 font-semibold tabular-nums">{value}</span>
+      <span className="text-xs text-muted-foreground">{caption}</span>
+    </Card>
+  );
+}
+
+/** No servers at all: add one by hand or take the hosts of ~/.ssh/config. */
+function NoServers() {
+  const [importing, setImporting] = useState(false);
+  return (
+    <EmptyState
+      icon={<Server size={16} />}
+      title="Серверов пока нет"
+      description="Добавьте сервер вручную или импортируйте хосты из ~/.ssh/config."
+      action={
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button size="md" className="gap-2" onClick={() => editProfile('new')}>
+            <Plus size={16} aria-hidden />
+            Добавить первый сервер
+          </Button>
+          <Button
+            size="md"
+            variant="outline"
+            className="gap-2"
+            loading={importing}
+            onClick={async () => {
+              setImporting(true);
+              await importSshConfig();
+              setImporting(false);
+            }}
+          >
+            <FileInput size={16} aria-hidden />
+            Импорт из ~/.ssh/config
+          </Button>
+        </div>
+      }
+    />
+  );
+}

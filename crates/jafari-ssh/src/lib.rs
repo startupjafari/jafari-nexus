@@ -834,26 +834,26 @@ impl Connection {
 
     /// Runs a command and returns (output, exit status). Used by diagnostics/tests.
     pub async fn exec(&self, command: &str) -> SshResult<(String, Option<u32>)> {
-        let mut ch = self
+        self.exec_start(command).await?.output(usize::MAX).await
+    }
+
+    /// Starts a command on a new channel of this connection (the interactive
+    /// shell is not touched) and returns as soon as the server accepted it;
+    /// [`Exec::output`] collects what it prints. Quick: callers may await it
+    /// inline and collect the output elsewhere.
+    pub async fn exec_start(&self, command: &str) -> SshResult<Exec> {
+        let started = std::time::Instant::now();
+        let ch = self
             .handle
             .channel_open_session()
             .await
             .map_err(|e| SshError::Channel(e.to_string()))?;
+        // Opening a channel is one round trip to the server and back.
+        let round_trip = started.elapsed();
         ch.exec(true, command)
             .await
             .map_err(|e| SshError::Channel(e.to_string()))?;
-        let mut out = Vec::new();
-        let mut code = None;
-        while let Some(msg) = ch.wait().await {
-            match msg {
-                ChannelMsg::Data { data } | ChannelMsg::ExtendedData { data, .. } => {
-                    out.extend_from_slice(&data)
-                }
-                ChannelMsg::ExitStatus { exit_status } => code = Some(exit_status),
-                _ => {}
-            }
-        }
-        Ok((String::from_utf8_lossy(&out).into_owned(), code))
+        Ok(Exec { ch, round_trip })
     }
 
     /// Polite disconnect (best effort, bounded).
@@ -868,6 +868,46 @@ impl Connection {
             }
         };
         let _ = tokio::time::timeout(Duration::from_secs(2), bye).await;
+    }
+}
+
+/// A command running on its own channel ([`Connection::exec_start`]).
+pub struct Exec {
+    ch: russh::Channel<Msg>,
+    round_trip: Duration,
+}
+
+impl std::fmt::Debug for Exec {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Exec")
+            .field("round_trip", &self.round_trip)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Exec {
+    /// How long opening the channel took: one network round trip.
+    pub fn round_trip(&self) -> Duration {
+        self.round_trip
+    }
+
+    /// Waits for the command to end; returns what it printed (stdout and
+    /// stderr, at most `limit` bytes — the rest is read and dropped) and its
+    /// exit status.
+    pub async fn output(mut self, limit: usize) -> SshResult<(String, Option<u32>)> {
+        let mut out = Vec::new();
+        let mut code = None;
+        while let Some(msg) = self.ch.wait().await {
+            match msg {
+                ChannelMsg::Data { data } | ChannelMsg::ExtendedData { data, .. } => {
+                    let room = limit.saturating_sub(out.len());
+                    out.extend_from_slice(&data[..data.len().min(room)]);
+                }
+                ChannelMsg::ExitStatus { exit_status } => code = Some(exit_status),
+                _ => {}
+            }
+        }
+        Ok((String::from_utf8_lossy(&out).into_owned(), code))
     }
 }
 

@@ -9,7 +9,7 @@ import { useLayout } from '../stores/layout';
 import { useSessions } from '../stores/sessions';
 import { useUi } from '../stores/ui';
 import { menuLabels, resetMenus, shownMenus } from '../test/nativeMenu';
-import { SidebarTitleBand, TitleBar } from './TitleBar';
+import { TitleBar, WindowCorner } from './TitleBar';
 import {
   DEFAULT_CONTROLS,
   resetWindowChromeForTesting,
@@ -54,11 +54,7 @@ function wouldDrag(target: Element): boolean {
   return false;
 }
 
-function setup(
-  os: 'windows' | 'linux' | 'macos',
-  frame: WindowFrame = FRAME,
-  opts: { rail?: boolean } = {},
-) {
+function setup(os: 'windows' | 'linux' | 'macos', frame: WindowFrame = FRAME) {
   const layout: LayoutState = {
     tabs: [tab('a'), tab('b')],
     activeTab: 'b',
@@ -71,7 +67,6 @@ function setup(
   const plan = titleBarPlan({
     os,
     integrated: true,
-    rail: opts.rail ?? false,
     frame,
     controls: DEFAULT_CONTROLS[os],
   });
@@ -120,7 +115,7 @@ describe('integrated title bar', () => {
         .map((b) => b.getAttribute('aria-label')),
     ).toEqual(['Свернуть', 'Развернуть', 'Закрыть']);
     expect(bar.lastElementChild).toBe(group);
-    expect(bar.style.height).toBe('var(--bar-height)');
+    expect(bar.style.height).toBe('var(--h-lg)');
   });
 
   it('right click on empty title space opens the window menu (Windows, Linux)', async () => {
@@ -139,13 +134,9 @@ describe('integrated title bar', () => {
     expect(shownMenus.length).toBe(before);
   });
 
-  it('macOS: room for the traffic lights above the rail, no menu of ours', async () => {
-    const { bar } = setup('macos', FRAME, { rail: true });
-    const inset = bar.querySelector<HTMLElement>('[data-slot="title-bar-inset"]')!;
-    expect(inset.style.width).toBe('80px');
-    expect(bar.firstElementChild).toBe(inset);
-    expect(wouldDrag(inset)).toBe(true);
-    expect(bar.style.height).toBe('38px');
+  it('macOS: the row beside the sidebar, no buttons or menu of ours', async () => {
+    const { bar } = setup('macos');
+    expect(bar.style.height).toBe('var(--h-lg)');
     expect(within(bar).queryByRole('group', { name: 'Кнопки окна' })).toBeNull();
     fireEvent.contextMenu(screen.getByRole('tablist'));
     await act(() => new Promise((r) => setTimeout(r, 0)));
@@ -234,27 +225,28 @@ describe('where the tab row renders', () => {
   });
 });
 
-describe('sidebar title band', () => {
-  it('macOS: an empty, draggable band under the traffic lights', () => {
+describe('window corner', () => {
+  it('macOS: empty, draggable room under the traffic lights', () => {
     const { container } = render(
-      <SidebarTitleBand os="macos" band={{ inset: 80, controls: [] }} drag frame={FRAME} />,
+      <WindowCorner os="macos" corner={{ inset: 68, controls: [] }} drag frame={FRAME} />,
     );
-    const band = container.querySelector<HTMLElement>('[data-slot="sidebar-title-band"]')!;
-    expect(band.style.height).toBe('38px');
-    expect(band).toHaveAttribute('data-tauri-drag-region', 'true');
-    expect((band.firstElementChild as HTMLElement).style.width).toBe('80px');
+    const room = container.querySelector<HTMLElement>('[data-slot="window-corner"]')!;
+    expect(room.style.width).toBe('68px');
+    expect(room).toHaveAttribute('data-tauri-drag-region', 'true');
+    expect(wouldDrag(room)).toBe(true);
     expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('Linux: the buttons the desktop puts on the left', () => {
-    render(
-      <SidebarTitleBand
+    const { container } = render(
+      <WindowCorner
         os="linux"
-        band={{ inset: 0, controls: ['close', 'minimize'] }}
+        corner={{ inset: 0, controls: ['close', 'minimize'] }}
         drag
         frame={FRAME}
       />,
     );
+    expect(container.querySelector('[data-slot="window-corner"]')).toBeNull();
     expect(screen.getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
       'Закрыть',
       'Свернуть',

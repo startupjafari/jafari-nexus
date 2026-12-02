@@ -14,9 +14,9 @@ export function ListSkeleton({ rows = 3, className }: { rows?: number; className
           key={i}
           className="flex items-center gap-3 rounded-xl bg-card px-4 py-3 ring-1 ring-foreground/10"
         >
-          <Skeleton className="size-9 rounded-xl" />
+          <Skeleton className="size-10 rounded-xl" />
           <div className="flex flex-1 flex-col gap-2">
-            <Skeleton className="h-3.5 w-40" />
+            <Skeleton className="h-4 w-40" />
             <Skeleton className="h-3 w-64" />
           </div>
         </div>

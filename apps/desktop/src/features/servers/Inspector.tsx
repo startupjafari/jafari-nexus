@@ -82,7 +82,7 @@ function Many({ list }: { list: readonly SshProfile[] }) {
       <p className="text-sm font-medium">Выбрано серверов: {list.length}</p>
       <Button
         variant="primary"
-        icon={<Play size={12} />}
+        icon={<Play size={16} />}
         onClick={() => {
           void (async () => {
             for (const p of list) await connectServer(p.id);
@@ -141,22 +141,22 @@ function Properties({ p }: { p: SshProfile }) {
         <Button
           variant="primary"
           size="sm"
-          icon={<Play size={12} />}
+          icon={<Play size={16} />}
           onClick={() => void connectServer(p.id)}
         >
           Подключить
         </Button>
-        <Button size="sm" icon={<Pencil size={12} />} onClick={() => editProfile(p)}>
+        <Button size="sm" icon={<Pencil size={16} />} onClick={() => editProfile(p)}>
           Изменить…
         </Button>
-        <Button size="sm" icon={<FolderTree size={12} />} onClick={() => void openServerSftp(p.id)}>
+        <Button size="sm" icon={<FolderTree size={16} />} onClick={() => void openServerSftp(p.id)}>
           Открыть SFTP
         </Button>
       </div>
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5">
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2">
         <Row label="Группа">
           {group ? (
-            <span className="inline-flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-2">
               <GroupIcon icon={group.icon} color={group.color} size={12} />
               {group.name}
             </span>
@@ -199,10 +199,10 @@ function Properties({ p }: { p: SshProfile }) {
           {open.length === 0 ? (
             'нет открытых'
           ) : (
-            <ul className="flex flex-col gap-0.5">
+            <ul className="flex flex-col gap-1">
               {open.map((s) => (
-                <li key={s.id} className="flex items-center gap-1.5">
-                  <span aria-hidden className={cn('size-1.5 rounded-full', SESSION_DOT[s.state])} />
+                <li key={s.id} className="flex items-center gap-2">
+                  <span aria-hidden className={cn('size-2 rounded-full', SESSION_DOT[s.state])} />
                   {SESSION_TEXT[s.state]}
                 </li>
               ))}

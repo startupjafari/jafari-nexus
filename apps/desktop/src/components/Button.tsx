@@ -7,9 +7,9 @@ import { cn } from '../shared/lib/utils';
  * Jafari Terminal API over StudentHub's Button (`shared/ui/button`): the same look,
  * focus ring and loading state everywhere. Variants map onto the kit's:
  * primary → default, secondary → outline, ghost → ghost, danger → destructive.
- * Sizes follow the desktop density tokens (`--control-*`, styles/desktop.css):
- * `md` (28 px) is the default control, `sm` (24 px) for toolbars, table rows
- * and icon buttons, `lg` (32 px) matches form fields.
+ * Sizes follow the height scale (`--control-*` → `--h-*`, styles/desktop.css):
+ * `md` (32 px) is the default control and `lg` (32 px) matches form fields,
+ * `sm` (24 px) is for toolbars, table rows and icon buttons. Icons are 16 px.
  */
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 type Size = 'sm' | 'md' | 'lg';
@@ -85,7 +85,7 @@ export function Spinner() {
   return (
     <span
       aria-hidden
-      className="inline-block size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
+      className="inline-block size-4 animate-spin rounded-full border-2 border-current border-t-transparent"
     />
   );
 }

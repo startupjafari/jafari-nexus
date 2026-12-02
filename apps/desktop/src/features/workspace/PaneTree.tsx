@@ -10,6 +10,7 @@ import {
   type Point,
 } from '../../app/contextMenu';
 import { Button } from '../../components/Button';
+import { cn } from '../../shared/lib/utils';
 import { useLayout } from '../../stores/layout';
 import { useSessions } from '../../stores/sessions';
 import { SessionBanner } from '../terminal/SessionBanner';
@@ -19,6 +20,7 @@ import { getTerm } from '../terminal/registry';
 import { useBroadcast } from '../../stores/broadcast';
 import { useUi } from '../../stores/ui';
 import { leaves, type Node, type TerminalTab } from './layout';
+import { isProductionGroup, useSessionGroup } from './serverGroup';
 import { specLabel } from './titles';
 
 /**
@@ -211,6 +213,7 @@ function PaneView({ tab, paneId, multi }: { tab: TerminalTab; paneId: string; mu
   const session = useSessions((s) => (pane?.sessionId ? s.sessions[pane.sessionId] : undefined));
   const broadcast = useBroadcast((s) => !!pane?.sessionId && s.ids.includes(pane.sessionId));
   const searching = useUi((s) => !!pane?.sessionId && s.search === pane.sessionId);
+  const production = isProductionGroup(useSessionGroup(pane?.sessionId));
   if (!pane) return null;
   const focused = isActiveTab && tab.activePane === paneId;
   const border = broadcast
@@ -243,7 +246,16 @@ function PaneView({ tab, paneId, multi }: { tab: TerminalTab; paneId: string; mu
       {session ? (
         <>
           <SessionBanner session={session} />
-          <div className="relative min-h-0 flex-1">
+          {/* A Production server's terminal is framed in red (ADR-0020). The 1 px
+              border is always there (transparent otherwise): panes keep the same
+              geometry, and the fit addon inside sees no difference. */}
+          <div
+            className={cn(
+              'relative min-h-0 flex-1 border bg-terminal',
+              production ? 'border-destructive' : 'border-transparent',
+            )}
+            data-production={production || undefined}
+          >
             <TerminalPane key={session.id} sessionId={session.id} focused={focused && !searching} />
             {searching && <SearchBar sessionId={session.id} />}
           </div>
@@ -252,15 +264,15 @@ function PaneView({ tab, paneId, multi }: { tab: TerminalTab; paneId: string; mu
         <div className="flex flex-1 flex-col items-center justify-center gap-3 bg-terminal text-muted-foreground">
           {starting ? (
             <>
-              <Loader2 size={22} className="animate-spin text-primary" />
+              <Loader2 size={24} className="animate-spin text-primary" />
               <p className="text-sm">Запуск {specLabel(pane.spec)}…</p>
             </>
           ) : (
             <>
               <span className="flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-                <Globe size={22} />
+                <Globe size={24} />
               </span>
-              <div className="flex flex-col items-center gap-0.5">
+              <div className="flex flex-col items-center gap-1">
                 <p className="text-sm font-semibold text-foreground">
                   {pane.spec.type === 'ssh' ? specLabel(pane.spec) : 'Сессия не запущена'}
                 </p>
@@ -270,7 +282,7 @@ function PaneView({ tab, paneId, multi }: { tab: TerminalTab; paneId: string; mu
               </div>
               <Button
                 variant="primary"
-                icon={<Play size={13} />}
+                icon={<Play size={16} />}
                 autoFocus={focused}
                 onClick={() => {
                   focusPane(paneId);

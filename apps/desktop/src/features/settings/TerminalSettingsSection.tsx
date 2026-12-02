@@ -155,9 +155,9 @@ export function NumberInput({
         aria-label={`${label}: меньше`}
         disabled={value <= min}
         onClick={() => stepBy(-1)}
-        className="flex h-full w-7 items-center justify-center rounded-l-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
+        className="flex h-full w-8 items-center justify-center rounded-l-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
       >
-        <Minus size={14} />
+        <Minus size={16} />
       </button>
       <input
         aria-label={label}
@@ -184,9 +184,9 @@ export function NumberInput({
         aria-label={`${label}: больше`}
         disabled={value >= max}
         onClick={() => stepBy(1)}
-        className="flex h-full w-7 items-center justify-center rounded-r-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
+        className="flex h-full w-8 items-center justify-center rounded-r-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
       >
-        <Plus size={14} />
+        <Plus size={16} />
       </button>
     </div>
   );

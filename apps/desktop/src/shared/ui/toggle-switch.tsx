@@ -2,8 +2,9 @@ import { cn } from '../lib/utils';
 
 // StudentHub's ToggleSwitch (`widgets/account-settings/ui/account-settings-panels.tsx`):
 // an on/off setting that applies immediately. `role="switch"` with `aria-checked`.
-// Jafari Terminal: 40×20 like the Windows toggle (was 44×24); focus is the desktop ring
-// from styles/desktop.css.
+// Jafari Terminal: 40×24 — the height scale's smallest step (was 44×24 in StudentHub, then
+// 40×20 like the Windows toggle); the 16 px knob sits 4 px in, centred by flex. Focus is
+// the desktop ring from styles/desktop.css.
 export function ToggleSwitch({
   checked,
   onChange,
@@ -28,14 +29,14 @@ export function ToggleSwitch({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
-        'relative h-5 w-10 shrink-0 rounded-full outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-50',
+        'relative inline-flex h-6 w-10 shrink-0 items-center rounded-full px-1 outline-none transition-colors focus-visible:ring-4 focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-50',
         checked ? 'bg-primary' : 'bg-muted',
       )}
     >
       <span
         className={cn(
-          'absolute top-0.5 left-0.5 size-4 rounded-full bg-background ring-1 ring-border transition-transform motion-reduce:transition-none',
-          checked && 'translate-x-5',
+          'size-4 rounded-full bg-background ring-1 ring-border transition-transform motion-reduce:transition-none',
+          checked && 'translate-x-4',
         )}
       />
     </button>

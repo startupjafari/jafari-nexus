@@ -8,6 +8,7 @@ import { setOsForTesting, type Os } from '../app/platform';
 import { buildMenuItems, type CtxCommand } from '../app/contextMenu';
 import {
   captionLabel,
+  cornerButtonsWidth,
   DEFAULT_CONTROLS,
   dragRegion,
   isChromeInfo,
@@ -40,7 +41,6 @@ const plan = (
   titleBarPlan({
     os,
     integrated: true,
-    rail: false,
     frame: WINDOWED,
     controls: DEFAULT_CONTROLS[os],
     ...over,
@@ -50,99 +50,72 @@ describe('title bar plan', () => {
   it('the system title bar: nothing of ours', () => {
     for (const os of ['macos', 'windows', 'linux'] as const) {
       expect(plan(os, { integrated: false })).toEqual({
-        place: 'none',
-        inset: 0,
-        start: [],
+        shown: false,
         end: [],
-        band: null,
+        corner: null,
         drag: false,
         outline: false,
       });
     }
   });
 
-  it('macOS: room for the traffic lights — the sidebar band, or the row above the rail', () => {
-    // Beside the full sidebar: the row has no inset, the sidebar starts with a band.
+  it('macOS: room for the traffic lights at the start of the sidebar header', () => {
     expect(plan('macos')).toEqual({
-      place: 'main',
-      inset: 0,
-      start: [],
+      shown: true,
       end: [],
-      band: { inset: TRAFFIC_LIGHTS_WIDTH, controls: [] },
+      corner: { inset: TRAFFIC_LIGHTS_WIDTH, controls: [] },
       drag: true,
       outline: false,
     });
-    // Sidebar hidden or folded: the row runs across the window, after the lights.
-    expect(plan('macos', { rail: true })).toMatchObject({
-      place: 'full',
-      inset: TRAFFIC_LIGHTS_WIDTH,
-      band: null,
-      end: [],
-    });
     // Full screen: the lights are gone, so is their room; nothing drags.
-    for (const rail of [false, true]) {
-      expect(plan('macos', { rail, frame: { maximized: false, fullscreen: true } })).toMatchObject({
-        inset: 0,
-        band: null,
-        drag: false,
-      });
-    }
+    expect(plan('macos', { frame: { maximized: false, fullscreen: true } })).toMatchObject({
+      corner: null,
+      drag: false,
+    });
     // Whatever the shell said about buttons: the lights are the system's.
     expect(plan('macos', { controls: WIN }).end).toEqual([]);
   });
 
   it('Windows: minimize, maximize, close at the end; none in full screen', () => {
     expect(plan('windows', { controls: WIN })).toEqual({
-      place: 'main',
-      inset: 0,
-      start: [],
+      shown: true,
       end: ['minimize', 'maximize', 'close'],
-      band: null,
+      corner: null,
       drag: true,
       outline: false,
-    });
-    expect(plan('windows', { controls: WIN, rail: true })).toMatchObject({
-      place: 'full',
-      inset: 0,
-      end: ['minimize', 'maximize', 'close'],
     });
     expect(
       plan('windows', { controls: WIN, frame: { maximized: false, fullscreen: true } }),
     ).toMatchObject({ end: [], drag: false });
   });
 
-  it('Linux: the desktop layout on both sides; left buttons go to the sidebar band', () => {
+  it('Linux: the desktop layout on both sides; left buttons go to the window corner', () => {
     expect(plan('linux', { controls: GNOME })).toMatchObject({
-      place: 'main',
-      start: [],
       end: ['close'],
-      band: null,
+      corner: null,
       outline: true,
     });
-    // close,minimize,maximize: — beside the sidebar they head the sidebar…
+    // close,minimize,maximize: — they head the sidebar, in the window's corner.
     expect(plan('linux', { controls: LEFT })).toMatchObject({
-      place: 'main',
-      start: [],
       end: [],
-      band: { inset: 0, controls: ['close', 'minimize', 'maximize'] },
-    });
-    // …above the rail they start the row.
-    expect(plan('linux', { controls: LEFT, rail: true })).toMatchObject({
-      place: 'full',
-      start: ['close', 'minimize', 'maximize'],
-      band: null,
+      corner: { inset: 0, controls: ['close', 'minimize', 'maximize'] },
     });
     // The outline is for a window with edges of its own.
     expect(plan('linux', { frame: { maximized: true, fullscreen: false } }).outline).toBe(false);
     expect(
       plan('linux', { controls: LEFT, frame: { maximized: false, fullscreen: true } }),
-    ).toMatchObject({ start: [], end: [], band: null, outline: false, drag: false });
+    ).toMatchObject({ end: [], corner: null, outline: false, drag: false });
   });
 
-  it('the row is 38 px on macOS (the lights are fixed), the bar height elsewhere', () => {
-    expect(titleBarHeight('macos')).toBe(`${MAC_TITLE_BAR_HEIGHT}px`);
-    expect(titleBarHeight('windows')).toBe('var(--bar-height)');
-    expect(titleBarHeight('linux')).toBe('var(--bar-height)');
+  it('buttons in the corner widen the sidebar; the traffic lights do not', () => {
+    expect(cornerButtonsWidth(null)).toBe(0);
+    expect(cornerButtonsWidth(plan('macos').corner)).toBe(0);
+    expect(cornerButtonsWidth(plan('linux', { controls: LEFT }).corner)).toBe(3 * 32 + 4);
+  });
+
+  it('the row is 40 px on every OS (macOS: the lights are centred on it)', () => {
+    expect(titleBarHeight()).toBe('var(--h-lg)');
+    expect(MAC_TITLE_BAR_HEIGHT).toBe(40);
   });
 });
 

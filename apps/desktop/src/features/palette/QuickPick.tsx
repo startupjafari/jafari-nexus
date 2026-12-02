@@ -86,7 +86,7 @@ export function QuickPick({
             e.preventDefault();
             input.current?.focus();
           }}
-          className="fixed top-[12vh] left-1/2 z-50 flex max-h-[64vh] w-[600px] max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col overflow-hidden rounded-(--radius-surface) border border-border bg-popover text-popover-foreground shadow-float data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
+          className="fixed top-[12vh] left-1/2 z-50 flex max-h-[64vh] w-150 max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col overflow-hidden rounded-(--radius-surface) border border-border bg-popover text-popover-foreground shadow-float data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95"
         >
           <DialogPrimitive.Title className="sr-only">{label}</DialogPrimitive.Title>
           <div className="flex items-center gap-2 border-b border-border px-3">
@@ -140,7 +140,7 @@ export function QuickPick({
                   {header && (
                     <p
                       role="presentation"
-                      className="px-2 pt-2 pb-0.5 text-xs font-semibold tracking-wide text-muted-foreground/70 uppercase"
+                      className="px-2 pt-2 pb-1 text-xs font-semibold tracking-wide text-muted-foreground/70 uppercase"
                     >
                       {item.group}
                     </p>
@@ -153,7 +153,7 @@ export function QuickPick({
                     onMouseMove={() => setActive(i)}
                     onClick={(e) => run(item, e.ctrlKey || e.metaKey)}
                     className={cn(
-                      'flex min-h-(--control-md) items-center gap-2.5 rounded-lg px-2 py-1 text-sm transition-colors',
+                      'flex min-h-(--control-md) items-center gap-2 rounded-sm px-2 py-1 text-sm transition-colors',
                       i === current ? 'bg-primary/10 text-foreground' : 'text-foreground',
                     )}
                   >
@@ -176,7 +176,7 @@ export function QuickPick({
                       )}
                     </span>
                     {item.hint && (
-                      <kbd className="shrink-0 rounded-sm bg-muted px-1.5 font-sans text-xs text-muted-foreground ring-1 ring-foreground/10">
+                      <kbd className="shrink-0 rounded-sm bg-muted px-2 font-sans text-xs text-muted-foreground ring-1 ring-foreground/10">
                         {item.hint}
                       </kbd>
                     )}
@@ -186,7 +186,7 @@ export function QuickPick({
             })}
           </ul>
           {footer && (
-            <div className="border-t border-border bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground">
+            <div className="flex min-h-(--h-sm) items-center border-t border-border bg-muted/40 px-3 text-xs text-muted-foreground">
               {footer}
             </div>
           )}

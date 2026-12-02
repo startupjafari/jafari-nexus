@@ -2,10 +2,11 @@ import { useEffect } from 'react';
 import { create } from 'zustand';
 
 /**
- * What the main area shows. The sidebar (features/sidebar) is a source list of
- * objects; the main area is the terminals, or a list the sidebar opened.
+ * What the main area shows. `home` is the pinned Домой tab (features/home):
+ * the start page, opened at launch. The sidebar (features/sidebar) is a source
+ * list of objects; the main area is the terminals, or a list the sidebar opened.
  */
-export type View = 'terminals' | 'servers' | 'tunnels' | 'history' | LegacyView;
+export type View = 'home' | 'terminals' | 'servers' | 'tunnels' | 'history' | LegacyView;
 
 /**
  * `connections` is the old name of `servers` (`setView` maps it). Settings and
@@ -34,15 +35,12 @@ interface UiState {
   /** The tunnel selected in the sidebar or the tunnels view. */
   selectedTunnel: string | null;
   selectTunnel: (id: string | null) => void;
-  /** The user folded the sidebar to its rail (kept between runs). */
-  sidebarHidden: boolean;
-  /** The window is too narrow for the sidebar: the shell shows the rail (set by AppShell). */
-  narrow: boolean;
-  /** Narrow window: the full sidebar shown over the content for a moment. */
-  sidebarOverlay: boolean;
-  setSidebarOverlay: (open: boolean) => void;
-  /** Hide/show the sidebar; on a narrow window, open/close it over the content. */
-  toggleSidebar: () => void;
+  /** Bumped to move keyboard focus to the sidebar's server filter (Ctrl+K). */
+  filterRequest: number;
+  requestFilter: () => void;
+  /** The 4 px debug grid over the window (Ctrl+Shift+G). */
+  debugGrid: boolean;
+  toggleDebugGrid: () => void;
   /** The servers view's inspector pane (kept between runs). */
   inspector: boolean;
   /** Hide/show the inspector; from another view, show the servers with it. */
@@ -73,7 +71,6 @@ interface UiState {
 
 export type CreateKind = 'server' | 'tunnel' | 'snippet' | 'group';
 
-const SIDEBAR_KEY = 'jafari-terminal.sidebar.collapsed';
 const INSPECTOR_KEY = 'jafari-terminal.inspector';
 
 function readFlag(key: string, fallback: boolean): boolean {
@@ -94,7 +91,7 @@ function writeFlag(key: string, value: boolean) {
 }
 
 export const useUi = create<UiState>((set, get) => ({
-  view: 'terminals',
+  view: 'home',
   setView: (view) => set({ view: view === 'connections' ? 'servers' : view }),
   serversScope: ALL_SERVERS,
   openServers: (scope) => set({ view: 'servers', ...(scope ? { serversScope: scope } : {}) }),
@@ -103,19 +100,10 @@ export const useUi = create<UiState>((set, get) => ({
   selectServers: (serverSelection, focusedServer) => set({ serverSelection, focusedServer }),
   selectedTunnel: null,
   selectTunnel: (selectedTunnel) => set({ selectedTunnel }),
-  sidebarHidden: readFlag(SIDEBAR_KEY, false),
-  narrow: false,
-  sidebarOverlay: false,
-  setSidebarOverlay: (sidebarOverlay) => set({ sidebarOverlay }),
-  toggleSidebar: () => {
-    const s = get();
-    if (s.narrow) {
-      set({ sidebarOverlay: !s.sidebarOverlay });
-      return;
-    }
-    writeFlag(SIDEBAR_KEY, !s.sidebarHidden);
-    set({ sidebarHidden: !s.sidebarHidden });
-  },
+  filterRequest: 0,
+  requestFilter: () => set((s) => ({ filterRequest: s.filterRequest + 1 })),
+  debugGrid: false,
+  toggleDebugGrid: () => set((s) => ({ debugGrid: !s.debugGrid })),
   inspector: readFlag(INSPECTOR_KEY, true),
   toggleInspector: () => {
     const s = get();

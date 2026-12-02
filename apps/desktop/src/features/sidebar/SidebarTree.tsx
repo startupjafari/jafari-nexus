@@ -12,6 +12,7 @@ import {
   ChevronRight,
   History,
   Network,
+  Plus,
   Server,
   SquareTerminal,
   type LucideIcon,
@@ -33,6 +34,14 @@ import { dropGroupFor, rowProfile, type SidebarRow, type StatusTone } from './tr
 /** Selecting with the pointer (or Space) opens what a row stands for; arrows only move. */
 export type SelectHow = 'click' | 'move';
 
+/** The «+» at the end of a section header: what it creates. */
+export interface RowAdd {
+  label: string;
+  /** Shown in the tooltip, e.g. `Ctrl+T`. */
+  chord?: string | null;
+  run: () => void;
+}
+
 export interface SidebarTreeProps {
   label: string;
   rows: readonly SidebarRow[];
@@ -52,6 +61,8 @@ export interface SidebarTreeProps {
   onMoveServers: (ids: string[], groupId: string | null) => void;
   /** A group dropped before or after another. */
   onMoveGroup: (id: string, target: string, place: 'before' | 'after') => void;
+  /** The «+» of a section header (shown on hover), if it has one. */
+  addFor?: (row: SidebarRow) => RowAdd | null;
   /** Shown when there are no rows (nothing matches the filter). */
   empty?: ReactNode;
 }
@@ -82,13 +93,15 @@ function RowIcon({ row }: { row: SidebarRow }) {
       return <Icon className="size-4 shrink-0" aria-hidden />;
     }
     case 'group':
-      return <GroupIcon icon={n.group.icon} color={n.group.color} size={14} />;
+      return <GroupIcon icon={n.group.icon} color={n.group.color} size={16} />;
     case 'server':
-      return <Server className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />;
+      return <Server className="size-4 shrink-0 text-muted-foreground" aria-hidden />;
     case 'tunnel':
-      return <ArrowLeftRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />;
+      return <ArrowLeftRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />;
     case 'recent':
-      return <History className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />;
+      return <History className="size-4 shrink-0 text-muted-foreground" aria-hidden />;
+    case 'add':
+      return <Plus className="size-4 shrink-0" aria-hidden />;
     case 'section':
       return null;
   }
@@ -100,8 +113,14 @@ function RowIcon({ row }: { row: SidebarRow }) {
  * → opens a folder or steps into it, ← closes it or steps out, Enter opens or
  * connects, Delete removes, letters find a row by name, Shift+F10 / the Menu
  * key open its context menu. Servers drag onto a group (or the Группы header:
- * out of any group); groups drag onto groups to reorder — the context menus
- * have the same commands for the keyboard.
+ * out of any group); groups drag onto groups to reorder. A section header's
+ * «+» shows on hover — the context menus have the same commands for the
+ * keyboard.
+ *
+ * Rows are `--h-md` high and run edge to edge: 12 px (`--pad-x`) on both
+ * sides, 16 px (`--indent`) more on the left per level; the disclosure
+ * triangle and the icon sit side by side, so a child's triangle lines up
+ * under its parent's icon. Counts end at the right edge; zero is not shown.
  */
 export function SidebarTree({
   label,
@@ -115,6 +134,7 @@ export function SidebarTree({
   onDelete,
   onMoveServers,
   onMoveGroup,
+  addFor,
   empty,
 }: SidebarTreeProps) {
   const uid = useId();
@@ -307,8 +327,9 @@ export function SidebarTree({
         const isSelected = row.key === selected;
         const isCurrent = row.key === current;
         const target = drop?.key === row.key ? drop.place : null;
-        const indent = Math.max(0, row.level - 2);
         const draggable = n.kind === 'group' || rowProfile(row) !== null;
+        const profile = rowProfile(row);
+        const add = addFor?.(row) ?? null;
         return (
           <div
             key={row.key}
@@ -326,12 +347,14 @@ export function SidebarTree({
             data-drop={target ?? undefined}
             draggable={draggable || undefined}
             title={
-              rowProfile(row)
-                ? `${rowProfile(row)!.username}@${rowProfile(row)!.host}${row.status ? ` — ${row.status.text}` : ''}`
+              profile
+                ? `${profile.username}@${profile.host}${row.status ? ` — ${row.status.text}` : ''}`
                 : undefined
             }
             onClick={() => onSelect(row, 'click')}
             onDoubleClick={() => {
+              // The click already ran it.
+              if (n.kind === 'add') return;
               if (row.expandable && (n.kind === 'group' || isSection)) onToggle(row, !row.expanded);
               else onActivate(row);
             }}
@@ -341,11 +364,12 @@ export function SidebarTree({
             onDrop={(e) => onDrop(e, row)}
             onDragEnd={() => setDrop(null)}
             className={cn(
-              'flex h-(--control-md) shrink-0 cursor-default items-center gap-1.5 rounded-md pr-2 pl-1 text-sm select-none',
-              isSection && i > 0 && 'mt-2',
+              'group/row flex h-(--h-md) shrink-0 cursor-default items-center gap-2 pr-(--pad-x) text-sm select-none',
               isSection
                 ? 'text-xs font-semibold tracking-wide text-muted-foreground uppercase'
-                : 'text-foreground',
+                : n.kind === 'add'
+                  ? 'text-muted-foreground hover:text-foreground'
+                  : 'text-foreground',
               isCurrent && !isSection && 'font-medium text-primary',
               isCurrent && !isSelected && 'bg-primary/10',
               !isSelected && !isCurrent && 'hover:bg-muted',
@@ -356,37 +380,67 @@ export function SidebarTree({
               target === 'before' && 'shadow-[inset_0_2px_0_var(--primary)]',
               target === 'after' && 'shadow-[inset_0_-2px_0_var(--primary)]',
             )}
-            style={indent ? { paddingLeft: 4 + indent * 16 } : undefined}
+            style={{
+              paddingLeft: `calc(var(--pad-x) + ${row.level - 1} * var(--indent))`,
+            }}
           >
-            <span
-              aria-hidden
-              className="flex size-4 shrink-0 items-center justify-center text-muted-foreground"
-              onClick={(e) => {
-                if (!row.expandable) return;
-                // The disclosure triangle opens/closes without selecting.
-                e.stopPropagation();
-                onToggle(row, !row.expanded);
-              }}
-              onDoubleClick={(e) => e.stopPropagation()}
-            >
-              {row.expandable && (
-                <ChevronRight
-                  className={cn('size-3 transition-transform', row.expanded && 'rotate-90')}
-                />
-              )}
+            <span className="flex shrink-0 items-center">
+              <span
+                aria-hidden
+                className="flex size-4 items-center justify-center text-muted-foreground"
+                onClick={(e) => {
+                  if (!row.expandable) return;
+                  // The disclosure triangle opens/closes without selecting.
+                  e.stopPropagation();
+                  onToggle(row, !row.expanded);
+                }}
+                onDoubleClick={(e) => e.stopPropagation()}
+              >
+                {row.expandable && (
+                  <ChevronRight
+                    className={cn('size-4 transition-transform', row.expanded && 'rotate-90')}
+                  />
+                )}
+              </span>
+              <RowIcon row={row} />
             </span>
-            <RowIcon row={row} />
             <span className="min-w-0 flex-1 truncate">{row.label}</span>
             {row.status && (
               <span
                 aria-hidden
-                className={cn('size-1.5 shrink-0 rounded-full', TONE[row.status.tone])}
+                className={cn('size-2 shrink-0 rounded-full', TONE[row.status.tone])}
               />
             )}
-            {row.count !== undefined && (
-              <span aria-hidden className="shrink-0 text-xs text-muted-foreground tabular-nums">
+            {!!row.count && (
+              <span
+                aria-hidden
+                className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums"
+              >
                 {row.count}
               </span>
+            )}
+            {add && (
+              <button
+                type="button"
+                // One Tab stop for the tree: the keyboard has the header's context menu.
+                tabIndex={-1}
+                aria-label={add.label}
+                title={add.chord ? `${add.label} (${add.chord})` : add.label}
+                // Keeps the focus where it was (the dialog it opens takes it).
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  add.run();
+                }}
+                onDoubleClick={(e) => e.stopPropagation()}
+                className={cn(
+                  'grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground opacity-0 transition-[opacity,color,background-color] hover:bg-foreground/[0.07] hover:text-foreground focus-visible:opacity-100',
+                  'group-focus-within/row:opacity-100 group-hover/row:opacity-100',
+                  isSelected && 'opacity-100',
+                )}
+              >
+                <Plus className="size-4" aria-hidden />
+              </button>
             )}
           </div>
         );

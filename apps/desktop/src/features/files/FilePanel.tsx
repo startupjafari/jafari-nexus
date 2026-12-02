@@ -63,11 +63,11 @@ function targetOf(p: PanelState): string[] {
 }
 
 function EntryIcon({ entry }: { entry: FileEntry }) {
-  if (isUp(entry)) return <CornerLeftUp size={14} className="shrink-0 text-muted-foreground" />;
+  if (isUp(entry)) return <CornerLeftUp size={16} className="shrink-0 text-muted-foreground" />;
   if (entry.kind === 'dir')
-    return <Folder size={15} className="shrink-0 fill-primary/15 text-primary" />;
-  if (entry.kind === 'symlink') return <Link2 size={14} className="shrink-0 text-warning" />;
-  return <File size={14} className="shrink-0 text-muted-foreground" />;
+    return <Folder size={16} className="shrink-0 fill-primary/15 text-primary" />;
+  if (entry.kind === 'symlink') return <Link2 size={16} className="shrink-0 text-warning" />;
+  return <File size={16} className="shrink-0 text-muted-foreground" />;
 }
 
 const COLUMNS: DataTableColumn<FileEntry>[] = [
@@ -312,11 +312,11 @@ export function FilePanel({
           title={title}
           aria-hidden
         >
-          {side === 'local' ? <Monitor size={14} /> : <Server size={14} />}
+          {side === 'local' ? <Monitor size={16} /> : <Server size={16} />}
         </span>
         <IconButton
           label="Вверх (Backspace)"
-          icon={<ArrowUp size={14} />}
+          icon={<ArrowUp size={16} />}
           disabled={disabled}
           onClick={() => void goUp()}
         />
@@ -340,32 +340,32 @@ export function FilePanel({
         </form>
         <IconButton
           label="Обновить"
-          icon={<RefreshCw size={14} />}
+          icon={<RefreshCw size={16} />}
           disabled={disabled}
           onClick={() => void files.refresh(tabId, side)}
         />
-        <span className="mx-0.5 h-4 w-px bg-border" aria-hidden />
+        <span className="mx-1 h-4 w-px bg-border" aria-hidden />
         <IconButton
           label="Новая папка (F7)"
-          icon={<FolderPlus size={14} />}
+          icon={<FolderPlus size={16} />}
           disabled={disabled}
           onClick={() => setDialog('mkdir')}
         />
         <IconButton
           label="Переименовать (F2)"
-          icon={<FilePen size={14} />}
+          icon={<FilePen size={16} />}
           disabled={disabled || !current}
           onClick={() => setDialog('rename')}
         />
         <IconButton
           label="Права"
-          icon={<Shield size={14} />}
+          icon={<Shield size={16} />}
           disabled={disabled || !current || current.permissions == null}
           onClick={() => setDialog('chmod')}
         />
         <IconButton
           label="Удалить (Del)"
-          icon={<Trash2 size={14} />}
+          icon={<Trash2 size={16} />}
           disabled={disabled || target.length === 0}
           className="hover:bg-destructive/10 hover:text-destructive"
           onClick={() => void removeEntries(target)}
@@ -376,7 +376,7 @@ export function FilePanel({
           className="ml-1"
           disabled={!canCopy}
           title={side === 'local' ? 'Загрузить на сервер (F5)' : 'Скачать на компьютер (F5)'}
-          icon={side === 'local' ? <Upload size={14} /> : <Download size={14} />}
+          icon={side === 'local' ? <Upload size={16} /> : <Download size={16} />}
           onClick={() => void files.copy(tabId, side, target)}
         >
           {side === 'local' ? 'Загрузить' : 'Скачать'}
@@ -488,7 +488,7 @@ export function PanelHint({
 }) {
   return (
     <div className="flex h-full min-h-48 flex-col items-center justify-center gap-3 p-4 text-center">
-      <span className="flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground">
+      <span className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground">
         {icon}
       </span>
       <div className="flex flex-col gap-1">

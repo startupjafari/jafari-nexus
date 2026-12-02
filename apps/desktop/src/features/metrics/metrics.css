@@ -1,0 +1,28 @@
+/*
+ * KPI chips of the status bar (StatusChips.tsx). A chip entering the critical
+ * level (> 90 %) pulses once, softly: the attribute starts matching, the
+ * animation runs one time and stays done while the level holds; it plays
+ * again only after the value has left and re-entered the critical range.
+ */
+@keyframes metric-chip-pulse {
+  0%,
+  100% {
+    background-color: color-mix(in oklch, var(--destructive) 10%, transparent);
+  }
+  50% {
+    background-color: color-mix(in oklch, var(--destructive) 28%, transparent);
+  }
+}
+
+.metric-chip[data-level='crit'] {
+  animation-name: metric-chip-pulse;
+  animation-duration: 1.2s;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .metric-chip[data-level='crit'] {
+    animation: none;
+  }
+}

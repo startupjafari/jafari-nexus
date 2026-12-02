@@ -100,9 +100,7 @@ function historyColumns(now: number, known: ReadonlySet<string>): DataTableColum
       cellTitle: (h) => h.errorCode ?? undefined,
       cell: (h) => (
         <span className={`flex min-w-0 items-center gap-2 text-xs ${STATUS[h.status].cls}`}>
-          <Badge variant={STATUS[h.status].badge} className="py-0 text-xs">
-            {STATUS[h.status].label}
-          </Badge>
+          <Badge variant={STATUS[h.status].badge}>{STATUS[h.status].label}</Badge>
           {h.errorCode && (
             <span className="truncate">
               {describeError({ code: h.errorCode, message: h.errorCode })}
@@ -124,7 +122,7 @@ function historyColumns(now: number, known: ReadonlySet<string>): DataTableColum
             size="sm"
             // Enter and double-click do the same; the grid stays one Tab stop.
             tabIndex={-1}
-            className="h-5 rounded-md px-2 text-xs"
+            className="rounded-md"
             disabled={!exists}
             title={exists ? undefined : 'Профиль удалён'}
             onClick={() => connectProfile(h.profileId!)}
@@ -172,11 +170,11 @@ export function HistoryPanel() {
         subtitle="Когда, куда, сколько длилось и чем закончилось. Пароли не хранятся."
         actions={
           <>
-            <Button icon={<RotateCw size={13} />} onClick={() => void refresh()}>
+            <Button icon={<RotateCw size={16} />} onClick={() => void refresh()}>
               Обновить
             </Button>
             <Button
-              icon={<Trash2 size={13} />}
+              icon={<Trash2 size={16} />}
               disabled={!rows?.length}
               onClick={() => void clearHistory()}
             >
@@ -190,7 +188,7 @@ export function HistoryPanel() {
           <ListSkeleton />
         ) : rows.length === 0 ? (
           <EmptyState
-            icon={<History size={22} />}
+            icon={<History size={24} />}
             title="История пуста"
             description="Здесь появятся подключения: к чему, когда и чем закончилось."
           />

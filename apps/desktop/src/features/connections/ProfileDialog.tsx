@@ -17,12 +17,15 @@ export function ProfileDialog({
   open,
   initial,
   defaultGroupId = null,
+  prefill = null,
   onClose,
 }: {
   open: boolean;
   initial: SshProfile | null;
   /** The group a new server starts in. */
   defaultGroupId?: string | null;
+  /** Fields a new server starts with (quick connect on Домой). */
+  prefill?: Partial<SshProfileInput> | null;
   onClose: () => void;
 }) {
   return (
@@ -37,6 +40,7 @@ export function ProfileDialog({
           key={initial?.id ?? 'new'}
           initial={initial}
           defaultGroupId={defaultGroupId}
+          prefill={prefill}
           onDone={onClose}
         />
       )}
@@ -47,17 +51,21 @@ export function ProfileDialog({
 function ProfileForm({
   initial,
   defaultGroupId,
+  prefill,
   onDone,
 }: {
   initial: SshProfile | null;
   defaultGroupId: string | null;
+  prefill: Partial<SshProfileInput> | null;
   onDone: () => void;
 }) {
   const groups = useGroups((s) => s.groups);
   const profiles = useProfiles((s) => s.profiles);
   const { create, update } = useProfiles();
   const [v, setV] = useState<SshProfileInput>(
-    initial ? toInput(initial) : { ...defaultProfileInput(), groupId: defaultGroupId },
+    initial
+      ? toInput(initial)
+      : { ...defaultProfileInput(), groupId: defaultGroupId, ...(prefill ?? {}) },
   );
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -108,7 +116,7 @@ function ProfileForm({
   }
 
   return (
-    <form noValidate onSubmit={submit} className="grid grid-cols-6 gap-x-3 gap-y-3.5">
+    <form noValidate onSubmit={submit} className="grid grid-cols-6 gap-x-3 gap-y-4">
       <div className="col-span-6">
         <Field label="Название" hint="Пусто — будет использован адрес" error={fieldError('name')}>
           {(id) => (
@@ -229,7 +237,7 @@ function ProfileForm({
                   className="min-w-0 flex-1 font-mono"
                 />
                 <Button
-                  icon={<FolderOpen size={14} />}
+                  icon={<FolderOpen size={16} />}
                   busy={picking}
                   title="Выбрать файл ключа"
                   onClick={() => void browseKey()}

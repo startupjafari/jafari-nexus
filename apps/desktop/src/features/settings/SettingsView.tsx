@@ -33,7 +33,7 @@ export function Segments<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex gap-0.5 rounded-lg bg-muted p-0.5">
+    <div role="radiogroup" aria-label={label} className="flex gap-1 rounded-xl bg-muted p-1">
       {options.map((o) => (
         <button
           key={o.value}
@@ -42,7 +42,7 @@ export function Segments<T extends string>({
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
           className={cn(
-            'h-(--control-sm) rounded-md px-3 text-sm font-medium transition-colors',
+            'h-(--control-sm) rounded-sm px-3 text-sm font-medium transition-colors',
             value === o.value
               ? 'bg-card text-foreground shadow-sm ring-1 ring-foreground/10'
               : 'text-muted-foreground hover:text-foreground',
@@ -112,7 +112,7 @@ export function Row({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex min-h-(--control-xl) items-center justify-between gap-4 px-4 py-1.5">
+    <div className="flex min-h-(--control-xl) items-center justify-between gap-4 px-4 py-1">
       <div className="min-w-0">
         <p className="text-sm font-medium">{label}</p>
         {hint && <p className="text-xs text-muted-foreground">{hint}</p>}

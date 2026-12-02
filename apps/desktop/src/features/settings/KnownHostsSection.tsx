@@ -101,7 +101,7 @@ const COLUMNS: DataTableColumn<KnownHost>[] = [
     defaultHidden: true,
     sortValue: (k) => k.source,
     cell: (k) => (
-      <Badge variant={k.source === 'imported' ? 'secondary' : 'success'} className="py-0 text-xs">
+      <Badge variant={k.source === 'imported' ? 'secondary' : 'success'}>
         {k.source === 'imported' ? 'импорт' : 'подтверждён'}
       </Badge>
     ),
@@ -115,10 +115,10 @@ const COLUMNS: DataTableColumn<KnownHost>[] = [
     cell: (k) => (
       <IconButton
         label={`Удалить ключ ${k.host}`}
-        icon={<Trash2 size={13} />}
+        icon={<Trash2 size={16} />}
         // Delete and the row menu do the same; the grid stays one Tab stop.
         tabIndex={-1}
-        className="size-5 rounded-md hover:bg-destructive/10 hover:text-destructive [&_svg]:size-3.5"
+        className="rounded-md hover:bg-destructive/10 hover:text-destructive"
         onClick={() => void removeKeys([k])}
       />
     ),
@@ -207,14 +207,14 @@ export function KnownHostsSection() {
           onChange={(e) => setPath(e.target.value)}
         />
         <Button
-          icon={<FolderOpen size={14} />}
+          icon={<FolderOpen size={16} />}
           busy={picking}
           title="Выбрать файл known_hosts"
           onClick={() => void browse()}
         >
           Выбрать…
         </Button>
-        <Button icon={<Download size={14} />} busy={busy} onClick={() => void importFile()}>
+        <Button icon={<Download size={16} />} busy={busy} onClick={() => void importFile()}>
           Импортировать
         </Button>
       </div>

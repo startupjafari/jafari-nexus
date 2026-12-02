@@ -11,7 +11,8 @@ import type {
  * The sidebar as a flat list of visible rows (a WAI-ARIA tree with
  * `aria-level`): «Терминалы», «Все серверы», then sections — Избранное,
  * Группы (folders → servers; servers without a group after the folders),
- * Туннели, Недавние. Pure: the component renders and drives it.
+ * Туннели (empty: a «Добавить туннель» row), Недавние. Every section folds.
+ * Pure: the component renders and drives it.
  */
 
 export type SectionId = 'favorites' | 'groups' | 'tunnels' | 'recent';
@@ -22,7 +23,9 @@ export type SidebarNode =
   | { kind: 'group'; group: ConnectionGroup }
   | { kind: 'server'; profile: SshProfile }
   | { kind: 'tunnel'; tunnel: TunnelProfile }
-  | { kind: 'recent'; profile: SshProfile; entry: HistoryEntry };
+  | { kind: 'recent'; profile: SshProfile; entry: HistoryEntry }
+  /** A row that creates the first item of an empty section. */
+  | { kind: 'add'; what: 'tunnel' };
 
 /** A state dot: `ok` connected/running, `busy` on its way, `error`, `off` ended. */
 export type StatusTone = 'ok' | 'busy' | 'error' | 'off';
@@ -41,7 +44,7 @@ export interface SidebarRow {
   /** `aria-posinset` / `aria-setsize` among the visible siblings. */
   pos: number;
   size: number;
-  /** A trailing number (servers in a group). */
+  /** A trailing number (servers in a group); zero is not shown. */
   count?: number;
   status?: { tone: StatusTone; text: string };
 }
@@ -124,17 +127,17 @@ export function buildTree(input: TreeInput): SidebarRow[] {
     expanded: false,
     status: status(p),
   });
-  /** A section header and, when open, its children. */
+  /** A section header — it folds even while empty — and, when open, its children. */
   const section = (id: SectionId, children: Draft[], label = SECTION_LABEL[id]) => {
     const key = sectionKey(id);
-    const expanded = open(key) && children.length > 0;
+    const expanded = open(key);
     rows.push({
       key,
       node: { kind: 'section', section: id },
       label,
       level: 1,
       parent: null,
-      expandable: children.length > 0,
+      expandable: true,
       expanded,
     });
     if (expanded) rows.push(...children);
@@ -203,22 +206,29 @@ export function buildTree(input: TreeInput): SidebarRow[] {
   if (!filtering || groupRows.length > 0)
     section('groups', groupRows, input.groups.length > 0 ? 'Группы' : 'Серверы');
 
-  // Туннели.
+  // Туннели; none yet: a row that creates the first.
   const tunnels = [...input.tunnels].sort(byName).filter((t) => tunnelMatches(t, q));
-  if (!filtering || tunnels.length > 0)
-    section(
-      'tunnels',
-      tunnels.map((t) => ({
-        key: `tun:${t.id}`,
-        node: { kind: 'tunnel', tunnel: t },
-        label: t.name,
-        level: 2,
-        parent: sectionKey('tunnels'),
-        expandable: false,
-        expanded: false,
-        status: TUNNEL_TONE[input.tunnelStates[t.id] ?? 'stopped'],
-      })),
-    );
+  const tunnelRows: Draft[] = tunnels.map((t) => ({
+    key: `tun:${t.id}`,
+    node: { kind: 'tunnel', tunnel: t },
+    label: t.name,
+    level: 2,
+    parent: sectionKey('tunnels'),
+    expandable: false,
+    expanded: false,
+    status: TUNNEL_TONE[input.tunnelStates[t.id] ?? 'stopped'],
+  }));
+  if (!filtering && input.tunnels.length === 0)
+    tunnelRows.push({
+      key: 'add:tunnel',
+      node: { kind: 'add', what: 'tunnel' },
+      label: 'Добавить туннель',
+      level: 2,
+      parent: sectionKey('tunnels'),
+      expandable: false,
+      expanded: false,
+    });
+  if (!filtering || tunnels.length > 0) section('tunnels', tunnelRows);
 
   // Недавние.
   const recent = input.recent.filter(({ profile }) => serverMatches(profile, q));

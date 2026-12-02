@@ -115,7 +115,7 @@ export function SftpTabView({ tab }: { tab: SftpTab }) {
       text={view.error}
       action={
         <Button
-          icon={<FolderSync size={14} />}
+          icon={<FolderSync size={16} />}
           onClick={() => tab.sessionId && void useFiles.getState().open(tab.id, tab.sessionId)}
         >
           Повторить
@@ -129,7 +129,7 @@ export function SftpTabView({ tab }: { tab: SftpTab }) {
       text="Если сервер спрашивает пароль или ключ хоста — ответьте во вкладке терминала."
       action={
         hostId && (
-          <Button icon={<SquareTerminal size={14} />} onClick={showTerminal}>
+          <Button icon={<SquareTerminal size={16} />} onClick={showTerminal}>
             Показать терминал
           </Button>
         )
@@ -145,7 +145,7 @@ export function SftpTabView({ tab }: { tab: SftpTab }) {
       action={
         <Button
           variant="primary"
-          icon={<Play size={14} />}
+          icon={<Play size={16} />}
           onClick={() => void connectSftp(tab.profileId, tab.id)}
         >
           Подключить
@@ -191,7 +191,7 @@ export function SftpTabView({ tab }: { tab: SftpTab }) {
           role="status"
           className="flex h-(--bar-height) shrink-0 items-center gap-2 border-b border-warning/40 bg-warning/10 px-3 text-sm"
         >
-          <Unplug size={14} className="shrink-0 text-warning" />
+          <Unplug size={16} className="shrink-0 text-warning" />
           <span className="min-w-0 flex-1 truncate">
             {connected
               ? 'SFTP-соединение потеряно. SSH-сессия на месте — откройте SFTP заново.'
@@ -199,7 +199,7 @@ export function SftpTabView({ tab }: { tab: SftpTab }) {
           </span>
           <Button
             size="sm"
-            icon={<FolderSync size={12} />}
+            icon={<FolderSync size={16} />}
             disabled={!connected}
             onClick={() => void useFiles.getState().reopen(tab.id)}
           >

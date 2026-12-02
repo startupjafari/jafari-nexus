@@ -216,7 +216,7 @@ function TunnelForm({ initial, onDone }: { initial: TunnelProfile | null; onDone
       {!isLoopback(v.bindHost) && (
         <p
           role="alert"
-          className="col-span-6 rounded-xl bg-warning/10 px-3 py-2.5 text-warning-foreground dark:text-foreground text-xs"
+          className="col-span-6 rounded-xl bg-warning/10 p-3 text-warning-foreground dark:text-foreground text-xs"
         >
           Адрес {v.bindHost} не loopback: туннель будет доступен{' '}
           {localListen

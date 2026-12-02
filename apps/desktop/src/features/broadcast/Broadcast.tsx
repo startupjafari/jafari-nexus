@@ -63,7 +63,7 @@ function Picker() {
         <ul className="flex max-h-64 flex-col gap-1 overflow-auto" aria-label="Сессии">
           {live.map((s) => (
             <li key={s.id}>
-              <label className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-muted">
+              <label className="flex min-h-(--control-md) cursor-pointer items-center gap-2 rounded-lg px-2 py-1 hover:bg-muted">
                 <Checkbox checked={chosen.includes(s.id)} onCheckedChange={() => toggle(s.id)} />
                 <span className="min-w-0 truncate">
                   {where[s.id]?.label ?? sessionTitle(s.id) ?? s.title}
@@ -116,8 +116,8 @@ export function BroadcastBar() {
       aria-label="Broadcast включён"
       className="flex h-(--bar-height) shrink-0 items-center gap-2 border-b border-warning/50 bg-warning/10 px-3 text-xs"
     >
-      <Radio size={14} className="animate-pulse text-warning" />
-      <span className="rounded-md bg-warning px-1.5 py-0.5 text-xs font-semibold tracking-wide text-warning-foreground">
+      <Radio size={16} className="animate-pulse text-warning" />
+      <span className="rounded-md bg-warning px-2 py-1 text-xs font-semibold tracking-wide text-warning-foreground">
         BROADCAST
       </span>
       <span className="truncate text-muted-foreground">
@@ -128,7 +128,7 @@ export function BroadcastBar() {
         <Button size="sm" onClick={() => setPicking(true)}>
           Изменить
         </Button>
-        <Button size="sm" icon={<X size={12} />} onClick={disable}>
+        <Button size="sm" icon={<X size={16} />} onClick={disable}>
           Выключить
         </Button>
       </span>

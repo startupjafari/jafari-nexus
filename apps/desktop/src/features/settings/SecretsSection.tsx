@@ -50,7 +50,7 @@ export function SecretsSection() {
           </Button>
         ) : secrets.vaultUnlocked ? (
           <Button
-            icon={<Lock size={14} />}
+            icon={<Lock size={16} />}
             onClick={async () => {
               useProfiles.setState({ secrets: await api.vaultLock() });
             }}
@@ -58,7 +58,7 @@ export function SecretsSection() {
             Заблокировать
           </Button>
         ) : (
-          <Button icon={<LockOpen size={14} />} onClick={() => setDialog('unlock')}>
+          <Button icon={<LockOpen size={16} />} onClick={() => setDialog('unlock')}>
             Разблокировать
           </Button>
         )}

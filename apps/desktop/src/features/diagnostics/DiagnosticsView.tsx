@@ -98,7 +98,7 @@ function IpcBenchmarks() {
       >
         <Row label="200 последовательных вызовов ipc_ping" hint="UI → Core → UI">
           <Button
-            icon={<Timer size={14} />}
+            icon={<Timer size={16} />}
             busy={running === 'latency'}
             disabled={running !== null}
             onClick={() => run('latency', () => measureLatency(200), setLatency)}
@@ -123,7 +123,7 @@ function IpcBenchmarks() {
           hint="Тот же путь и flow control, что у вывода терминала"
         >
           <Button
-            icon={<Gauge size={14} />}
+            icon={<Gauge size={16} />}
             busy={running === 'throughput'}
             disabled={running !== null}
             onClick={() =>

@@ -177,7 +177,8 @@ export function buildMenuModel(
   const file = sub('file', 'Файл', [
     act('newWindow', 'Новое окно'),
     act('newTerminal', 'Новый терминал'),
-    act('connect', 'Подключиться…'),
+    act('connect', 'Новое подключение…'),
+    act('openSftp', 'SFTP к текущему серверу'),
     sub('file.new', 'Создать', [
       act('create.server', 'Сервер…'),
       act('create.tunnel', 'Туннель…'),
@@ -188,6 +189,7 @@ export function buildMenuModel(
     act('saveWorkspace', 'Сохранить workspace…'),
     act('openWorkspace', 'Открыть workspace…'),
     sep,
+    act('closeTab', 'Закрыть вкладку'),
     act('closePane', 'Закрыть панель'),
     act('closeWindow', 'Закрыть окно'),
   ]);
@@ -214,7 +216,8 @@ export function buildMenuModel(
   const view = sub('view', 'Вид', [
     act('palette', 'Палитра команд'),
     sep,
-    act('toggleSidebar', 'Скрыть/показать боковую панель'),
+    act('home', 'Домой'),
+    act('debugGrid', 'Отладочная сетка 4 px'),
     act('toggleInspector', 'Скрыть/показать инспектор'),
     act('toggleSnippetsPane', 'Панель сниппетов', { checked: ctx.snippetsPane === true }),
     act('toggleStatusBar', 'Строка состояния', { checked: ctx.statusBar === true }),
@@ -242,11 +245,11 @@ export function buildMenuModel(
     act('toggleLogging', 'Запись журнала', { checked: ctx.session && ctx.logging }),
   ]);
 
-  const tabs = sub(
-    'window.tabs',
-    'Перейти на вкладку',
-    Array.from({ length: 9 }, (_, i) => act(`gotoTab.${i + 1}`, `Вкладка ${i + 1}`)),
-  );
+  // Tab 1 is Домой; `gotoTab.N` is the N-th session tab, shown as tab N+1.
+  const tabs = sub('window.tabs', 'Перейти на вкладку', [
+    act('home', 'Вкладка 1 — Домой'),
+    ...Array.from({ length: 8 }, (_, i) => act(`gotoTab.${i + 1}`, `Вкладка ${i + 2}`)),
+  ]);
   const window = sub(
     'window',
     'Окно',

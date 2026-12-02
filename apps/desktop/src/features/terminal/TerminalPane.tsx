@@ -41,10 +41,14 @@ export function TerminalPane({ sessionId, focused }: { sessionId: string; focuse
     if (focused) getTerm(sessionId)?.term.focus();
   }, [focused, sessionId]);
 
+  // The content padding sits on this container, outside the xterm host: the fit
+  // addon measures the host (its parent's content box), so cols/rows still fill it
+  // exactly. `bg-terminal` is the xterm theme background (`--terminal-bg`, theme.ts):
+  // the padding reads as part of the terminal, with no frame of another colour.
   return (
     <div
       ref={ref}
-      className="nx-terminal h-full w-full overflow-hidden bg-terminal px-2 pt-1.5"
+      className="nx-terminal h-full w-full overflow-hidden bg-terminal p-(--content-pad)"
       data-testid={`terminal-${sessionId}`}
     />
   );

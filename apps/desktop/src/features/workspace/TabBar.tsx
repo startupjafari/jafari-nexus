@@ -1,14 +1,19 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import {
-  ArrowDownUp,
+  Cable,
+  FolderOpen,
   Globe,
+  House,
   MoreHorizontal,
   Pin,
   Plus,
+  Server,
   SquareTerminal,
   Star,
   X,
+  type LucideIcon,
 } from 'lucide-react';
+import type { SessionInfo } from '@jafari-terminal/shared-types';
 
 import { confirmDestructive } from '../../app/confirm';
 import {
@@ -16,6 +21,7 @@ import {
   openContextMenuFromKey,
   openContextMenuFromPointer,
   showContextMenu,
+  usePageMenu,
   type CtxItem,
 } from '../../app/contextMenu';
 import { SHORTCUT_LABELS, useBindings } from '../../app/shortcuts';
@@ -34,6 +40,7 @@ import {
   windowMenuLabel,
 } from '../../app/windows';
 import { cn } from '../../shared/lib/utils';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../shared/ui/tooltip';
 import { MenuButton, type MenuEntry } from '../../components/Menu';
 import { api } from '../../ipc/api';
 import { describeError } from '../../ipc/errors';
@@ -51,10 +58,12 @@ import {
   isTerminal,
   leaves,
   tabPanes,
+  type Pane,
   type SftpTab,
   type TabState,
   type TerminalTab,
 } from './layout';
+import { useProfileGroup } from './serverGroup';
 import { tabTitle } from './titles';
 import { WorkspaceMenu } from './WorkspaceMenu';
 
@@ -241,13 +250,67 @@ function dotClass(tab: TabState, session: { state: string } | undefined, view?: 
     : 'bg-muted-foreground/50';
 }
 
+/**
+ * What a tab runs, shown by its first icon. Tunnels have no tabs (they run
+ * from the sidebar and the Туннели view); their icon is listed so the scheme
+ * stays one when they get one.
+ */
+type TabType = 'ssh' | 'sftp' | 'tunnel' | 'local';
+
+const TYPE_ICON: Record<TabType, LucideIcon> = {
+  ssh: Server,
+  sftp: FolderOpen,
+  tunnel: Cable,
+  local: SquareTerminal,
+};
+
+function tabType(tab: TabState, pane: Pane | undefined, session: SessionInfo | undefined): TabType {
+  if (tab.kind === 'sftp') return 'sftp';
+  return session?.kind.type === 'ssh' || pane?.spec.type === 'ssh' ? 'ssh' : 'local';
+}
+
+/** The server behind a tab (its group colours the active stripe), or null for a local shell. */
+function tabProfile(
+  tab: TabState,
+  pane: Pane | undefined,
+  session: SessionInfo | undefined,
+): string | null {
+  if (tab.kind === 'sftp') return tab.profileId;
+  if (session?.kind.type === 'ssh') return session.kind.profileId;
+  return pane?.spec.type === 'ssh' ? pane.spec.profileId : null;
+}
+
+/** The bar is `bg-sidebar`; the selected tab is a step lighter in both themes. */
+const SELECTED = 'bg-background text-foreground dark:bg-muted';
+const UNSELECTED = 'text-muted-foreground hover:bg-muted/50 hover:text-foreground';
+
 const TAB_KEYS = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
 
 /**
- * The session tabs. With the system title bar they head the terminals view
+ * WAI-ARIA tabs, manual activation: arrows, Home and End move focus along the
+ * row, Домой included (Enter/Space activate, in each tab).
+ */
+function moveTabFocus(e: KeyboardEvent<HTMLElement>) {
+  if (!TAB_KEYS.includes(e.key)) return;
+  e.preventDefault();
+  const list = e.currentTarget.closest('[role="tablist"]');
+  const tabs = [...(list?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])];
+  const n = tabs.length;
+  const i = tabs.indexOf(e.currentTarget);
+  const next =
+    e.key === 'Home'
+      ? 0
+      : e.key === 'End'
+        ? n - 1
+        : (i + (e.key === 'ArrowRight' ? 1 : -1) + n) % n;
+  tabs[next]?.focus();
+}
+
+/**
+ * The session tabs. With the system title bar they head the main area
  * (`place="view"`); with the integrated one (ADR-0019) they are the window's
- * title row in every view (`place="titlebar"`, rendered by the shell) — one
- * of the two places renders, the other nothing.
+ * title row (`place="titlebar"`) — the shell renders both places in every
+ * view, one of them renders the row, the other nothing.
  */
 export function TabBar({ place = 'view' }: { place?: 'view' | 'titlebar' }) {
   const integrated = useIntegratedChrome();
@@ -262,6 +325,11 @@ function showTerminals() {
   if (ui.view !== 'terminals') ui.setView('terminals');
 }
 
+function showHome() {
+  const ui = useUi.getState();
+  if (ui.view !== 'home') ui.setView('home');
+}
+
 function TabStrip({ inTitleBar }: { inTitleBar: boolean }) {
   const layout = useLayout((s) => s.layout);
   const store = useLayout();
@@ -269,9 +337,12 @@ function TabStrip({ inTitleBar }: { inTitleBar: boolean }) {
   useSessions((s) => s.remoteTitles); // re-render on title changes
   const views = useFiles((s) => s.views);
   const profiles = useProfiles((s) => s.profiles);
-  // In the title row the tabs stay on screen in other views: none is the
-  // selected one there, since no tab's content is shown.
-  const shown = useUi((s) => s.view === 'terminals');
+  const view = useUi((s) => s.view);
+  // The row is on screen in every view: a session tab is the selected one
+  // only while the terminals view shows it, Домой while the home page is up.
+  const shown = view === 'terminals';
+  // No tooltip over an open menu (Windows draws menus in the page).
+  const menuOpen = usePageMenu((s) => s.menu !== null);
   // Empty parts of the title row drag the window (tabs and buttons never do;
   // nothing does in full screen).
   const drag = dragRegion(useTitleBarDrag());
@@ -280,6 +351,7 @@ function TabStrip({ inTitleBar }: { inTitleBar: boolean }) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [shells, setShells] = useState<{ id: string; name: string }[]>([]);
+  const scroller = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     api.shellsList().then(setShells, () => setShells([]));
@@ -293,13 +365,22 @@ function TabStrip({ inTitleBar }: { inTitleBar: boolean }) {
       }),
     [],
   );
+  // The active tab scrolls into view when the row overflows.
+  useEffect(() => {
+    const id = shown ? layout.activeTab : null;
+    if (!id || !scroller.current) return;
+    const el = [...scroller.current.children].find(
+      (c) => c instanceof HTMLElement && c.dataset.tabId === id,
+    );
+    el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [layout.activeTab, shown]);
 
   const favorites = profiles.filter((p) => p.favorite);
   const newTabItems = (): MenuEntry[] => [
     { heading: 'Локальный терминал' },
     ...shells.map((s) => ({
       label: s.name,
-      icon: <SquareTerminal size={13} />,
+      icon: <SquareTerminal size={16} />,
       onSelect: () => {
         showTerminals();
         void store.newTab({ type: 'local', shellId: s.id });
@@ -312,7 +393,7 @@ function TabStrip({ inTitleBar }: { inTitleBar: boolean }) {
           ...favorites.map((p) => ({
             label: p.name,
             hint: `${p.username}@${p.host}`,
-            icon: <Star size={13} />,
+            icon: <Star size={16} />,
             onSelect: () => {
               showTerminals();
               void store.newTab({ type: 'ssh', profileId: p.id });
@@ -323,7 +404,7 @@ function TabStrip({ inTitleBar }: { inTitleBar: boolean }) {
     'separator',
     {
       label: 'Все серверы…',
-      icon: <Globe size={13} />,
+      icon: <Globe size={16} />,
       onSelect: () => useUi.getState().setView('servers'),
     },
   ];
@@ -347,229 +428,332 @@ function TabStrip({ inTitleBar }: { inTitleBar: boolean }) {
     void requestTab(from, index);
     return true;
   };
+  const closeLabel =
+    SHORTCUT_LABELS.closeTab === '—' ? 'Закрыть' : `Закрыть (${SHORTCUT_LABELS.closeTab})`;
 
   return (
     <div
       className={
         inTitleBar
-          ? 'flex h-full min-w-0 flex-1 items-center gap-1 px-1.5'
-          : 'flex h-(--bar-height) shrink-0 items-center gap-1 border-b border-border bg-sidebar px-1.5'
+          ? 'flex h-full min-w-0 flex-1 items-stretch'
+          : 'flex h-(--h-lg) shrink-0 items-stretch border-b border-border bg-sidebar'
       }
       {...drag}
     >
       <div
         role="tablist"
         aria-label="Вкладки"
-        className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [&::-webkit-scrollbar]:hidden"
-        // A tab from another window dropped past the last tab goes to the end.
-        onDragOver={(e) => {
-          if (e.target === e.currentTarget) acceptForeign(e);
-        }}
-        onDrop={(e) => {
-          if (e.target === e.currentTarget && !dragging) dropForeign(e);
-        }}
+        className="flex min-w-0 flex-1 items-stretch"
         {...drag}
       >
-        {layout.tabs.map((tab, index) => {
-          const current = tab.id === layout.activeTab;
-          const active = current && shown;
-          const pane = isTerminal(tab) ? layout.panes[tab.activePane] : undefined;
-          const sid = tab.kind === 'sftp' ? tab.sessionId : pane?.sessionId;
-          const session = sid ? sessions[sid] : undefined;
-          const title = tabTitle(layout, tab);
-          const ids = tabPanes(tab);
-          return (
-            <div
-              key={tab.id}
-              role="tab"
-              aria-selected={active}
-              aria-label={title}
-              tabIndex={current ? 0 : -1}
-              draggable={renaming !== tab.id}
-              onDragStart={(e) => {
-                setDragging(tab.id);
-                e.dataTransfer.effectAllowed = 'move';
-                // Our own type: other Jafari Terminal windows take the tab, other apps
-                // ignore it (no text of it lands in an editor).
-                e.dataTransfer.setData(TAB_DRAG_TYPE, tabDragData(tab.id));
-                dragOut.current?.stop();
-                dragOut.current = watchDragOut();
-              }}
-              onDragOver={(e) => {
-                if (dragging) e.preventDefault();
-                else acceptForeign(e);
-              }}
-              onDrop={(e) => {
-                if (!dragging) {
-                  dropForeign(e, index);
-                  return;
-                }
-                e.preventDefault();
-                store.moveTab(dragging, index);
-                setDragging(null);
-              }}
-              onDragEnd={(e) => {
-                const left = dragOut.current?.left() ?? false;
-                dragOut.current?.stop();
-                dragOut.current = null;
-                setDragging(null);
-                // Nothing took it and it ended outside: a window of its own,
-                // under the pointer. Dropped on another Jafari Terminal tab bar, that
-                // window asks for it instead (dropEffect is then «move»).
-                if (
-                  e.dataTransfer.dropEffect === 'none' &&
-                  droppedOutside(e, left) &&
-                  canMoveToNewWindow(tab.id)
-                )
-                  void moveTabToNewWindow(tab.id, { atCursor: true });
-              }}
-              onClick={() => {
-                showTerminals();
-                store.activateTab(tab.id);
-              }}
-              onDoubleClick={() => setRenaming(tab.id)}
-              onAuxClick={(e) => e.button === 1 && !tab.pinned && void store.closeTab(tab.id)}
-              onContextMenu={(e) => openContextMenuFromPointer(e, menuFor(tab.id))}
-              onKeyDown={(e) => {
-                // Keys typed into the rename field are not tab navigation.
-                if (e.target !== e.currentTarget) return;
-                if (openContextMenuFromKey(e, menuFor(tab.id), e.currentTarget)) return;
-                if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
-                // WAI-ARIA tabs, manual activation: arrows move focus, Enter/Space
-                // activates (activating moves focus into the terminal).
-                if (e.key === 'Enter' || e.key === ' ') {
+        <HomeTab
+          selected={view === 'home'}
+          // Roving focus: Домой takes it while shown, or when there is no tab.
+          focusable={view === 'home' || !layout.activeTab}
+          menuOpen={menuOpen}
+        />
+        <span aria-hidden className="h-6 w-px shrink-0 self-center bg-border" />
+        <div
+          ref={scroller}
+          className="flex min-w-0 flex-1 items-stretch overflow-x-auto [&::-webkit-scrollbar]:hidden"
+          // A plain wheel scrolls the overflowing row sideways.
+          onWheel={(e) => {
+            const el = e.currentTarget;
+            if (e.deltaX === 0 && el.scrollWidth > el.clientWidth) el.scrollLeft += e.deltaY;
+          }}
+          // A tab from another window dropped past the last tab goes to the end.
+          onDragOver={(e) => {
+            if (e.target === e.currentTarget) acceptForeign(e);
+          }}
+          onDrop={(e) => {
+            if (e.target === e.currentTarget && !dragging) dropForeign(e);
+          }}
+          {...drag}
+        >
+          {layout.tabs.map((tab, index) => {
+            const current = tab.id === layout.activeTab;
+            const active = current && shown;
+            const pane = isTerminal(tab) ? layout.panes[tab.activePane] : undefined;
+            const sid = tab.kind === 'sftp' ? tab.sessionId : pane?.sessionId;
+            const session = sid ? sessions[sid] : undefined;
+            const title = tabTitle(layout, tab);
+            const ids = tabPanes(tab);
+            const TypeIcon = TYPE_ICON[tabType(tab, pane, session)];
+            const logging = ids.some((p) => {
+              const paneSession = layout.panes[p]?.sessionId;
+              return paneSession ? !!sessions[paneSession]?.logging : false;
+            });
+            return (
+              <div
+                key={tab.id}
+                data-tab-id={tab.id}
+                role="tab"
+                aria-selected={active}
+                aria-label={title}
+                tabIndex={current && view !== 'home' ? 0 : -1}
+                draggable={renaming !== tab.id}
+                onDragStart={(e) => {
+                  setDragging(tab.id);
+                  e.dataTransfer.effectAllowed = 'move';
+                  // Our own type: other Jafari Terminal windows take the tab, other apps
+                  // ignore it (no text of it lands in an editor).
+                  e.dataTransfer.setData(TAB_DRAG_TYPE, tabDragData(tab.id));
+                  dragOut.current?.stop();
+                  dragOut.current = watchDragOut();
+                }}
+                onDragOver={(e) => {
+                  if (dragging) e.preventDefault();
+                  else acceptForeign(e);
+                }}
+                onDrop={(e) => {
+                  if (!dragging) {
+                    dropForeign(e, index);
+                    return;
+                  }
                   e.preventDefault();
+                  store.moveTab(dragging, index);
+                  setDragging(null);
+                }}
+                onDragEnd={(e) => {
+                  const left = dragOut.current?.left() ?? false;
+                  dragOut.current?.stop();
+                  dragOut.current = null;
+                  setDragging(null);
+                  // Nothing took it and it ended outside: a window of its own,
+                  // under the pointer. Dropped on another Jafari Terminal tab bar, that
+                  // window asks for it instead (dropEffect is then «move»).
+                  if (
+                    e.dataTransfer.dropEffect === 'none' &&
+                    droppedOutside(e, left) &&
+                    canMoveToNewWindow(tab.id)
+                  )
+                    void moveTabToNewWindow(tab.id, { atCursor: true });
+                }}
+                onClick={() => {
                   showTerminals();
                   store.activateTab(tab.id);
-                  return;
-                }
-                if (!TAB_KEYS.includes(e.key)) return;
-                e.preventDefault();
-                const n = layout.tabs.length;
-                const next =
-                  e.key === 'Home'
-                    ? 0
-                    : e.key === 'End'
-                      ? n - 1
-                      : (index + (e.key === 'ArrowRight' ? 1 : -1) + n) % n;
-                const tabs =
-                  e.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[role="tab"]');
-                tabs?.[next]?.focus();
-              }}
-              className={cn(
-                'group relative flex h-(--control-md) max-w-60 min-w-0 shrink-0 cursor-default items-center gap-1.5 rounded-lg px-2 text-sm font-medium transition-colors',
-                active
-                  ? 'bg-card text-foreground shadow-sm ring-1 ring-foreground/10'
-                  : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-                dragging === tab.id && 'opacity-50',
-              )}
-            >
-              {tab.color && (
-                <span
-                  className="absolute right-2.5 bottom-0 left-2.5 h-0.5 rounded-t-full"
-                  style={{ background: tab.color }}
-                />
-              )}
-              {tab.pinned && (
-                <Pin size={11} className="shrink-0 text-primary" aria-label="Закреплена" />
-              )}
-              {tab.kind === 'sftp' ? (
-                <ArrowDownUp size={14} className="shrink-0 text-primary" aria-hidden />
-              ) : pane?.spec.type === 'ssh' ? (
-                <Globe size={14} className="shrink-0 text-primary" aria-hidden />
-              ) : (
-                <SquareTerminal size={14} className="shrink-0 text-muted-foreground" aria-hidden />
-              )}
-              <span
-                className={`size-1.5 shrink-0 rounded-full ${dotClass(tab, session, views[tab.id])}`}
-              />
-              {renaming === tab.id ? (
-                <RenameInput
-                  initial={tab.title ?? title}
-                  onDone={(value) => {
-                    if (value !== null) store.renameTab(tab.id, value);
-                    setRenaming(null);
-                  }}
-                />
-              ) : (
-                <span className="truncate" title={title}>
-                  {title}
-                </span>
-              )}
-              {ids.some((p) => {
-                const paneSession = layout.panes[p]?.sessionId;
-                return paneSession ? !!sessions[paneSession]?.logging : false;
-              }) && (
-                <span
-                  role="img"
-                  aria-label="Идёт запись лога"
-                  title="Идёт запись лога"
-                  className="rounded-sm bg-destructive/15 px-1 text-xs font-semibold text-destructive"
-                >
-                  REC
-                </span>
-              )}
-              {ids.length > 1 && (
-                <span className="rounded-sm bg-muted px-1 text-xs text-muted-foreground tabular-nums">
-                  {ids.length}
-                </span>
-              )}
-              {/* Both buttons are for the mouse; the keyboard has Shift+F10 / the Menu key. */}
-              <button
-                type="button"
-                tabIndex={-1}
-                aria-label={`Меню вкладки «${title}»`}
-                aria-haspopup="menu"
-                title={`Меню вкладки «${title}»`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void showContextMenu(menuFor(tab.id)(), belowElement(e.currentTarget));
                 }}
-                onDoubleClick={(e) => e.stopPropagation()}
-                className="rounded-md p-0.5 text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-accent hover:text-foreground"
-              >
-                <MoreHorizontal size={12} />
-              </button>
-              {!tab.pinned && (
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  aria-label={`Закрыть «${title}»`}
-                  title={
-                    SHORTCUT_LABELS.closePane === '—'
-                      ? 'Закрыть'
-                      : `Закрыть (${SHORTCUT_LABELS.closePane} — панель)`
+                onDoubleClick={() => setRenaming(tab.id)}
+                // The middle button closes; its press would start autoscroll.
+                onMouseDown={(e) => {
+                  if (e.button === 1) e.preventDefault();
+                }}
+                onAuxClick={(e) => {
+                  if (e.button !== 1) return;
+                  e.preventDefault();
+                  if (!tab.pinned) void store.closeTab(tab.id);
+                }}
+                onContextMenu={(e) => openContextMenuFromPointer(e, menuFor(tab.id))}
+                onKeyDown={(e) => {
+                  // Keys typed into the rename field are not tab navigation.
+                  if (e.target !== e.currentTarget) return;
+                  if (openContextMenuFromKey(e, menuFor(tab.id), e.currentTarget)) return;
+                  if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+                  // Enter/Space activates (activating moves focus into the terminal).
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    showTerminals();
+                    store.activateTab(tab.id);
+                    return;
                   }
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void store.closeTab(tab.id);
-                  }}
-                  onDoubleClick={(e) => e.stopPropagation()}
+                  moveTabFocus(e);
+                }}
+                className={cn(
+                  'group relative flex h-full w-55 min-w-35 shrink cursor-default items-center gap-2 px-2 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+                  active ? SELECTED : UNSELECTED,
+                  dragging === tab.id && 'opacity-50',
+                )}
+              >
+                <TypeIcon size={16} className="shrink-0" aria-hidden />
+                <span
+                  aria-hidden
                   className={cn(
-                    'rounded-md p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground',
-                    // Always visible on the active tab, on hover elsewhere.
-                    active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
+                    'size-2 shrink-0 rounded-full',
+                    dotClass(tab, session, views[tab.id]),
                   )}
-                >
-                  <X size={12} />
-                </button>
-              )}
-            </div>
-          );
-        })}
+                />
+                {renaming === tab.id ? (
+                  <RenameInput
+                    initial={tab.title ?? title}
+                    onDone={(value) => {
+                      if (value !== null) store.renameTab(tab.id, value);
+                      setRenaming(null);
+                    }}
+                  />
+                ) : (
+                  <span className="min-w-0 flex-1 truncate" title={title}>
+                    {title}
+                  </span>
+                )}
+                {logging && (
+                  <span
+                    role="img"
+                    aria-label="Идёт запись лога"
+                    title="Идёт запись лога"
+                    className="shrink-0 rounded-sm bg-destructive/15 px-1 text-xs font-semibold text-destructive"
+                  >
+                    REC
+                  </span>
+                )}
+                {ids.length > 1 && (
+                  <span className="shrink-0 rounded-sm bg-muted px-1 text-xs text-muted-foreground tabular-nums">
+                    {ids.length}
+                  </span>
+                )}
+                {/* Both buttons are for the mouse; the keyboard has Shift+F10 / the Menu key. */}
+                <Tooltip open={menuOpen ? false : undefined}>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      aria-label={`Меню вкладки «${title}»`}
+                      aria-haspopup="menu"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const button = e.currentTarget;
+                        void showContextMenu(menuFor(tab.id)(), belowElement(button), button);
+                      }}
+                      onDoubleClick={(e) => e.stopPropagation()}
+                      // Shown on hover only: the tab keeps its width, the title gives way.
+                      className="hidden size-6 shrink-0 place-items-center rounded-sm text-muted-foreground group-hover:grid hover:bg-accent hover:text-foreground"
+                    >
+                      <MoreHorizontal size={16} />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom">Меню вкладки «{title}»</TooltipContent>
+                </Tooltip>
+                {/* The close slot is always there, so nothing moves when × shows;
+                    a pinned tab (not closable from here) shows its pin in it. */}
+                {tab.pinned ? (
+                  <span
+                    role="img"
+                    aria-label="Закреплена"
+                    title="Закреплена"
+                    className="grid size-6 shrink-0 place-items-center text-primary"
+                  >
+                    <Pin size={16} />
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    aria-label={`Закрыть «${title}»`}
+                    title={closeLabel}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void store.closeTab(tab.id);
+                    }}
+                    onDoubleClick={(e) => e.stopPropagation()}
+                    className={cn(
+                      'grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground',
+                      // Always visible on the active tab, on hover or focus elsewhere.
+                      active
+                        ? 'opacity-100'
+                        : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100',
+                    )}
+                  >
+                    <X size={16} />
+                  </button>
+                )}
+                <TabStripe
+                  profileId={tabProfile(tab, pane, session)}
+                  color={tab.color}
+                  active={active}
+                />
+              </div>
+            );
+          })}
+        </div>
       </div>
-      <div className="flex items-center gap-1" {...drag}>
+      <div className="flex shrink-0 items-center gap-1 px-1" {...drag}>
         <MenuButton
           label={`Новая вкладка (${SHORTCUT_LABELS.newTerminal} — терминал по умолчанию)`}
           items={newTabItems}
           align="right"
-          className="flex size-(--control-sm) items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-expanded:bg-muted"
+          className="grid size-8 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-expanded:bg-muted"
         >
           <Plus size={16} />
         </MenuButton>
         <WorkspaceMenu />
       </div>
     </div>
+  );
+}
+
+/**
+ * The pinned Домой tab (features/home): first in the row, icon only, never
+ * closed, dragged or dropped before.
+ */
+function HomeTab({
+  selected,
+  focusable,
+  menuOpen,
+}: {
+  selected: boolean;
+  focusable: boolean;
+  menuOpen: boolean;
+}) {
+  const chord = SHORTCUT_LABELS.home;
+  return (
+    <Tooltip open={menuOpen ? false : undefined}>
+      <TooltipTrigger asChild>
+        <div
+          role="tab"
+          aria-selected={selected}
+          aria-label="Домой"
+          tabIndex={focusable ? 0 : -1}
+          onClick={showHome}
+          onKeyDown={(e) => {
+            if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              showHome();
+              return;
+            }
+            moveTabFocus(e);
+          }}
+          className={cn(
+            'relative grid h-full w-10 shrink-0 cursor-default place-items-center transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+            selected ? SELECTED : UNSELECTED,
+          )}
+        >
+          <House size={16} aria-hidden />
+          {selected && (
+            <span aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 bg-primary" />
+          )}
+        </div>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">Домой{chord === '—' ? '' : ` · ${chord}`}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/**
+ * The 2 px line under a tab. The active tab's is in its server group's
+ * colour (a colour set on the tab wins; local shells and servers without a
+ * group take the accent). An inactive tab keeps only a colour set on it,
+ * faint, so tabs coloured by hand still tell apart.
+ */
+function TabStripe({
+  profileId,
+  color,
+  active,
+}: {
+  profileId: string | null;
+  color: string | null;
+  active: boolean;
+}) {
+  const group = useProfileGroup(profileId);
+  if (!active && !color) return null;
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'pointer-events-none absolute inset-x-0 bottom-0 h-0.5',
+        !active && 'opacity-40',
+      )}
+      style={{ background: color ?? group?.color ?? 'var(--primary)' }}
+    />
   );
 }
 
@@ -600,7 +784,7 @@ function RenameInput({
         if (e.key === 'Escape') onDone(null);
       }}
       onBlur={() => onDone(value)}
-      className="h-6 w-36 rounded-md border border-primary bg-muted px-1 text-sm text-foreground focus:outline-none"
+      className="h-6 min-w-0 flex-1 rounded-sm border border-primary bg-muted px-1 text-sm text-foreground focus:outline-none"
     />
   );
 }

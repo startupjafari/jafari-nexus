@@ -336,14 +336,16 @@ function PaneBody() {
         )}
       >
         <ResizeHandle width={width} />
-        <div className="flex h-(--bar-height) shrink-0 items-center gap-1 border-b border-border pr-2 pl-3">
+        <div className="flex h-(--bar-height) shrink-0 items-center gap-1 border-b border-border px-(--pad-x)">
           <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">Сниппеты</h2>
           <IconButton label="Новый сниппет" icon={<Plus size={16} />} onClick={newSnippet} />
           <IconButton
             label="Меню сниппетов"
             aria-haspopup="menu"
             icon={<MoreHorizontal size={16} />}
-            onClick={(e) => void showContextMenu(moreMenu(), belowElement(e.currentTarget))}
+            onClick={(e) =>
+              void showContextMenu(moreMenu(), belowElement(e.currentTarget), e.currentTarget)
+            }
           />
           <IconButton
             label={toggleChord ? `Скрыть панель (${toggleChord})` : 'Скрыть панель'}
@@ -351,12 +353,12 @@ function PaneBody() {
             onClick={hideSnippetsPane}
           />
         </div>
-        <div className="shrink-0 px-3 pt-3 pb-2">
+        <div className="shrink-0 px-3 py-2">
           <div className="relative">
             <Search
-              size={14}
+              size={16}
               aria-hidden
-              className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-muted-foreground"
+              className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-muted-foreground"
             />
             <Input
               ref={searchRef}
@@ -390,7 +392,7 @@ function PaneBody() {
                 title="Сниппетов пока нет"
                 description="Сохраняйте частые команды с переменными {{имя}} и вставляйте их в терминал."
                 action={
-                  <Button variant="primary" icon={<Plus size={14} />} onClick={newSnippet}>
+                  <Button variant="primary" icon={<Plus size={16} />} onClick={newSnippet}>
                     Создать сниппет
                   </Button>
                 }
@@ -402,7 +404,7 @@ function PaneBody() {
               role="tree"
               aria-label="Сниппеты"
               onKeyDown={onTreeKey}
-              className="flex flex-col px-1.5"
+              className="flex flex-col px-2"
             >
               {rows.map((row) =>
                 row.kind === 'group' ? (
@@ -418,10 +420,10 @@ function PaneBody() {
                     tabIndex={row.key === current ? 0 : -1}
                     onFocus={() => setActive(row.key)}
                     onClick={() => useSnippetsPane.getState().toggleCategory(row.group.key)}
-                    className="mt-1 flex h-(--control-md) items-center gap-1.5 rounded-md px-1.5 text-sm font-medium text-muted-foreground select-none -outline-offset-2 hover:bg-muted hover:text-foreground"
+                    className="mt-1 flex h-(--control-md) items-center gap-1 rounded-md px-1 text-sm font-medium text-muted-foreground select-none -outline-offset-2 hover:bg-muted hover:text-foreground"
                   >
                     <ChevronRight
-                      size={14}
+                      size={16}
                       aria-hidden
                       className={cn(
                         'shrink-0 transition-transform duration-(--motion-micro)',
@@ -504,12 +506,12 @@ function SnippetRow({
       onDoubleClick={() => insertSnippet(s, false)}
       {...contextMenuHandlers(menu)}
       className={cn(
-        'flex flex-col gap-0.5 rounded-md py-1.5 pr-1.5 select-none -outline-offset-2 hover:bg-muted focus:bg-accent',
+        'flex flex-col rounded-md py-2 pr-1 select-none -outline-offset-2 hover:bg-muted focus:bg-accent',
         // Level 2 lines up with the group's name, level 1 with the search field.
-        row.parent ? 'pl-6.5' : 'pl-1.5',
+        row.parent ? 'pl-6' : 'pl-1',
       )}
     >
-      <span className="flex min-w-0 items-center gap-1.5">
+      <span className="flex min-w-0 items-center gap-2">
         <span className="min-w-0 truncate text-sm font-medium">{s.name}</span>
         {s.favorite && (
           <Star size={12} aria-label="В избранном" className="shrink-0 fill-warning text-warning" />

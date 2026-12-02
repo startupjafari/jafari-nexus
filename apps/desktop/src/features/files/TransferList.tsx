@@ -55,10 +55,10 @@ export function TransferList({ browserId }: { browserId: string | undefined }) {
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className="flex h-(--control-sm) items-center gap-1.5 rounded-lg px-1.5 text-sm font-semibold hover:bg-muted"
+          className="flex h-(--control-sm) items-center gap-1 rounded-lg px-1 text-sm font-semibold hover:bg-muted"
         >
           <ChevronRight
-            size={14}
+            size={16}
             className={cn('text-muted-foreground transition-transform', open && 'rotate-90')}
             aria-hidden
           />
@@ -121,7 +121,7 @@ export function TransferList({ browserId }: { browserId: string | undefined }) {
                   {name}
                 </span>
                 <div
-                  className="h-1.5 flex-1 overflow-hidden rounded-lg bg-accent"
+                  className="h-2 flex-1 overflow-hidden rounded-lg bg-accent"
                   role="progressbar"
                   aria-valuenow={Math.round(pct)}
                   aria-valuemin={0}
@@ -166,14 +166,14 @@ export function TransferList({ browserId }: { browserId: string | undefined }) {
                 {(t.state === 'failed' || t.state === 'cancelled') && (
                   <IconButton
                     label={`Повторить ${name}`}
-                    icon={<RotateCw size={12} />}
+                    icon={<RotateCw size={16} />}
                     onClick={() => run(() => api.transferRetry(t.id))}
                   />
                 )}
                 {!['done', 'skipped', 'failed', 'cancelled'].includes(t.state) && (
                   <IconButton
                     label={`Отменить ${name}`}
-                    icon={<X size={12} />}
+                    icon={<X size={16} />}
                     onClick={() => run(() => api.transferCancel(t.id))}
                   />
                 )}

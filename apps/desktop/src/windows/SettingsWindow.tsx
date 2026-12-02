@@ -176,8 +176,8 @@ function PaneSwitcher({
       className={cn(
         'flex shrink-0 bg-sidebar',
         vertical
-          ? 'w-52 flex-col gap-0.5 border-r border-border p-2'
-          : 'justify-center gap-1 border-b border-border px-3 py-1.5',
+          ? 'w-52 flex-col gap-1 border-r border-border p-2'
+          : 'justify-center gap-1 border-b border-border px-3 py-2',
       )}
     >
       {SETTINGS_PANES.map(({ id, label, icon: Icon }) => {
@@ -196,7 +196,7 @@ function PaneSwitcher({
               'font-medium transition-colors',
               vertical
                 ? 'flex h-(--control-md) shrink-0 items-center gap-2 rounded-lg px-2 text-left text-sm'
-                : 'flex min-w-16 flex-col items-center gap-0.5 rounded-md px-2 py-1 text-xs',
+                : 'flex min-w-16 flex-col items-center gap-1 rounded-md px-2 py-1 text-xs',
               active
                 ? vertical
                   ? 'bg-primary/10 text-primary'

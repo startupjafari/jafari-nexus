@@ -69,7 +69,7 @@ function VaultForm({
   }
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3.5">
+    <form onSubmit={submit} className="flex flex-col gap-4">
       {mode === 'create' && (
         <p className="text-[13px] text-muted-foreground">
           Системное хранилище (Keychain / Credential Manager / Secret Service) недоступно, поэтому

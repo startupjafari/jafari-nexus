@@ -27,9 +27,9 @@ export function SnippetPicker() {
         detail: s.command.split('\n')[0],
         group: [s.category, ...s.tags.map((t) => `#${t}`)].filter(Boolean).join(' '),
         icon: s.favorite ? (
-          <Star size={14} className="text-warning" />
+          <Star size={16} className="text-warning" />
         ) : (
-          <TextCursorInput size={14} />
+          <TextCursorInput size={16} />
         ),
         run: (alt) => startSnippet(s, alt),
       })),

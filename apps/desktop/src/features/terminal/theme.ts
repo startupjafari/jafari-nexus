@@ -50,5 +50,8 @@ export const TERMINAL_THEMES: Record<'dark' | 'light', ITheme> = {
   },
 };
 
+/** Line height of terminal text (a multiple of the font size). */
+export const TERMINAL_LINE_HEIGHT = 1.3;
+
 export const DEFAULT_FONT_STACK =
   "'JetBrains Mono', 'Cascadia Mono', 'SF Mono', 'Ubuntu Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace";

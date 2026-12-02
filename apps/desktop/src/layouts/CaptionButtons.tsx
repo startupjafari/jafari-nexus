@@ -9,11 +9,14 @@ import { captionLabel, windowActions, type WindowFrame } from './windowChrome';
  * The window buttons of the integrated title bar (ADR-0019) on Windows and
  * Linux; macOS keeps its own traffic lights and gets nothing here.
  *
- * - Windows (Title bar guidelines): 46 px wide and as tall as the row,
+ * - Windows (Title bar guidelines): as tall as the row and 48 px wide — the
+ *   guidelines' 46 px rounded onto the app's 4 px grid (ADR-0020),
  *   Segoe-style 10 px glyphs; a subtle fill on hover, close turns #C42B1C
  *   with a white glyph; glyphs dim while the window is inactive.
  * - Linux (GNOME header bars, libadwaita): round 24 px buttons with a faint
- *   fill, in the order and on the side the desktop's button-layout asks.
+ *   fill, in the order and on the side the desktop's button-layout asks;
+ *   each in a 32 px zone, the group 4 px from the window's edge
+ *   (`ADWAITA_BUTTON_WIDTH`, `ADWAITA_EDGE`).
  *
  * They are for the pointer: not Tab stops (the keyboard has Alt+F4, Super+↑,
  * the system's window menu), and a press keeps the focus where it was — in
@@ -55,7 +58,7 @@ export function CaptionButtons({
         key={control}
         {...common}
         className={cn(
-          'flex h-full w-[46px] shrink-0 items-center justify-center transition-colors',
+          'flex h-full w-12 shrink-0 items-center justify-center transition-colors',
           frame.focused ? 'text-foreground' : 'text-foreground/40 hover:text-foreground',
           control === 'close'
             ? 'hover:bg-[#c42b1c] hover:text-white active:bg-[#c42b1c]/90 active:text-white/70'
@@ -68,7 +71,7 @@ export function CaptionButtons({
       <button
         key={control}
         {...common}
-        className="group flex h-full w-[30px] shrink-0 items-center justify-center"
+        className="group flex h-full w-8 shrink-0 items-center justify-center"
       >
         <span
           className={cn(
@@ -88,7 +91,7 @@ export function CaptionButtons({
       data-side={side}
       className={cn(
         'flex h-full shrink-0 items-center',
-        os === 'linux' && (side === 'start' ? 'pl-1.5' : 'pr-1.5'),
+        os === 'linux' && (side === 'start' ? 'pl-1' : 'pr-1'),
       )}
     >
       {buttons}

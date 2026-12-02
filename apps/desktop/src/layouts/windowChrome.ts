@@ -23,13 +23,24 @@ export const WINDOW_CHROME_EVENT = 'jafari-terminal://window-chrome';
 /** Set by the shell before the page runs, so the first frame has the right layout. */
 const CHROME_GLOBAL = '__JAFARI_TERMINAL_WINDOW_CHROME__';
 /**
- * The title row on macOS, px: one height for both densities, so the traffic
- * lights the shell placed at build time stay centred on it (Apple's compact
- * toolbar height). Must match `MAC_TITLE_BAR_HEIGHT` in chrome.rs.
+ * The title row on macOS, px: `--h-lg`, the same at every density (the
+ * tokens bump only the smaller heights), so the traffic lights the shell
+ * placed at build time stay centred on it. Must match `MAC_TITLE_BAR_HEIGHT`
+ * in chrome.rs.
  */
-export const MAC_TITLE_BAR_HEIGHT = 38;
-/** Room the traffic lights take at the start of the row (they span ~14–68 px). */
-export const TRAFFIC_LIGHTS_WIDTH = 80;
+export const MAC_TITLE_BAR_HEIGHT = 40;
+/**
+ * How far the traffic lights reach from the window's left edge, px (they span
+ * ~14–68). The sidebar header's own 12 px padding follows them, so its logo
+ * starts 12 px after the last light.
+ */
+export const TRAFFIC_LIGHTS_WIDTH = 68;
+/**
+ * Linux window buttons (CaptionButtons): a 32 px zone each around a 24 px
+ * circle, the group 4 px from the window's edge. Must match its classes.
+ */
+export const ADWAITA_BUTTON_WIDTH = 32;
+export const ADWAITA_EDGE = 4;
 /** Last answer for the window buttons, so the next start draws them at once. */
 const CONTROLS_CACHE_KEY = 'jafari-terminal.windowControls';
 /** Resize events come in bursts (dragging an edge, animations): settle first. */
@@ -265,21 +276,18 @@ export function useWindowFrame(enabled: boolean, source?: FrameSource | null): W
 
 export interface TitleBarPlan {
   /**
-   * Where the title row goes: above the main area beside the full sidebar,
-   * across the window above the rail, or nowhere (the system title bar).
+   * The title row is ours (the integrated title bar): the tab row above the
+   * main column, beside the sidebar. Otherwise the system draws it.
    */
-  place: 'none' | 'main' | 'full';
-  /** px left free at the row's start for the traffic lights (macOS). */
-  inset: number;
-  /** The app's window buttons at the row's start and end, in order. */
-  start: WindowControl[];
+  shown: boolean;
+  /** The app's window buttons at the row's end, in order. */
   end: WindowControl[];
   /**
-   * The full sidebar starts with a band as tall as the row, so what sits at
-   * the window's top left — macOS's traffic lights, buttons GNOME puts on the
-   * left — never covers the sidebar's own header.
+   * What sits at the window's top-left corner, over the start of the sidebar
+   * header (which is as tall as the row): room for macOS's traffic lights, or
+   * the buttons a Linux desktop puts on the left.
    */
-  band: { inset: number; controls: WindowControl[] } | null;
+  corner: { inset: number; controls: WindowControl[] } | null;
   /** Empty parts drag the window and a double click maximizes (not in full screen). */
   drag: boolean;
   /** Linux: a 1 px outline, since an undecorated GTK window has no border or shadow. */
@@ -287,11 +295,9 @@ export interface TitleBarPlan {
 }
 
 const NO_TITLE_BAR: TitleBarPlan = {
-  place: 'none',
-  inset: 0,
-  start: [],
+  shown: false,
   end: [],
-  band: null,
+  corner: null,
   drag: false,
   outline: false,
 };
@@ -305,32 +311,43 @@ const NO_TITLE_BAR: TitleBarPlan = {
 export function titleBarPlan(opts: {
   os: Os;
   integrated: boolean;
-  /** The sidebar is folded to its rail (hidden, or a narrow window). */
-  rail: boolean;
   frame: Pick<WindowFrame, 'maximized' | 'fullscreen'>;
   controls: WindowControls;
 }): TitleBarPlan {
-  const { os, integrated, rail, frame, controls } = opts;
+  const { os, integrated, frame, controls } = opts;
   if (!integrated) return NO_TITLE_BAR;
   const full = frame.fullscreen;
   const lights = os === 'macos' && !full;
-  const inset = lights ? TRAFFIC_LIGHTS_WIDTH : 0;
   const start = os === 'linux' && !full ? controls.start : [];
-  const end = os === 'macos' || full ? [] : controls.end;
-  const common = { end, drag: !full, outline: os === 'linux' && !frame.maximized && !full };
-  if (rail) return { ...common, place: 'full', inset, start, band: null };
   return {
-    ...common,
-    place: 'main',
-    inset: 0,
-    start: [],
-    band: lights || start.length > 0 ? { inset, controls: start } : null,
+    shown: true,
+    end: os === 'macos' || full ? [] : controls.end,
+    corner:
+      lights || start.length > 0
+        ? { inset: lights ? TRAFFIC_LIGHTS_WIDTH : 0, controls: start }
+        : null,
+    drag: !full,
+    outline: os === 'linux' && !frame.maximized && !full,
   };
 }
 
-/** The title row's height: fixed on macOS (see `MAC_TITLE_BAR_HEIGHT`), the bar height elsewhere. */
-export function titleBarHeight(os: Os): string {
-  return os === 'macos' ? `${MAC_TITLE_BAR_HEIGHT}px` : 'var(--bar-height)';
+/**
+ * px the window buttons in the corner take from the sidebar header (Linux
+ * buttons on the left). The sidebar's minimum width grows by it, so the
+ * app's name beside them never truncates; the traffic lights' room is
+ * already counted in the 220 px minimum (see the sidebar header).
+ */
+export function cornerButtonsWidth(corner: TitleBarPlan['corner']): number {
+  const n = corner?.controls.length ?? 0;
+  return n > 0 ? n * ADWAITA_BUTTON_WIDTH + ADWAITA_EDGE : 0;
+}
+
+/**
+ * The title row's height: `--h-lg` (40 px) on every OS — the tab row, and the
+ * sidebar header beside it, so their bottom edges are one line.
+ */
+export function titleBarHeight(): string {
+  return 'var(--h-lg)';
 }
 
 // ---- drag regions -------------------------------------------------------------

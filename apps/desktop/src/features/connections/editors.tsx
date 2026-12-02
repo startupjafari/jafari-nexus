@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
-import type { ConnectionGroup, SshProfile, TunnelProfile } from '@jafari-terminal/shared-types';
+import type {
+  ConnectionGroup,
+  SshProfile,
+  SshProfileInput,
+  TunnelProfile,
+} from '@jafari-terminal/shared-types';
 
 import { api, type Credentials } from '../../ipc/api';
 import { describeError } from '../../ipc/errors';
@@ -22,6 +27,8 @@ interface EditorsState {
   profile: SshProfile | 'new' | null;
   /** The group a new server starts in. */
   profileGroup: string | null;
+  /** Fields a new server starts with (Домой's quick connect: host, port, user). */
+  profilePrefill: Partial<SshProfileInput> | null;
   group: ConnectionGroup | 'new' | null;
   tunnel: TunnelProfile | 'new' | null;
 }
@@ -29,13 +36,18 @@ interface EditorsState {
 export const useEditors = create<EditorsState>(() => ({
   profile: null,
   profileGroup: null,
+  profilePrefill: null,
   group: null,
   tunnel: null,
 }));
 
-/** Edits a server, or creates one (in `groupId` when given). */
-export function editProfile(profile: SshProfile | 'new', groupId: string | null = null) {
-  useEditors.setState({ profile, profileGroup: groupId });
+/** Edits a server, or creates one (in `groupId`, with `prefill`, when given). */
+export function editProfile(
+  profile: SshProfile | 'new',
+  groupId: string | null = null,
+  prefill: Partial<SshProfileInput> | null = null,
+) {
+  useEditors.setState({ profile, profileGroup: groupId, profilePrefill: prefill });
 }
 
 export function editGroup(group: ConnectionGroup | 'new') {
@@ -48,7 +60,7 @@ export function editTunnel(tunnel: TunnelProfile | 'new') {
 
 /** Mounted once (App): the dialogs and the tunnel login prompts. */
 export function ConnectionEditors() {
-  const { profile, profileGroup, group, tunnel } = useEditors();
+  const { profile, profileGroup, profilePrefill, group, tunnel } = useEditors();
   const { create, update } = useGroups();
   useCreateRequest('server', () => editProfile('new'));
   useCreateRequest('group', () => editGroup('new'));
@@ -60,7 +72,10 @@ export function ConnectionEditors() {
         open={profile !== null}
         initial={profile === 'new' ? null : profile}
         defaultGroupId={profileGroup}
-        onClose={() => useEditors.setState({ profile: null, profileGroup: null })}
+        prefill={profilePrefill}
+        onClose={() =>
+          useEditors.setState({ profile: null, profileGroup: null, profilePrefill: null })
+        }
       />
       <GroupDialog
         open={group !== null}

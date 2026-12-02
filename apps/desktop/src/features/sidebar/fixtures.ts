@@ -4,7 +4,7 @@ import type {
   SessionInfo,
   SshProfile,
   TunnelProfile,
-} from '@jafari-nexus/shared-types';
+} from '@jafari-terminal/shared-types';
 
 /** Test data for the sidebar, servers and tunnels tests. */
 

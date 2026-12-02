@@ -4,7 +4,7 @@ import type {
   SecretStatus,
   SshProfile,
   SshProfileInput,
-} from '@jafari-nexus/shared-types';
+} from '@jafari-terminal/shared-types';
 
 import { api } from '../ipc/api';
 

@@ -2,7 +2,7 @@
 """Drives `jafari connect` inside a real pseudo-terminal (Phase 9): raw mode,
 window size and resize, a remote command, `~.` and the exit code.
 
-  tests/manual/cli_pty.py <jafari-binary> <nexus-home> <profile>
+  tests/manual/cli_pty.py <jafari-binary> <jafari-terminal-home> <profile>
 
 The profile must authenticate without a prompt (agent/key) and its host key
 must be trusted (see crates/jafari-core/examples/seed_bench.rs)."""
@@ -29,8 +29,8 @@ def read_until(fd, needle, timeout=10):
 
 pid, fd = pty.fork()
 if pid == 0:
-    os.environ["JAFARI_NEXUS_HOME"] = home
-    os.environ["JAFARI_NEXUS_NO_KEYCHAIN"] = "1"
+    os.environ["JAFARI_TERMINAL_HOME"] = home
+    os.environ["JAFARI_TERMINAL_NO_KEYCHAIN"] = "1"
     os.execv(binary, [binary, "connect", profile])
 winsize(fd, 33, 101)
 read_until(fd, "$ ")
@@ -53,8 +53,8 @@ print("ok   ~. closed the session, exit 0")
 # Second run: the remote shell's status comes back.
 pid, fd = pty.fork()
 if pid == 0:
-    os.environ["JAFARI_NEXUS_HOME"] = home
-    os.environ["JAFARI_NEXUS_NO_KEYCHAIN"] = "1"
+    os.environ["JAFARI_TERMINAL_HOME"] = home
+    os.environ["JAFARI_TERMINAL_NO_KEYCHAIN"] = "1"
     os.execv(binary, [binary, "connect", profile])
 read_until(fd, "$ ")
 os.write(fd, b"exit 42\r")
@@ -70,12 +70,12 @@ assert code == 42, code
 print("ok   remote `exit 42` → exit code 42")
 
 # Third run: unknown host key → "yes" → password prompt without echo.
-password = os.environ.get("NEXUS_SSH_PASSWORD")
+password = os.environ.get("JAFARI_TERMINAL_SSH_PASSWORD")
 if password:
     pid, fd = pty.fork()
     if pid == 0:
-        os.environ["JAFARI_NEXUS_HOME"] = home
-        os.environ["JAFARI_NEXUS_NO_KEYCHAIN"] = "1"
+        os.environ["JAFARI_TERMINAL_HOME"] = home
+        os.environ["JAFARI_TERMINAL_NO_KEYCHAIN"] = "1"
         os.execv(binary, [binary, "connect", "bench-pw"])
     out = read_until(fd, "(yes/no)")
     assert b"SHA256:" in out, out

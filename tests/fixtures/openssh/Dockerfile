@@ -5,7 +5,7 @@ FROM alpine:3.20
 
 RUN apk add --no-cache openssh-server openssh-sftp-server bash \
  && adduser -D -u 1000 -s /bin/bash tester \
- && echo 'tester:nexus-test-fixture' | chpasswd \
+ && echo 'tester:jafari-terminal-test-fixture' | chpasswd \
  && mkdir -p /home/tester/.ssh && chmod 700 /home/tester/.ssh \
  && touch /home/tester/.ssh/authorized_keys && chmod 600 /home/tester/.ssh/authorized_keys \
  && chown -R tester:tester /home/tester/.ssh

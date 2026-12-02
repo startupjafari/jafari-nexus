@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { FolderTree, Pencil, Play, Server } from 'lucide-react';
-import type { SshProfile } from '@jafari-nexus/shared-types';
+import type { SshProfile } from '@jafari-terminal/shared-types';
 
 import { Button } from '../../components/Button';
 import { GroupIcon } from '../../components/GroupIcon';
@@ -14,7 +14,7 @@ import { SESSION_DOT, SESSION_TEXT } from '../connections/status';
 import { readWidth, Splitter, writeWidth } from '../sidebar/Splitter';
 import { formatWhen, hostPort } from './scope';
 
-const WIDTH_KEY = 'nexus.inspector.width';
+const WIDTH_KEY = 'jafari-terminal.inspector.width';
 export const INSPECTOR_MIN = 240;
 export const INSPECTOR_MAX = 480;
 const INSPECTOR_DEFAULT = 300;

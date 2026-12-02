@@ -1,4 +1,4 @@
-import type { BenchReport } from '@jafari-nexus/shared-types';
+import type { BenchReport } from '@jafari-terminal/shared-types';
 
 import { api } from '../../ipc/api';
 

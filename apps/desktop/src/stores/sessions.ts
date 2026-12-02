@@ -4,7 +4,7 @@ import type {
   PaneSpec,
   SessionInfo,
   TerminalSettings,
-} from '@jafari-nexus/shared-types';
+} from '@jafari-terminal/shared-types';
 
 import { onSessionChanged } from '../app/notices';
 import { SHORTCUT_LABELS } from '../app/shortcuts';

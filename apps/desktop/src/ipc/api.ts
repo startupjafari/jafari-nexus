@@ -32,7 +32,7 @@ import type {
   HistoryEntry,
   ProfileProbe,
   ReportOptions,
-} from '@jafari-nexus/shared-types';
+} from '@jafari-terminal/shared-types';
 
 /** Secrets typed for one connection attempt: sent to the core, never returned. */
 export interface Credentials {

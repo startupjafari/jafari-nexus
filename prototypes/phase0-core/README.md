@@ -2,7 +2,7 @@
 
 **Одноразовый код, не продукт.** Не входит в будущий product workspace (у него свой
 `[workspace]`). Задача — фактами, а не документацией библиотек, ответить: закрывают ли
-`russh` + `russh-sftp`, `portable-pty`, `rusqlite` и `keyring-core` требования Jafari Nexus
+`russh` + `russh-sftp`, `portable-pty`, `rusqlite` и `keyring-core` требования Jafari Terminal
 на реальном OpenSSH. Выводы перенесены в ADR-0002…0006; после старта Phase 3 каталог
 можно удалить (сценарии уже описаны в TEST_STRATEGY.md).
 
@@ -12,7 +12,7 @@
 
 ```bash
 ./run.sh                       # все проверки; exit 1, если есть FAIL
-cargo build --release && NEXUS_PTY_REPEAT=100 ./target/release/nexus-phase0-core-spike   # стресс закрытия PTY
+cargo build --release && JAFARI_TERMINAL_PTY_REPEAT=100 ./target/release/jafari-terminal-phase0-core-spike   # стресс закрытия PTY
 cargo deny check advisories licenses sources
 ```
 
@@ -20,7 +20,7 @@ cargo deny check advisories licenses sources
 сети — `bastion` (только `127.0.0.1:22220`) и `target` (доступен только через bastion),
 генерирует одноразовые ключи (файл с passphrase и ключ только в ssh-agent), запускает
 приватный ssh-agent и прототип. По выходу (`trap EXIT`) удаляет контейнеры, сеть, агента
-и временный каталог. Порт меняется через `NEXUS_PHASE0_PORT`. Пароль в Dockerfile —
+и временный каталог. Порт меняется через `JAFARI_TERMINAL_PHASE0_PORT`. Пароль в Dockerfile —
 фикстура для контейнера на localhost, удаляемого после прогона.
 
 ## Результаты финального прогона (2026-11-30)
@@ -45,7 +45,7 @@ Linux/WSL2 6.18, i5-12400 (4 vCPU), 11.7 GiB, rustc 1.100.0, OpenSSH 9.7 в ко
 | sftp.stream_64MiB_unicode | PASS | 255 / 341 MiB/s up/down, SHA-256 совпал, пик RSS +3.7 MiB, Unicode-имя, ошибки «нет файла»/«нет прав» |
 | fwd.local_direct_tcpip | PASS | listener → direct-tcpip → баннер `SSH-2.0-OpenSSH_9.7`; порт освобождён |
 | fwd.remote_tcpip_forward | PASS | серверный порт → клиент; после cancel не слушает |
-| jump.via_bastion | PASS | ключ target проверяется отдельно; ключ bastion для target → отказ; `hostname=nexus-target` |
+| jump.via_bastion | PASS | ключ target проверяется отдельно; ключ bastion для target → отказ; `hostname=jafari-terminal-target` |
 | net.refused_fast | PASS | < 1 ms |
 | net.handshake_timeout_tarpit | PASS | TCP без SSH-баннера → таймаут ровно 3.0 s |
 | net.drop_detect_then_reconnect | PASS | `docker pause`: keep-alive 1 s × 3 → обрыв за 3.9 s; reconnect за 66 ms |
@@ -56,7 +56,7 @@ Linux/WSL2 6.18, i5-12400 (4 vCPU), 11.7 GiB, rustc 1.100.0, OpenSSH 9.7 в ко
 | sqlite.crud_bundled | PASS | SQLite 3.54.1, WAL, 1000 вставок за 7.7 ms, UNIQUE, delete |
 | keyring.secret_service | INFO | на WSL2 нет `org.freedesktop.secrets` → нужен fallback-vault |
 
-Стресс `NEXUS_PTY_REPEAT`: однократный SIGHUP — **29/30** (в отказе bash поймал сигнал,
+Стресс `JAFARI_TERMINAL_PTY_REPEAT`: однократный SIGHUP — **29/30** (в отказе bash поймал сигнал,
 но остался в `poll()`); повторяющийся каждые 250 ms — **100/100**.
 
 `cargo deny check advisories licenses sources`: `advisories ok, licenses ok, sources ok`

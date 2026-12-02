@@ -10,11 +10,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 DIR=target/ssh-fixture
-IMAGE=nexus-test-sshd:latest
-NET=nexus-test-net
-BASTION=nexus-test-bastion
-TARGET=nexus-test-target
-PORT="${NEXUS_SSH_FIXTURE_PORT:-22230}"
+IMAGE=jafari-terminal-test-sshd:latest
+NET=jafari-terminal-test-net
+BASTION=jafari-terminal-test-bastion
+TARGET=jafari-terminal-test-target
+PORT="${JAFARI_TERMINAL_SSH_FIXTURE_PORT:-22230}"
 
 down() {
   docker unpause "$BASTION" >/dev/null 2>&1 || true
@@ -30,11 +30,11 @@ up() {
   chmod 700 "$DIR"
   docker build -q -t "$IMAGE" tests/fixtures/openssh >/dev/null
   docker network create "$NET" >/dev/null
-  docker run -d --name "$BASTION" --hostname nexus-bastion --network "$NET" -p "127.0.0.1:$PORT:22" "$IMAGE" >/dev/null
-  docker run -d --name "$TARGET" --hostname nexus-target --network "$NET" "$IMAGE" >/dev/null
+  docker run -d --name "$BASTION" --hostname jafari-terminal-bastion --network "$NET" -p "127.0.0.1:$PORT:22" "$IMAGE" >/dev/null
+  docker run -d --name "$TARGET" --hostname jafari-terminal-target --network "$NET" "$IMAGE" >/dev/null
 
-  ssh-keygen -q -t ed25519 -N 'nexus-test-passphrase' -C nexus-test-file -f "$DIR/id_ed25519"
-  ssh-keygen -q -t ed25519 -N '' -C nexus-test-agent -f "$DIR/agent_key"
+  ssh-keygen -q -t ed25519 -N 'jafari-terminal-test-passphrase' -C jafari-terminal-test-file -f "$DIR/id_ed25519"
+  ssh-keygen -q -t ed25519 -N '' -C jafari-terminal-test-agent -f "$DIR/agent_key"
   for c in "$BASTION" "$TARGET"; do
     cat "$DIR/id_ed25519.pub" "$DIR/agent_key.pub" |
       docker exec -i "$c" sh -c 'cat > /home/tester/.ssh/authorized_keys && chown tester:tester /home/tester/.ssh/authorized_keys'
@@ -55,15 +55,15 @@ up() {
   done
   FPS="$(docker exec "$BASTION" sh -c 'for f in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf "$f"; done' | tr '\n' ' ')"
   cat > "$DIR/env" <<ENV
-export NEXUS_SSH_ADDR_HOST=127.0.0.1
-export NEXUS_SSH_ADDR_PORT=$PORT
-export NEXUS_SSH_USER=tester
-export NEXUS_SSH_PASSWORD=nexus-test-fixture
-export NEXUS_SSH_KEY=$PWD/$DIR/id_ed25519
-export NEXUS_SSH_KEY_PASSPHRASE=nexus-test-passphrase
-export NEXUS_SSH_BASTION_CONTAINER=$BASTION
-export NEXUS_SSH_TARGET_HOST=nexus-target
-export NEXUS_SSH_BASTION_FPS="$FPS"
+export JAFARI_TERMINAL_SSH_ADDR_HOST=127.0.0.1
+export JAFARI_TERMINAL_SSH_ADDR_PORT=$PORT
+export JAFARI_TERMINAL_SSH_USER=tester
+export JAFARI_TERMINAL_SSH_PASSWORD=jafari-terminal-test-fixture
+export JAFARI_TERMINAL_SSH_KEY=$PWD/$DIR/id_ed25519
+export JAFARI_TERMINAL_SSH_KEY_PASSPHRASE=jafari-terminal-test-passphrase
+export JAFARI_TERMINAL_SSH_BASTION_CONTAINER=$BASTION
+export JAFARI_TERMINAL_SSH_TARGET_HOST=jafari-terminal-target
+export JAFARI_TERMINAL_SSH_BASTION_FPS="$FPS"
 export SSH_AUTH_SOCK=$PWD/$DIR/agent.sock
 ENV
   echo "fixture up: bastion 127.0.0.1:$PORT, env in $DIR/env"

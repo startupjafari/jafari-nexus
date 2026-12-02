@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { emit } from '@tauri-apps/api/event';
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
-import type { Settings } from '@jafari-nexus/shared-types';
+import type { Settings } from '@jafari-terminal/shared-types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { AUX_PANE_EVENT } from '../app/auxWindows';
@@ -105,7 +105,7 @@ describe('settings window', () => {
   afterEach(() => {
     setOsForTesting(null);
     resetWindowChromeForTesting();
-    delete (window as unknown as Record<string, unknown>).__NEXUS_AUX_PANE__;
+    delete (window as unknown as Record<string, unknown>).__JAFARI_TERMINAL_AUX_PANE__;
     delete document.documentElement.dataset.density;
     localStorage.clear();
   });
@@ -173,7 +173,7 @@ describe('settings window', () => {
   it('opened for the hotkeys pane: shows it and focuses its first row', async () => {
     setOsForTesting('linux');
     core();
-    (window as unknown as Record<string, unknown>).__NEXUS_AUX_PANE__ = 'hotkeys';
+    (window as unknown as Record<string, unknown>).__JAFARI_TERMINAL_AUX_PANE__ = 'hotkeys';
     render(<SettingsWindow />);
     expect(tab('Клавиши')).toHaveAttribute('aria-selected', 'true');
     await waitFor(() =>
@@ -224,7 +224,7 @@ describe('settings window', () => {
     await userEvent.setup().click(comfortable);
     await waitFor(() => expect(c.settings().uiDensity).toBe('comfortable'));
     await waitFor(() => expect(document.documentElement.dataset.density).toBe('comfortable'));
-    expect(localStorage.getItem('nexus.uiDensity')).toBe('comfortable');
+    expect(localStorage.getItem('jafari-terminal.uiDensity')).toBe('comfortable');
   });
 
   it('«Заголовок окна»: Windows and Linux switch the open windows at once', async () => {

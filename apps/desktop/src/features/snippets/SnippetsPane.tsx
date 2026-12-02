@@ -16,7 +16,7 @@ import {
   TextCursorInput,
   X,
 } from 'lucide-react';
-import type { Snippet } from '@jafari-nexus/shared-types';
+import type { Snippet } from '@jafari-terminal/shared-types';
 
 import {
   belowElement,

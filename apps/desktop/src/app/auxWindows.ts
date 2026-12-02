@@ -22,9 +22,9 @@ export function windowRole(label: string): WindowRole {
 }
 
 /** Must match `AUX_PANE_EVENT` in src-tauri/src/window.rs. */
-export const AUX_PANE_EVENT = 'nexus://aux-pane';
+export const AUX_PANE_EVENT = 'jafari-terminal://aux-pane';
 /** Must match `AUX_PANE_GLOBAL` in src-tauri/src/window.rs. */
-const AUX_PANE_GLOBAL = '__NEXUS_AUX_PANE__';
+const AUX_PANE_GLOBAL = '__JAFARI_TERMINAL_AUX_PANE__';
 
 /**
  * Brings the window forward, opening it if needed; `pane` is the Settings

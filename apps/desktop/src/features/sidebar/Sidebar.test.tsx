@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ConnectionGroup } from '@jafari-nexus/shared-types';
+import type { ConnectionGroup } from '@jafari-terminal/shared-types';
 
 import { useGroups } from '../../stores/groups';
 import { useLayout } from '../../stores/layout';
@@ -247,9 +247,9 @@ describe('Sidebar', () => {
     act(() => first.tree.focus());
     fireEvent.keyDown(first.tree, { key: 'ArrowLeft' });
     expect(first.item('Production')).toHaveAttribute('aria-expanded', 'false');
-    expect(JSON.parse(localStorage.getItem('nexus.sidebar.closedNodes') ?? '[]')).toEqual([
-      'group:prod',
-    ]);
+    expect(JSON.parse(localStorage.getItem('jafari-terminal.sidebar.closedNodes') ?? '[]')).toEqual(
+      ['group:prod'],
+    );
     // Storage that throws: the sidebar still works.
     const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('denied');

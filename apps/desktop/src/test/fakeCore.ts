@@ -1,5 +1,5 @@
 import { mockIPC } from '@tauri-apps/api/mocks';
-import type { ConnectionGroup, GroupInput, Settings } from '@jafari-nexus/shared-types';
+import type { ConnectionGroup, GroupInput, Settings } from '@jafari-terminal/shared-types';
 
 /**
  * In-memory stand-in for the Rust core, enforcing the same rules the UI

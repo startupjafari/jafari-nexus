@@ -7,7 +7,7 @@ import {
   SquareTerminal,
   type LucideIcon,
 } from 'lucide-react';
-import type { Settings, Theme, UiDensity, WindowChrome } from '@jafari-nexus/shared-types';
+import type { Settings, Theme, UiDensity, WindowChrome } from '@jafari-terminal/shared-types';
 
 import { SYSTEM_ACCENT_LABEL, systemAccentHint } from '../../app/accent';
 import { RUN_IN_BACKGROUND_LABEL, runInBackgroundHint } from '../../app/background';
@@ -108,7 +108,10 @@ export function SettingsPane({ id, settings }: { id: SettingsPaneId; settings: S
     case 'general':
       return (
         <>
-          <Section title="Запуск и закрытие" subtitle="Что Nexus делает при открытии и закрытии">
+          <Section
+            title="Запуск и закрытие"
+            subtitle="Что Jafari Terminal делает при открытии и закрытии"
+          >
             <Toggle
               label="Восстанавливать вкладки и панели"
               hint="Локальные терминалы запускаются заново; SSH-панели ждут нажатия «Подключить»"
@@ -128,7 +131,7 @@ export function SettingsPane({ id, settings }: { id: SettingsPaneId; settings: S
               onChange={(runInBackground) => apply({ runInBackground })}
             />
           </Section>
-          <Section title="Уведомления" subtitle="Когда окно Nexus в фоне">
+          <Section title="Уведомления" subtitle="Когда окно Jafari Terminal в фоне">
             <Toggle
               label="Системные уведомления"
               hint="Только пока окно не в фокусе: потеряно SSH-соединение, остановился туннель, закончилась долгая передача файлов или передача не удалась"

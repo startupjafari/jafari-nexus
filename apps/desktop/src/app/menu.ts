@@ -52,7 +52,7 @@ import { useMainWindows } from './windows';
  * Several windows. macOS has one menu bar for the app. Every main window
  * builds its own menu (its state: tabs, session, checks), and the window
  * that got the focus last sets its menu as the app's (`menuOwner`, from the
- * shell's `nexus://main-focused`): so the menu bar always acts on the main
+ * shell's `jafari-terminal://main-focused`): so the menu bar always acts on the main
  * window in front, and stays on it while Settings is in front. A menu item
  * reaches only the window that made it (Tauri routes an item's events to the
  * creating WebView); a window that is not the owner ignores its own items as

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { TunnelProfile, TunnelStatus } from '@jafari-nexus/shared-types';
+import type { TunnelProfile, TunnelStatus } from '@jafari-terminal/shared-types';
 
 import { onTunnelChanged } from '../app/notices';
 import { api } from '../ipc/api';

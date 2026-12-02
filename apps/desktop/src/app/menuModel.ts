@@ -9,7 +9,7 @@ import { ACTIONS, chordsOf, type ActionDef } from './shortcuts';
  * commands with the same chords.
  *
  * Layout (Apple HIG «The menu bar», GNOME HIG «Menus»):
- * - macOS: Jafari Nexus · Файл · Правка · Вид · Сессия · Окно · Справка. The
+ * - macOS: Jafari Terminal · Файл · Правка · Вид · Сессия · Окно · Справка. The
  *   app menu holds About, Settings…, Services, Hide/Hide Others/Show All and
  *   Quit; Edit's text commands are the system's own items (`role`), so text
  *   fields keep native undo, cut/copy/paste and select all.
@@ -94,7 +94,7 @@ export const IDLE_CONTEXT: MenuContext = {
   logging: false,
 };
 
-export const PRODUCT = 'Jafari Nexus';
+export const PRODUCT = 'Jafari Terminal';
 
 /** Whether a registry action can run in `ctx` (mirrors `runAction`'s checks). */
 export function isAvailable(id: string, ctx: MenuContext): boolean {

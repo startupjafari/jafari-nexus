@@ -78,7 +78,7 @@ UTF-8, resize, Ctrl+C, большой вывод, корректное заве�
 
 Прототип: `pty.local_bash_interactive` (UTF-8, resize 100×30, Ctrl+C, 2.2 MiB вывода,
 exit, завершение потока чтения) — PASS; `pty.naive_close_pitfall` — INFO (фиксирует
-проблему); `pty.hangup_close_no_leftovers` — PASS; стресс `NEXUS_PTY_REPEAT=100` —
+проблему); `pty.hangup_close_no_leftovers` — PASS; стресс `JAFARI_TERMINAL_PTY_REPEAT=100` —
 100/100. Обязательный тест Phase 2: тот же стресс ×100 на продуктовом коде для bash,
 zsh (если есть), PowerShell и CMD.
 

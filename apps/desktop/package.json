@@ -1,5 +1,5 @@
 {
-  "name": "@jafari-nexus/desktop",
+  "name": "@jafari-terminal/desktop",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -18,8 +18,8 @@
   },
   "dependencies": {
     "@fontsource-variable/inter": "5.3.0",
-    "@jafari-nexus/design-system": "workspace:*",
-    "@jafari-nexus/shared-types": "workspace:*",
+    "@jafari-terminal/design-system": "workspace:*",
+    "@jafari-terminal/shared-types": "workspace:*",
     "@tauri-apps/api": "2.13.0",
     "@tauri-apps/plugin-notification": "2.4.0",
     "@xterm/addon-fit": "0.11.0",

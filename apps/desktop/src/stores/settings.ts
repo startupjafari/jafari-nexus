@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Settings } from '@jafari-nexus/shared-types';
+import type { Settings } from '@jafari-terminal/shared-types';
 
 import { api } from '../ipc/api';
 import { onCoreEvent } from '../ipc/events';

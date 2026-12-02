@@ -6,8 +6,8 @@
  * mistakes the payload for text.
  */
 
-export const SERVER_MIME = 'application/x-nexus-servers';
-export const GROUP_MIME = 'application/x-nexus-group';
+export const SERVER_MIME = 'application/x-jafari-terminal-servers';
+export const GROUP_MIME = 'application/x-jafari-terminal-group';
 
 type DragData = Pick<DataTransfer, 'setData' | 'effectAllowed'>;
 type DropData = Pick<DataTransfer, 'getData' | 'types'>;

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { FileEntry } from '@jafari-nexus/shared-types';
+import type { FileEntry } from '@jafari-terminal/shared-types';
 import {
   ArrowUp,
   CornerLeftUp,
@@ -36,7 +36,7 @@ import { toast } from '../../stores/toasts';
 import { ChmodDialog, NameDialog } from './FileDialogs';
 import { formatMode, formatSize, formatTime } from './format';
 
-const DRAG_TYPE = 'application/x-nexus-files';
+const DRAG_TYPE = 'application/x-jafari-terminal-files';
 
 /** Id of the `..` row: never a real path on either side. */
 const UP = '\u0000..';

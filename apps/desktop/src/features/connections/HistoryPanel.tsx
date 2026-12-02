@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { History, RotateCw, Trash2 } from 'lucide-react';
-import type { HistoryEntry } from '@jafari-nexus/shared-types';
+import type { HistoryEntry } from '@jafari-terminal/shared-types';
 
 import { confirmDestructive } from '../../app/confirm';
 import { Button } from '../../components/Button';

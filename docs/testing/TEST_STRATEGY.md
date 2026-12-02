@@ -1,4 +1,4 @@
-# Test Strategy — Jafari Nexus
+# Test Strategy — Jafari Terminal
 
 - Версия: 0.1 (Phase 0, 2026-11-30)
 

@@ -74,7 +74,7 @@ impl Pump {
         }
     }
 
-    /// Status text from Nexus itself (e.g. "reconnecting"), dimmed.
+    /// Status text from Jafari Terminal itself (e.g. "reconnecting"), dimmed.
     pub(crate) fn notice(&mut self, text: &str) {
         self.push(format!("\r\n\x1b[2m[{text}]\x1b[0m\r\n").as_bytes());
         self.flush();

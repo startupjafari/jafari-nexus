@@ -1,4 +1,4 @@
-import type { Theme, UiDensity } from '@jafari-nexus/shared-types';
+import type { Theme, UiDensity } from '@jafari-terminal/shared-types';
 
 import { startSystemAccent } from './accent';
 import { resolveTheme, THEME_CACHE_KEY } from './theme';
@@ -10,7 +10,7 @@ import { resolveTheme, THEME_CACHE_KEY } from './theme';
  * setup therefore does not open dark, and a comfortable one does not jump.
  */
 
-const DENSITY_CACHE_KEY = 'nexus.uiDensity';
+const DENSITY_CACHE_KEY = 'jafari-terminal.uiDensity';
 
 function read(key: string): string | null {
   try {

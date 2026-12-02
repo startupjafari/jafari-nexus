@@ -1,4 +1,4 @@
-import type { ConnectionGroup, SshProfile } from '@jafari-nexus/shared-types';
+import type { ConnectionGroup, SshProfile } from '@jafari-terminal/shared-types';
 
 import type { ServersScope } from '../../stores/ui';
 

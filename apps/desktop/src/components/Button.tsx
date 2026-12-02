@@ -4,7 +4,7 @@ import { Button as KitButton } from '../shared/ui/button';
 import { cn } from '../shared/lib/utils';
 
 /**
- * Nexus API over StudentHub's Button (`shared/ui/button`): the same look,
+ * Jafari Terminal API over StudentHub's Button (`shared/ui/button`): the same look,
  * focus ring and loading state everywhere. Variants map onto the kit's:
  * primary → default, secondary → outline, ghost → ghost, danger → destructive.
  * Sizes follow the desktop density tokens (`--control-*`, styles/desktop.css):

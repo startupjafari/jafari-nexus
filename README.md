@@ -1,4 +1,4 @@
-# Jafari Nexus
+# Jafari Terminal
 
 **Infrastructure Management Platform** — локальная платформа для терминалов, SSH, SFTP,
 SSH-туннелей и workspaces. Desktop (Tauri 2 + React) и CLI на одном Rust Core.
@@ -7,14 +7,14 @@ Local-first: без аккаунтов, облака и ИИ.
 > **Статус: Phases 0–10 реализованы, версия 0.1.0 не опубликована.** Локальные терминалы,
 > SSH (host keys, пароль/ключ/agent, jump host, переподключение, vault), вкладки/split/
 > workspaces, SFTP, SSH-туннели, палитра команд, snippets, broadcast, поиск, логи сессий,
-> история, горячие клавиши, диагностика подключений, Nexus CLI (`jafari`), Portable Mode и
+> история, горячие клавиши, диагностика подключений, Jafari Terminal CLI (`jafari`), Portable Mode и
 > инсталляторы — на общем Rust Core. Windows/macOS проверены только сборкой в CI.
 
 ## Установка и использование
 
 - [Установка, обновление, удаление, Portable Mode](docs/user/INSTALLATION.md)
 - [Руководство пользователя](docs/user/USER_GUIDE.md)
-- [Nexus CLI (`jafari`)](docs/user/CLI.md)
+- [Jafari Terminal CLI (`jafari`)](docs/user/CLI.md)
 - [Решение проблем](docs/user/TROUBLESHOOTING.md)
 
 ## Разработка
@@ -22,10 +22,10 @@ Local-first: без аккаунтов, облака и ИИ.
 ```bash
 source ~/.nvm/nvm.sh && nvm use   # Node 24
 pnpm install
-pnpm dev                          # Nexus Desktop в режиме разработки
+pnpm dev                          # Jafari Terminal Desktop в режиме разработки
 cargo test --workspace && pnpm -r test
 scripts/test-ssh-openssh.sh      # SSH против настоящего OpenSSH в Docker
-cargo run -p jafari-nexus-cli -- --help   # Nexus CLI
+cargo run -p jafari-terminal-cli -- --help   # Jafari Terminal CLI
 scripts/build-release.sh         # инсталляторы для текущей ОС (target/release/bundle)
 node scripts/version.mjs check   # одна версия во всех манифестах
 ```
@@ -34,7 +34,7 @@ node scripts/version.mjs check   # одна версия во всех мани�
 
 ## Документация
 
-- [Спецификация](JAFARI_NEXUS_SPEC_AND_CLAUDE_PROMPTS.md)
+- [Спецификация](JAFARI_TERMINAL_SPEC_AND_CLAUDE_PROMPTS.md)
 - [Архитектурный обзор](docs/architecture/OVERVIEW.md) и [ADR](docs/architecture/ADR/README.md)
 - [Toolchain](docs/development/TOOLCHAIN.md)
 - [Threat model](docs/security/THREAT_MODEL.md) и [аудит безопасности Phase 8](docs/security/SECURITY_AUDIT.md)

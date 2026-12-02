@@ -2,7 +2,7 @@
  * SFTP lives in a tab bound to an SSH session (no separate «Файлы» screen).
  * `openSftpTab` is the one way in: the tab bar, the server list, the palette.
  */
-import type { SessionInfo } from '@jafari-nexus/shared-types';
+import type { SessionInfo } from '@jafari-terminal/shared-types';
 
 import { useFiles } from '../../stores/files';
 import { useLayout } from '../../stores/layout';

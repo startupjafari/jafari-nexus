@@ -505,7 +505,7 @@ const SPECS: Spec[] = [
   },
   {
     id: 'quit',
-    label: 'Выйти из Jafari Nexus',
+    label: 'Выйти из Jafari Terminal',
     group: 'Окно',
     pc: null,
     linux: 'Ctrl+Shift+Q',

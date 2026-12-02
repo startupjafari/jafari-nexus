@@ -4,7 +4,7 @@ import type {
   FileEntry,
   SftpBrowser,
   TransferInfo,
-} from '@jafari-nexus/shared-types';
+} from '@jafari-terminal/shared-types';
 
 import { onTransferChanged } from '../app/notices';
 import { api } from '../ipc/api';
@@ -128,7 +128,7 @@ export function activeTransfers(
   );
 }
 
-const OPEN_KEY = 'nexus.sftp.transfersOpen';
+const OPEN_KEY = 'jafari-terminal.sftp.transfersOpen';
 
 function readTransfersOpen(): boolean {
   try {

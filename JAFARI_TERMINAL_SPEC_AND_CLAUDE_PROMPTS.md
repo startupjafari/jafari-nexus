@@ -1,11 +1,11 @@
-# Jafari Nexus --- спецификация и промпты для Claude Code
+# Jafari Terminal --- спецификация и промпты для Claude Code
 
 Версия 1.1. Продукт без ИИ. Desktop + CLI. Целевые ОС: Windows, Linux,
 macOS.
 
 ## 1. Видение
 
-Jafari Nexus --- полноценная локальная платформа управления IT-инфраструктурой для управления
+Jafari Terminal --- полноценная локальная платформа управления IT-инфраструктурой для управления
 локальными терминалами, SSH-серверами, SFTP, SSH-туннелями и множеством
 рабочих сессий. Цель --- современный, быстрый, безопасный и экономный по
 ресурсам инструмент, а не копия MobaXterm.
@@ -156,7 +156,7 @@ UI не управляет SSH-сокетами, секретами и проц�
 ## 5. Структура репозитория
 
 ``` text
-jafari-nexus/
+jafari-terminal/
 ├── apps/
 │   ├── desktop/
 │   │   ├── src/
@@ -182,7 +182,7 @@ jafari-nexus/
 │   ├── jafari-session/
 │   ├── jafari-ssh/
 │   ├── jafari-sftp/
-│   ├── jafari-nexus/
+│   ├── jafari-terminal/
 │   ├── jafari-pty/
 │   ├── jafari-tunnels/
 │   ├── jafari-storage/
@@ -352,7 +352,7 @@ Portable mode, installers, OS builds, versioning, update strategy,
 
 ``` text
 Ты — Senior Software Architect и Senior Rust/Desktop Engineer.
-Разработай Jafari Nexus согласно файлу JAFARI_NEXUS_SPEC_AND_CLAUDE_PROMPTS.md.
+Разработай Jafari Terminal согласно файлу JAFARI_TERMINAL_SPEC_AND_CLAUDE_PROMPTS.md.
 
 Это лёгкое кроссплатформенное desktop-приложение для локальных
 терминалов, SSH, SFTP, SSH tunnels, управления серверами и Workspace.
@@ -369,7 +369,7 @@ Portable mode, installers, OS builds, versioning, update strategy,
 - Не создавать фиктивные кнопки и заглушки.
 
 ПРАВИЛА:
-1. Сначала прочитай JAFARI_NEXUS_SPEC_AND_CLAUDE_PROMPTS.md.
+1. Сначала прочитай JAFARI_TERMINAL_SPEC_AND_CLAUDE_PROMPTS.md.
 2. Изучи существующий репозиторий и его состояние.
 3. Не удаляй и не переписывай существующий код без обоснования.
 4. Начни с Phase 0 — Repository Audit & Technical Design.
@@ -537,23 +537,23 @@ portable, конфигурации, секреты, CLI и Windows/Linux/macOS.
 
 ## 12. Бренд и позиционирование
 
-**JAFARI NEXUS**  
+**JAFARI TERMINAL**  
 **Infrastructure Management Platform**  
 *One Platform. Total Infrastructure Control.*
 
-Jafari Nexus — основной бренд полноценной платформы управления
+Jafari Terminal — основной бренд полноценной платформы управления
 IT-инфраструктурой. Продукт не должен позиционироваться только как SSH-
 или terminal-клиент: терминал — один из ключевых модулей платформы.
 
 ### Архитектура названий продукта
 
-- **Jafari Nexus** — основной продукт и бренд платформы.
-- **Nexus Desktop** — графическое desktop-приложение.
-- **Nexus CLI** — командный интерфейс.
-- **Nexus Core** — общее системное ядро, используемое Desktop и CLI.
-- **Nexus Terminal** — модуль локальных и удалённых терминальных сессий.
-- **Nexus Connect** — модуль управления подключениями и SSH-профилями.
-- **Nexus Transfer** — модуль SFTP и файловых передач.
+- **Jafari Terminal** — основной продукт и бренд платформы.
+- **Jafari Terminal Desktop** — графическое desktop-приложение.
+- **Jafari Terminal CLI** — командный интерфейс.
+- **Jafari Terminal Core** — общее системное ядро, используемое Desktop и CLI.
+- **Jafari Terminal** — модуль локальных и удалённых терминальных сессий.
+- **Jafari Terminal Connect** — модуль управления подключениями и SSH-профилями.
+- **Jafari Terminal Transfer** — модуль SFTP и файловых передач.
 
 Это продуктовая номенклатура и направление брендинга, а не требование
 создавать отдельные приложения или бинарные файлы для каждого модуля.
@@ -572,7 +572,7 @@ IT-инфраструктурой. Продукт не должен позици
   читаемостью в терминале и таблицах.
 
 Не копировать визуальный стиль MobaXterm, Grafana или других продуктов.
-Создать самостоятельную дизайн-систему Jafari Nexus.
+Создать самостоятельную дизайн-систему Jafari Terminal.
 
 ### Конкурентная стратегия
 

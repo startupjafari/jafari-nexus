@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { Globe, Loader2, Play } from 'lucide-react';
-import type { SplitDirection } from '@jafari-nexus/shared-types';
+import type { SplitDirection } from '@jafari-terminal/shared-types';
 
 import { runAction } from '../../app/actions';
 import {

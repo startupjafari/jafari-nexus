@@ -78,7 +78,7 @@ pub async fn list(core: &Core, paths: &Paths, as_json: bool) -> Result<u8, CliEr
             .await
             .is_err()
     {
-        eprintln!("(Nexus Desktop is not running: states are not shown)");
+        eprintln!("(Jafari Terminal Desktop is not running: states are not shown)");
     }
     output::tunnels_table(core, &all, &states).await?;
     Ok(exit::OK)
@@ -130,7 +130,7 @@ pub async fn start(
                     match st {
                         Some(s) if s.state == TunnelState::Running => {
                             println!(
-                                "Tunnel {:?} is running in Nexus Desktop on {}.",
+                                "Tunnel {:?} is running in Jafari Terminal Desktop on {}.",
                                 t.name,
                                 s.listening.unwrap_or_default()
                             );
@@ -143,7 +143,7 @@ pub async fn start(
                             return Err(CliError::new(
                                 e.code,
                                 format!(
-                                    "{} — start it from Nexus Desktop, or here with --foreground \
+                                    "{} — start it from Jafari Terminal Desktop, or here with --foreground \
                                      to answer questions",
                                     e.message
                                 ),
@@ -158,7 +158,9 @@ pub async fn start(
                 ));
             }
             Err(ControlError::NotRunning) => {
-                eprintln!("Nexus Desktop is not running: the tunnel runs here until Ctrl+C.");
+                eprintln!(
+                    "Jafari Terminal Desktop is not running: the tunnel runs here until Ctrl+C."
+                );
             }
             Err(e) => return Err(e.into()),
         }

@@ -13,7 +13,7 @@ import {
   useSnippetsPane,
 } from './paneStore';
 
-const KEY = 'nexus.snippetsPane';
+const KEY = 'jafari-terminal.snippetsPane';
 const saved = () => JSON.parse(localStorage.getItem(KEY) ?? 'null');
 
 beforeEach(() => {

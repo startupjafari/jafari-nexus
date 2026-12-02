@@ -12,7 +12,7 @@ import type {
   SplitDirection,
   TabLayout,
   WorkspaceLayout,
-} from '@jafari-nexus/shared-types';
+} from '@jafari-terminal/shared-types';
 
 export type PaneId = string;
 

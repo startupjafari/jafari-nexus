@@ -332,7 +332,7 @@ function TabStrip({ inTitleBar }: { inTitleBar: boolean }) {
   // While one of our tabs is dragged: did the pointer leave the window?
   const dragOut = useRef<ReturnType<typeof watchDragOut> | null>(null);
   useEffect(() => () => dragOut.current?.stop(), []);
-  /** A tab of another Nexus window is dragged over this tab bar: accept it. */
+  /** A tab of another Jafari Terminal window is dragged over this tab bar: accept it. */
   const acceptForeign = (e: DragEvent) => {
     if (dragging || !carriesTab(e.dataTransfer)) return false;
     e.preventDefault();
@@ -389,7 +389,7 @@ function TabStrip({ inTitleBar }: { inTitleBar: boolean }) {
               onDragStart={(e) => {
                 setDragging(tab.id);
                 e.dataTransfer.effectAllowed = 'move';
-                // Our own type: other Nexus windows take the tab, other apps
+                // Our own type: other Jafari Terminal windows take the tab, other apps
                 // ignore it (no text of it lands in an editor).
                 e.dataTransfer.setData(TAB_DRAG_TYPE, tabDragData(tab.id));
                 dragOut.current?.stop();
@@ -414,7 +414,7 @@ function TabStrip({ inTitleBar }: { inTitleBar: boolean }) {
                 dragOut.current = null;
                 setDragging(null);
                 // Nothing took it and it ended outside: a window of its own,
-                // under the pointer. Dropped on another Nexus tab bar, that
+                // under the pointer. Dropped on another Jafari Terminal tab bar, that
                 // window asks for it instead (dropEffect is then «move»).
                 if (
                   e.dataTransfer.dropEffect === 'none' &&

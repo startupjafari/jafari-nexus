@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Real-window benchmark of Nexus Desktop (Phase 8, TEST_STRATEGY §5).
+# Real-window benchmark of Jafari Terminal Desktop (Phase 8, TEST_STRATEGY §5).
 # Linux/X11 (WSLg: GDK_BACKEND=x11). Needs the OpenSSH fixture
-# (scripts/ssh-fixture.sh up) and a release build (target/release/jafari-nexus).
+# (scripts/ssh-fixture.sh up) and a release build (target/release/jafari-terminal).
 #
 #   [RENDERER=auto|webgl|dom] tests/performance/bench-window.sh <N> [out.json]
 #
@@ -23,18 +23,18 @@ case "$N" in 1) WS=01 ;; 5) WS=05 ;; 10) WS=10 ;; 30) WS=30 ;; *) echo "N must b
 
 # shellcheck disable=SC1091
 source target/ssh-fixture/env
-BIN=target/release/jafari-nexus
+BIN=target/release/jafari-terminal
 XD=tests/manual/xdrive.py
 WORK="$(mktemp -d)"
-trap 'pkill -x jafari-nexus 2>/dev/null || true; rm -rf "$WORK"' EXIT
+trap 'pkill -x jafari-terminal 2>/dev/null || true; rm -rf "$WORK"' EXIT
 
 # Seeded home (profile with agent auth, host key, workspaces).
-ssh-keyscan -p "$NEXUS_SSH_ADDR_PORT" -t ed25519,ecdsa,rsa "$NEXUS_SSH_ADDR_HOST" >"$WORK/keyscan" 2>/dev/null
+ssh-keyscan -p "$JAFARI_TERMINAL_SSH_ADDR_PORT" -t ed25519,ecdsa,rsa "$JAFARI_TERMINAL_SSH_ADDR_HOST" >"$WORK/keyscan" 2>/dev/null
 cargo run -q --release -p jafari-core --example seed_bench -- \
-  "$WORK/home" "$NEXUS_SSH_ADDR_HOST" "$NEXUS_SSH_ADDR_PORT" "$NEXUS_SSH_USER" "$WORK/keyscan" \
+  "$WORK/home" "$JAFARI_TERMINAL_SSH_ADDR_HOST" "$JAFARI_TERMINAL_SSH_ADDR_PORT" "$JAFARI_TERMINAL_SSH_USER" "$WORK/keyscan" \
   "${RENDERER:-auto}" >/dev/null
 
-pgrep -x jafari-nexus >/dev/null && { echo "another jafari-nexus is running; close it first" >&2; exit 1; }
+pgrep -x jafari-terminal >/dev/null && { echo "another jafari-terminal is running; close it first" >&2; exit 1; }
 
 app_pids() { local root=$1; echo "$root"; for c in $(cat /proc/"$root"/task/*/children 2>/dev/null); do app_pids "$c"; done; }
 pss_mib() { # PSS of the app and its WebKit processes, excluding shells (none here: SSH only)
@@ -47,14 +47,14 @@ cpu_ticks() { local t=0; for p in $(app_pids "$1"); do
 cpu_pct() { # average CPU % of one core over $2 seconds
   local a b; a=$(cpu_ticks "$1"); sleep "$2"; b=$(cpu_ticks "$1")
   echo "scale=2; ($b-$a)*100/($(getconf CLK_TCK)*$2)" | bc; }
-conns() { ss -Htn state established "( dport = :$NEXUS_SSH_ADDR_PORT )" 2>/dev/null | wc -l; }
+conns() { ss -Htn state established "( dport = :$JAFARI_TERMINAL_SSH_ADDR_PORT )" 2>/dev/null | wc -l; }
 
 T0=$(date +%s.%N)
-JAFARI_NEXUS_HOME="$WORK/home" JAFARI_NEXUS_NO_KEYCHAIN=1 GDK_BACKEND=x11 "$BIN" >/dev/null 2>&1 &
+JAFARI_TERMINAL_HOME="$WORK/home" JAFARI_TERMINAL_NO_KEYCHAIN=1 GDK_BACKEND=x11 "$BIN" >/dev/null 2>&1 &
 PID=$!
-for _ in $(seq 200); do grep -qs "ui ready" "$WORK"/home/logs/nexus*.log && break; sleep 0.05; done
-READY_LINE=$(grep -h "ui ready" "$WORK"/home/logs/nexus*.log | head -1)
-START_LINE=$(grep -h "Jafari Nexus starting" "$WORK"/home/logs/nexus*.log | head -1)
+for _ in $(seq 200); do grep -qs "ui ready" "$WORK"/home/logs/jafari-terminal*.log && break; sleep 0.05; done
+READY_LINE=$(grep -h "ui ready" "$WORK"/home/logs/jafari-terminal*.log | head -1)
+START_LINE=$(grep -h "Jafari Terminal starting" "$WORK"/home/logs/jafari-terminal*.log | head -1)
 COLD_MS=$(python3 -c "
 import sys,datetime
 ts='$READY_LINE'.split()[0].rstrip('Z')[:26]
@@ -89,15 +89,15 @@ VISITED_PSS=$(pss_mib $PID); VISITED_CPU=$(cpu_pct $PID 30)
 
 # Intensive output in the active tab: ~14.9 MB through SSH → xterm. The shell
 # on the server times it (the time includes waiting for our flow control).
-docker exec "$NEXUS_SSH_BASTION_CONTAINER" rm -f /tmp/nx-flood.txt
+docker exec "$JAFARI_TERMINAL_SSH_BASTION_CONTAINER" rm -f /tmp/nx-flood.txt
 $XD type "clear; TIMEFORMAT=%R; { time seq 1 2000000; } 2>/tmp/nx-flood.txt\n"
 PEAK=$VISITED_PSS
 for _ in $(seq 1200); do
   p=$(pss_mib $PID); PEAK=$(echo "if ($p > $PEAK) $p else $PEAK" | bc)
-  docker exec "$NEXUS_SSH_BASTION_CONTAINER" test -s /tmp/nx-flood.txt && break
+  docker exec "$JAFARI_TERMINAL_SSH_BASTION_CONTAINER" test -s /tmp/nx-flood.txt && break
   sleep 0.25
 done
-FLOOD_S=$(docker exec "$NEXUS_SSH_BASTION_CONTAINER" cat /tmp/nx-flood.txt | tr -d '\r\n')
+FLOOD_S=$(docker exec "$JAFARI_TERMINAL_SSH_BASTION_CONTAINER" cat /tmp/nx-flood.txt | tr -d '\r\n')
 $XD shot "$WORK/flood.png" >/dev/null 2>&1 || true
 [ -n "$OUT" ] && cp "$WORK/flood.png" "${OUT%.json}.png" 2>/dev/null || true
 sleep 5
@@ -109,7 +109,7 @@ sleep 1
 LEFT_PROCS=$(pgrep -f "$WORK/home" | wc -l || true)
 LEFT_CONNS=$(conns)
 
-GL=$( (grep -ho "WebGL renderer: .*" "$WORK"/home/logs/nexus*.log || echo "not probed") | head -1 | sed 's/"/\x27/g; s/\\//g')
+GL=$( (grep -ho "WebGL renderer: .*" "$WORK"/home/logs/jafari-terminal*.log || echo "not probed") | head -1 | sed 's/"/\x27/g; s/\\//g')
 RESULT=$(cat <<EOF
 {"sessions": $N, "renderer": "${RENDERER:-auto}", "gl": "$GL", "connected": $CONNECTED, "cold_start_ms": $COLD_MS, "to_core_log_ms": $CORE_MS, "nav_to_ready_ms": $NAV_MS,
  "idle_pss_mib": $IDLE_PSS, "idle_cpu_pct": $IDLE_CPU,

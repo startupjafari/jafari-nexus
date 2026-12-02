@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Download, FolderOpen, ShieldCheck, Trash2 } from 'lucide-react';
-import type { KnownHost } from '@jafari-nexus/shared-types';
+import type { KnownHost } from '@jafari-terminal/shared-types';
 
 import { confirmDestructive } from '../../app/confirm';
 import type { CtxItem } from '../../app/contextMenu';

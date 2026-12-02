@@ -5,7 +5,7 @@ import type {
   TunnelState,
   TunnelStatus,
   TunnelType,
-} from '@jafari-nexus/shared-types';
+} from '@jafari-terminal/shared-types';
 
 import { Button } from '../../components/Button';
 import { DataTable, type DataTableColumn } from '../../components/DataTable';

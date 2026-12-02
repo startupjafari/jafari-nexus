@@ -1,7 +1,7 @@
 import { Channel } from '@tauri-apps/api/core';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow';
-import type { SessionInfo, TabLayout } from '@jafari-nexus/shared-types';
+import type { SessionInfo, TabLayout } from '@jafari-terminal/shared-types';
 import { create } from 'zustand';
 
 import { reportToCore } from '../boot';
@@ -44,18 +44,18 @@ import { APP_NAME } from './windowTitle';
  */
 
 /** Must match `MAIN_WINDOWS_EVENT` in main_windows.rs. */
-export const MAIN_WINDOWS_EVENT = 'nexus://main-windows';
+export const MAIN_WINDOWS_EVENT = 'jafari-terminal://main-windows';
 /** Must match `MAIN_FOCUSED_EVENT` in main_windows.rs. */
-export const MAIN_FOCUSED_EVENT = 'nexus://main-focused';
+export const MAIN_FOCUSED_EVENT = 'jafari-terminal://main-focused';
 /** Must match `TAB_INCOMING_EVENT` in main_windows.rs. */
-export const TAB_INCOMING_EVENT = 'nexus://tab-incoming';
+export const TAB_INCOMING_EVENT = 'jafari-terminal://tab-incoming';
 /** Window to window: «move your tab `tab` to me» (a tab dropped on my tab bar). */
-export const TAB_MOVE_REQUEST_EVENT = 'nexus://tab-move-request';
+export const TAB_MOVE_REQUEST_EVENT = 'jafari-terminal://tab-move-request';
 /**
- * Drag data of a tab. Only Nexus windows read it: a tab dropped on another
+ * Drag data of a tab. Only Jafari Terminal windows read it: a tab dropped on another
  * application is not text there.
  */
-export const TAB_DRAG_TYPE = 'application/x-nexus-tab';
+export const TAB_DRAG_TYPE = 'application/x-jafari-terminal-tab';
 
 /** This window's label (`main`, `main-2`…); `main` outside Tauri. */
 export function currentLabel(): string {
@@ -425,7 +425,7 @@ export function tabDragData(tabId: string): string {
   return JSON.stringify({ window: currentLabel(), tab: tabId } satisfies DraggedTab);
 }
 
-/** A tab dragged from another Nexus window (readable on `drop` only). */
+/** A tab dragged from another Jafari Terminal window (readable on `drop` only). */
 export function draggedTab(data: DataTransfer | null): DraggedTab | null {
   try {
     const raw = data?.getData(TAB_DRAG_TYPE);
@@ -439,7 +439,7 @@ export function draggedTab(data: DataTransfer | null): DraggedTab | null {
   }
 }
 
-/** A Nexus tab is being dragged over (types are readable during `dragover`). */
+/** A Jafari Terminal tab is being dragged over (types are readable during `dragover`). */
 export function carriesTab(data: DataTransfer | null): boolean {
   return !!data && Array.from(data.types).includes(TAB_DRAG_TYPE);
 }

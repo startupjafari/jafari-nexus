@@ -117,10 +117,10 @@ describe('data table model', () => {
   });
 
   it('reads back only well-formed saved views', () => {
-    localStorage.setItem('nexus.table.x', '{oops');
+    localStorage.setItem('jafari-terminal.table.x', '{oops');
     expect(loadTableView('x')).toEqual({});
     localStorage.setItem(
-      'nexus.table.x',
+      'jafari-terminal.table.x',
       JSON.stringify({ widths: { a: 10, b: 'wide' }, hidden: ['c', 1], sort: { column: 'a' } }),
     );
     expect(loadTableView('x')).toEqual({ widths: { a: 10 }, hidden: ['c'] });
@@ -335,12 +335,14 @@ describe('DataTable', () => {
     fireEvent.pointerMove(handle, { clientX: 160, pointerId: 1 });
     expect(header('Размер').style.flex).toBe('0 0 140px');
     // Not saved mid-drag.
-    expect(localStorage.getItem('nexus.table.t1')).toBeNull();
+    expect(localStorage.getItem('jafari-terminal.table.t1')).toBeNull();
     fireEvent.pointerMove(handle, { clientX: -500, pointerId: 1 });
     expect(header('Размер').style.flex).toBe('0 0 40px');
     fireEvent.pointerMove(handle, { clientX: 130, pointerId: 1 });
     fireEvent.pointerUp(handle, { clientX: 130, pointerId: 1 });
-    expect(JSON.parse(localStorage.getItem('nexus.table.t1')!).widths).toEqual({ size: 110 });
+    expect(JSON.parse(localStorage.getItem('jafari-terminal.table.t1')!).widths).toEqual({
+      size: 110,
+    });
     // The click that ends the drag does not sort.
     fireEvent.click(handle);
     expect(header('Размер')).not.toHaveAttribute('aria-sort');
@@ -353,7 +355,7 @@ describe('DataTable', () => {
     // Double-click on the edge: fit the content (no layout in jsdom → default width).
     fireEvent.doubleClick(header('Размер').querySelector('[data-dt-resize]')!);
     expect(header('Размер').style.flex).toBe('0 0 80px');
-    expect(JSON.parse(localStorage.getItem('nexus.table.t1')!).widths).toEqual({});
+    expect(JSON.parse(localStorage.getItem('jafari-terminal.table.t1')!).widths).toEqual({});
   });
 
   it('a sized grow column stops growing', () => {
@@ -368,7 +370,7 @@ describe('DataTable', () => {
 
   it('restores widths, hidden columns and the sort per tableId', () => {
     localStorage.setItem(
-      'nexus.table.t3',
+      'jafari-terminal.table.t3',
       JSON.stringify({
         widths: { name: 300 },
         hidden: ['kind'],
@@ -428,7 +430,7 @@ describe('DataTable', () => {
     );
     chooseMenuItem('Сбросить ширину колонок');
     await vi.waitFor(() => expect(header('Размер').style.flex).toBe('0 0 80px'));
-    expect(JSON.parse(localStorage.getItem('nexus.table.t4')!)).toMatchObject({
+    expect(JSON.parse(localStorage.getItem('jafari-terminal.table.t4')!)).toMatchObject({
       widths: {},
       hidden: ['kind'],
     });

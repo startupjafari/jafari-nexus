@@ -115,7 +115,7 @@ export interface TableView {
   sort: DataTableSort | null;
 }
 
-const storageKey = (tableId: string) => `nexus.table.${tableId}`;
+const storageKey = (tableId: string) => `jafari-terminal.table.${tableId}`;
 
 function isSort(v: unknown): v is DataTableSort {
   if (!v || typeof v !== 'object') return false;

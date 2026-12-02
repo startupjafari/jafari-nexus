@@ -13,7 +13,7 @@ import {
 
 describe('auxiliary windows', () => {
   afterEach(() => {
-    delete (window as unknown as Record<string, unknown>).__NEXUS_AUX_PANE__;
+    delete (window as unknown as Record<string, unknown>).__JAFARI_TERMINAL_AUX_PANE__;
     delete document.documentElement.dataset.theme;
   });
 
@@ -49,9 +49,9 @@ describe('auxiliary windows', () => {
 
   it('reads the pane the core set before the page ran', () => {
     expect(requestedPane()).toBeNull();
-    (window as unknown as Record<string, unknown>).__NEXUS_AUX_PANE__ = 'security';
+    (window as unknown as Record<string, unknown>).__JAFARI_TERMINAL_AUX_PANE__ = 'security';
     expect(requestedPane()).toBe('security');
-    (window as unknown as Record<string, unknown>).__NEXUS_AUX_PANE__ = 7;
+    (window as unknown as Record<string, unknown>).__JAFARI_TERMINAL_AUX_PANE__ = 7;
     expect(requestedPane()).toBeNull();
   });
 

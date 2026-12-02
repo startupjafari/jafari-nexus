@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { emit, listen } from '@tauri-apps/api/event';
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
-import type { Settings } from '@jafari-nexus/shared-types';
+import type { Settings } from '@jafari-terminal/shared-types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { useSettings } from '../stores/settings';
@@ -178,7 +178,7 @@ describe('close confirmation', () => {
     expect(within(dialog).getByText(/во всех окнах/)).toBeVisible();
     expect(shell.calls.some((c) => c.cmd === 'app_quit')).toBe(false);
     await act(async () => {
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Завершить Jafari Nexus' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Завершить Jafari Terminal' }));
     });
     expect(shell.calls.find((c) => c.cmd === 'app_quit')?.args).toEqual({ confirmed: true });
     // Quitting is not closing this one window.

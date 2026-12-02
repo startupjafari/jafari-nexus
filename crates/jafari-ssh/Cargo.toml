@@ -1,6 +1,6 @@
 [package]
 name = "jafari-ssh"
-description = "Nexus Connect SSH engine on russh: mandatory host key verification, auth (password, key, agent), PTY shells, keep-alive, jump hosts (ADR-0002, ADR-0003)."
+description = "Jafari Terminal Connect SSH engine on russh: mandatory host key verification, auth (password, key, agent), PTY shells, keep-alive, jump hosts (ADR-0002, ADR-0003)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

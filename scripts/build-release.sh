@@ -13,7 +13,7 @@ cd "$(dirname "$0")/.."
 node scripts/version.mjs check
 TRIPLE="$(rustc -vV | sed -n 's/^host: //p')"
 EXT=""; case "$TRIPLE" in *windows*) EXT=".exe" ;; esac
-cargo build --release --locked -p jafari-nexus-cli
+cargo build --release --locked -p jafari-terminal-cli
 mkdir -p apps/desktop/src-tauri/binaries
 cp "target/release/jafari$EXT" "apps/desktop/src-tauri/binaries/jafari-$TRIPLE$EXT"
 ARGS=(--config src-tauri/tauri.release.conf.json)
@@ -24,5 +24,5 @@ if [ -n "${1:-}" ]; then ARGS+=(--bundles "$1"); else
     *apple*) ARGS+=(--bundles app,dmg) ;;
   esac
 fi
-pnpm --filter @jafari-nexus/desktop tauri build "${ARGS[@]}"
+pnpm --filter @jafari-terminal/desktop tauri build "${ARGS[@]}"
 echo "Installers:"; find target/release/bundle -maxdepth 2 -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.exe' -o -name '*.msi' -o -name '*.dmg' \) -print

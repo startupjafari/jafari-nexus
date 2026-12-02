@@ -6,7 +6,7 @@
 
 ## Контекст
 
-Нужно выпускать Nexus Desktop и Nexus CLI для Windows, Linux и macOS, обновлять их без
+Нужно выпускать Jafari Terminal Desktop и Jafari Terminal CLI для Windows, Linux и macOS, обновлять их без
 потери данных, поддержать Portable Mode (флешка, общий компьютер — threat model T23) и
 при этом остаться local-first: без аккаунтов, облака и обязательной сети. Публиковать что-
 либо без разрешения владельца нельзя; подписи кода (сертификаты Windows/Apple) пока нет.
@@ -38,23 +38,23 @@
   владельца на сетевую функцию; добавлять его без них — заглушка.
 - **Данные переживают обновление**: они лежат вне каталога программы. Схема SQLite
   мигрирует вперёд при первом запуске новой версии; **перед миграцией делается копия
-  базы** `nexus.sqlite.v<N>.bak` (реализовано в Phase 1); база новее программы не
+  базы** `jafari-terminal.sqlite.v<N>.bak` (реализовано в Phase 1); база новее программы не
   открывается (отказ вместо порчи данных при откате). CLI и Desktop одной версии; если
   версии разошлись, младший бинарь откажется открывать мигрированную базу.
 - Протокол CLI ↔ Desktop версионирован (`v: 1`); несовпадение — понятная ошибка.
 
 ### Portable Mode
-- Включается файлом `nexus-portable` рядом с исполняемым файлом. Все данные — в
-  `nexus-data/` там же: база, vault, логи сессий и приложения, хранилище WebView
-  (`nexus-data/webview`), геометрия окна (`nexus-data/data/window-state.json`,
+- Включается файлом `jafari-terminal-portable` рядом с исполняемым файлом. Все данные — в
+  `jafari-terminal-data/` там же: база, vault, логи сессий и приложения, хранилище WebView
+  (`jafari-terminal-data/webview`), геометрия окна (`jafari-terminal-data/data/window-state.json`,
   ADR-0018; плагин `window-state` при сохранении всё равно создаёт пустой каталог
-  конфигурации ОС — приложение удаляет его на выходе, если сам его создал). Порядок выбора каталога: `JAFARI_NEXUS_HOME` → Portable →
+  конфигурации ОС — приложение удаляет его на выходе, если сам его создал). Порядок выбора каталога: `JAFARI_TERMINAL_HOME` → Portable →
   каталоги ОС.
 - **OS keychain в Portable Mode не используется**: секреты сохраняются только в vault с
   мастер-паролем (Argon2id + XChaCha20-Poly1305), который лежит рядом с данными (T23).
 - CLI, положенный рядом, видит тот же каталог (общий `Paths::detect`).
-- Portable-архивы: Windows — zip из `jafari-nexus.exe`, `jafari.exe`, `nexus-portable`
-  (WebView2 должен быть в системе); Linux — AppImage + `nexus-portable` рядом с ним.
+- Portable-архивы: Windows — zip из `jafari-terminal.exe`, `jafari.exe`, `jafari-terminal-portable`
+  (WebView2 должен быть в системе); Linux — AppImage + `jafari-terminal-portable` рядом с ним.
 
 ### Подпись
 - Без сертификатов сборки не подписаны: Windows SmartScreen и macOS Gatekeeper будут

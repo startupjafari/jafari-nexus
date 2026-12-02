@@ -8,7 +8,7 @@
     "copyright": "© 2026 Jafari. All rights reserved.",
     "category": "DeveloperTool",
     "shortDescription": "Terminals, SSH, SFTP and tunnels on one local core",
-    "longDescription": "Jafari Nexus — local-first infrastructure management: terminals, SSH with mandatory host key verification, SFTP, SSH tunnels, workspaces and the `jafari` CLI on one Rust core. No accounts, no cloud, no AI.",
+    "longDescription": "Jafari Terminal — local-first infrastructure management: terminals, SSH with mandatory host key verification, SFTP, SSH tunnels, workspaces and the `jafari` CLI on one Rust core. No accounts, no cloud, no AI.",
     "linux": {
       "deb": {
         "section": "net"

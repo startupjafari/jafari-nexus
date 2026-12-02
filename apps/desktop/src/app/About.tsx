@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Copy } from 'lucide-react';
-import type { AppInfo } from '@jafari-nexus/shared-types';
+import type { AppInfo } from '@jafari-terminal/shared-types';
 import { create } from 'zustand';
 
 import { Button } from '../components/Button';
@@ -19,7 +19,7 @@ export function openAbout() {
   useAbout.setState({ open: true });
 }
 
-/** One line for bug reports: `Jafari Nexus 0.1.0 (linux x86_64, debug)`. */
+/** One line for bug reports: `Jafari Terminal 0.1.0 (linux x86_64, debug)`. */
 export function versionLine(info: AppInfo): string {
   const extra = [`${info.os} ${info.arch}`, info.debugBuild && 'debug', info.portable && 'portable']
     .filter(Boolean)

@@ -4,7 +4,7 @@ import type {
   SessionState,
   SshProfile,
   TunnelProfile,
-} from '@jafari-nexus/shared-types';
+} from '@jafari-terminal/shared-types';
 
 import { confirmDestructive } from '../../app/confirm';
 import type { CtxItem } from '../../app/contextMenu';

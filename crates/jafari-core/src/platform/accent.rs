@@ -19,7 +19,7 @@ use ts_rs::TS;
 
 /// Overrides the detection, for checking the UI on any desktop:
 /// `#rrggbb`, `#light,#dark`, or `none` (no accent).
-pub const SYSTEM_ACCENT_ENV: &str = "JAFARI_NEXUS_SYSTEM_ACCENT";
+pub const SYSTEM_ACCENT_ENV: &str = "JAFARI_TERMINAL_SYSTEM_ACCENT";
 
 /// How long one OS tool may run before it is killed.
 const TIMEOUT: Duration = Duration::from_millis(1500);

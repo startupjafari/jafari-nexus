@@ -10,7 +10,7 @@ import type { Os } from './platform';
  */
 
 /** Must match `QUIT_REQUESTED_EVENT` in src-tauri/src/tray.rs. */
-export const QUIT_REQUESTED_EVENT = 'nexus://quit-requested';
+export const QUIT_REQUESTED_EVENT = 'jafari-terminal://quit-requested';
 
 export const RUN_IN_BACKGROUND_LABEL = 'Работать в фоне, пока запущены туннели';
 
@@ -19,16 +19,16 @@ export function runInBackgroundHint(os: Os): string {
   const what = 'Закрытие окна не останавливает туннели';
   switch (os) {
     case 'windows':
-      return `${what}: Nexus остаётся значком в области уведомлений — оттуда можно открыть окно или выйти`;
+      return `${what}: Jafari Terminal остаётся значком в области уведомлений — оттуда можно открыть окно или выйти`;
     case 'macos':
-      return `${what}: Nexus остаётся в строке меню и в Dock — оттуда можно открыть окно или завершить Nexus`;
+      return `${what}: Jafari Terminal остаётся в строке меню и в Dock — оттуда можно открыть окно или завершить Jafari Terminal`;
     case 'linux':
-      return `${what}: Nexus остаётся значком на панели. В GNOME значок виден только с расширением AppIndicator; без значка окно закрывается как обычно`;
+      return `${what}: Jafari Terminal остаётся значком на панели. В GNOME значок виден только с расширением AppIndicator; без значка окно закрывается как обычно`;
   }
 }
 
 /**
- * «Выход» / «Завершить Jafari Nexus»: tells the shell that the close that
+ * «Выход» / «Завершить Jafari Terminal»: tells the shell that the close that
  * follows is a quit, so the last window does not go to the background — the
  * app ends and the tunnels stop. The session question still comes first
  * (CloseRequested → close guard). Outside Tauri a close is a quit anyway.

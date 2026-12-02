@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { FolderOpen } from 'lucide-react';
-import type { SshProfile, SshProfileInput } from '@jafari-nexus/shared-types';
+import type { SshProfile, SshProfileInput } from '@jafari-terminal/shared-types';
 
 import { Button } from '../../components/Button';
 import { Dialog, DialogActions } from '../../components/Dialog';

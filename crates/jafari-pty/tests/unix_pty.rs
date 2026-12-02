@@ -209,7 +209,7 @@ async fn unread_output_applies_backpressure_instead_of_buffering() {
     let (pty, t) = spawn(bash());
     let pid = pty.pid().unwrap();
     // Nobody reads: the shell must block on a full PTY, not run ahead.
-    t.send("yes nexus-backpressure | head -c 50000000; echo M8:done\n")
+    t.send("yes jafari-terminal-backpressure | head -c 50000000; echo M8:done\n")
         .await;
     tokio::time::sleep(Duration::from_millis(500)).await;
     let children =

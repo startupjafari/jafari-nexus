@@ -3,7 +3,7 @@
 
 fn main() {
     configure_webkit();
-    jafari_nexus_desktop::run();
+    jafari_terminal_desktop::run();
 }
 
 /// WebKitGTK's accelerated compositing over software GL (WSLg, machines

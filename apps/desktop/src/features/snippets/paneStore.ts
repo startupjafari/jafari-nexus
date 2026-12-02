@@ -16,7 +16,7 @@ export const PANE_WIDTH_DEFAULT = 300;
 /** Narrower windows get the pane over the terminal instead of beside it. */
 export const PANE_OVERLAY_BELOW = 1008;
 
-const STORAGE_KEY = 'nexus.snippetsPane';
+const STORAGE_KEY = 'jafari-terminal.snippetsPane';
 
 interface Saved {
   open: boolean;

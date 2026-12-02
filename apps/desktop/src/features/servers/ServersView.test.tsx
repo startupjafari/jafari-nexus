@@ -206,7 +206,7 @@ describe('ServersView', () => {
     fireEvent.dragStart(rowOf('db'), {
       dataTransfer: { setData: (t: string, v: string) => data.set(t, v), effectAllowed: 'all' },
     });
-    expect(JSON.parse(data.get('application/x-nexus-servers') ?? '[]')).toEqual(['db']);
+    expect(JSON.parse(data.get('application/x-jafari-terminal-servers') ?? '[]')).toEqual(['db']);
   });
 
   it('hides, shows and resizes the inspector', async () => {
@@ -220,7 +220,7 @@ describe('ServersView', () => {
     expect(edge).toHaveAttribute('aria-valuenow', '300');
     fireEvent.keyDown(edge, { key: 'ArrowLeft' });
     expect(edge).toHaveAttribute('aria-valuenow', '316');
-    expect(localStorage.getItem('nexus.inspector.width')).toBe('316');
+    expect(localStorage.getItem('jafari-terminal.inspector.width')).toBe('316');
     fireEvent.keyDown(edge, { key: 'End' });
     expect(edge).toHaveAttribute('aria-valuenow', '480');
   });

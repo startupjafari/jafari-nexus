@@ -19,9 +19,9 @@ use tauri_plugin_window_state::StateFlags;
 
 /// Asks a main window's UI to confirm closing it while sessions are live;
 /// payload `{ "sessions": n, "label": window }`. Must match `app/closeGuard.ts`.
-pub const CLOSE_REQUESTED_EVENT: &str = "nexus://close-requested";
+pub const CLOSE_REQUESTED_EVENT: &str = "jafari-terminal://close-requested";
 /// The UI got [`CLOSE_REQUESTED_EVENT`] and will answer (it is not hung).
-pub const CLOSE_ACK_EVENT: &str = "nexus://close-ack";
+pub const CLOSE_ACK_EVENT: &str = "jafari-terminal://close-ack";
 
 /// The window-state plugin's file, kept with our data rather than in the OS
 /// config directory: Portable Mode leaves nothing in the OS profile (T23).
@@ -182,11 +182,11 @@ pub struct WebviewDataDir(pub Option<PathBuf>);
 
 /// Asks an open auxiliary window to show a pane; payload: the pane id.
 /// Must match `AUX_PANE_EVENT` in `app/auxWindows.ts`.
-pub const AUX_PANE_EVENT: &str = "nexus://aux-pane";
+pub const AUX_PANE_EVENT: &str = "jafari-terminal://aux-pane";
 
 /// Global the page reads on start for the pane asked when the window was
 /// created. Must match `app/auxWindows.ts`.
-const AUX_PANE_GLOBAL: &str = "__NEXUS_AUX_PANE__";
+const AUX_PANE_GLOBAL: &str = "__JAFARI_TERMINAL_AUX_PANE__";
 
 /// Light and dark `--background` (styles/index.css): painted before the page.
 const BACKGROUND_DARK: Color = Color(0x0f, 0x11, 0x15, 0xff);

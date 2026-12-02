@@ -1,10 +1,10 @@
-import type { Theme } from '@jafari-nexus/shared-types';
+import type { Theme } from '@jafari-terminal/shared-types';
 
 /**
  * localStorage key of the last applied theme choice. main.tsx reads it before
  * the first render (app/appearance.ts) so a light setup does not open dark.
  */
-export const THEME_CACHE_KEY = 'nexus.theme';
+export const THEME_CACHE_KEY = 'jafari-terminal.theme';
 
 export function resolveTheme(theme: Theme, prefersDark: boolean): 'dark' | 'light' {
   if (theme === 'system') return prefersDark ? 'dark' : 'light';

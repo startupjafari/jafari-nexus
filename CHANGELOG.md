@@ -22,10 +22,10 @@
 - **Диагностика подключения** (DNS → TCP → SSH → ключ хоста → методы входа) и **отчёт
   диагностики** без секретов с маскированием хостов (Phase 8).
 - Настройка «Отрисовка терминала»: Авто / WebGL / DOM (Phase 8).
-- **Nexus CLI** `jafari`: `list`, `connect`, `diagnose`, `sessions`, `workspace list|open`,
+- **Jafari Terminal CLI** `jafari`: `list`, `connect`, `diagnose`, `sessions`, `workspace list|open`,
   `tunnel list|start|stop`, стабильные коды выхода; локальный канал CLI ↔ Desktop
   (Phase 9).
-- **Portable Mode** (файл `nexus-portable`), инсталляторы deb/rpm/AppImage, NSIS/MSI,
+- **Portable Mode** (файл `jafari-terminal-portable`), инсталляторы deb/rpm/AppImage, NSIS/MSI,
   app/dmg, единая версия, workflow сборки релиза (Phase 10).
 - **Несколько окон**: «Новое окно» (⌘N / Ctrl+Shift+N) и перенос вкладки терминала в новое
   или другое окно — меню вкладки или перетаскиванием — без перезапуска shell и SSH-сессий
@@ -81,6 +81,13 @@
 - **Таблицы**: сортировка, ширина столбцов, множественный выбор, поиск по буквам,
   контекстные меню; большие каталоги SFTP прокручиваются без задержек.
 
+### Изменено (переименование)
+- Продукт переименован из Jafari Nexus в **Jafari Terminal**: пакеты, бинарник
+  `jafari-terminal`, идентификатор `dev.jafari.terminal`, каталоги данных, файл базы
+  `jafari-terminal.sqlite`, Portable Mode (`jafari-terminal-portable` → `jafari-terminal-data/`),
+  переменные окружения `JAFARI_TERMINAL_*`, служба keychain. Миграции нет: данные, пароли
+  в keychain и настройки окна, сохранённые под старым именем, новая сборка не видит.
+
 ### Безопасность
 - Аудит IPC, секретов, путей, command injection, логов и зависимостей —
   [SECURITY_AUDIT](docs/security/SECURITY_AUDIT.md).
@@ -96,7 +103,7 @@
 - macOS: выход из Dock или при завершении сеанса не спрашивает про активные сессии; значок в
   строке меню цветной (нужен монохромный шаблон); своего меню Dock («Новое окно») нет.
 - Фоновый режим в GNOME требует расширения AppIndicator; без него закрытие окна завершает
-  Nexus, как раньше.
+  Jafari Terminal, как раньше.
 - Перетаскивание вкладки между окнами зависит от WebView (Windows, WebKitGTK, Wayland) —
   запасной путь: меню вкладки. Вкладки дополнительных окон при следующем запуске не
   восстанавливаются.

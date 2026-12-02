@@ -20,7 +20,7 @@ import { toast } from '../stores/toasts';
 import { setWindowTitle, useAuxWindowShell } from './auxShell';
 
 /** localStorage: the pane shown last (Apple HIG: reopen on the most recently viewed pane). */
-export const SETTINGS_PANE_KEY = 'nexus.settings.pane';
+export const SETTINGS_PANE_KEY = 'jafari-terminal.settings.pane';
 
 function storedPane(): SettingsPaneId {
   try {

@@ -33,7 +33,7 @@ export interface ConfirmRequest extends ConfirmActionOptions {
 export type ConfirmHandler = (req: ConfirmRequest) => boolean | Promise<boolean>;
 
 const CANCEL_LABEL = 'Отмена';
-const APP_NAME = 'Jafari Nexus';
+const APP_NAME = 'Jafari Terminal';
 
 let handler: ConfirmHandler | null = null;
 

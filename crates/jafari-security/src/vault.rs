@@ -16,7 +16,7 @@ use zeroize::Zeroizing;
 
 use crate::{SecretString, SecurityError, SecurityResult};
 
-const FORMAT: &str = "jafari-nexus-vault";
+const FORMAT: &str = "jafari-terminal-vault";
 const VERSION: u32 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

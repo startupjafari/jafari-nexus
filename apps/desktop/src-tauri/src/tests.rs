@@ -132,7 +132,7 @@ fn typescript_command_list_is_generated() {
 fn app_info_round_trip() {
     let (dir, _app, w) = app();
     let info = invoke(&w, "app_info", json!({})).unwrap();
-    assert_eq!(info["name"], "Jafari Nexus");
+    assert_eq!(info["name"], "Jafari Terminal");
     assert!(
         info["database"]
             .as_str()
@@ -823,13 +823,13 @@ fn second_launch_with_a_workspace_asks_this_instance_to_open_it() {
     let mut events = app.state::<Arc<Core>>().events().subscribe();
     let argv = |a: &[&str]| a.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
     // A plain second launch only focuses the window.
-    crate::on_second_instance(app.handle(), argv(&["jafari-nexus"]));
+    crate::on_second_instance(app.handle(), argv(&["jafari-terminal"]));
     // `args[0]` is the program, never an option.
     crate::on_second_instance(app.handle(), argv(&["--workspace", "x"]));
     assert!(events.try_recv().is_err(), "nothing to open");
     crate::on_second_instance(
         app.handle(),
-        argv(&["/opt/nexus/jafari-nexus", "--workspace", "w7"]),
+        argv(&["/opt/jafari-terminal/jafari-terminal", "--workspace", "w7"]),
     );
     assert_eq!(
         events.try_recv().unwrap(),

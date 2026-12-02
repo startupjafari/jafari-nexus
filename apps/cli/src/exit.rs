@@ -17,7 +17,7 @@ pub const CONNECTION: u8 = 4;
 pub const AUTH: u8 = 5;
 /// Host key unknown (not confirmed) or changed.
 pub const HOST_KEY: u8 = 6;
-/// The command needs a running Nexus Desktop.
+/// The command needs a running Jafari Terminal Desktop.
 pub const DESKTOP: u8 = 7;
 /// Interrupted with Ctrl+C.
 pub const INTERRUPTED: u8 = 130;
@@ -73,10 +73,13 @@ impl From<ControlError> for CliError {
         match e {
             ControlError::NotRunning => Self::new(
                 DESKTOP,
-                "Nexus Desktop is not running (this command needs it; start Nexus Desktop first)",
+                "Jafari Terminal Desktop is not running (this command needs it; start Jafari Terminal Desktop first)",
             ),
             ControlError::Remote(p) => Self::payload(&p),
-            ControlError::Io(m) => Self::new(FAILURE, format!("cannot talk to Nexus Desktop: {m}")),
+            ControlError::Io(m) => Self::new(
+                FAILURE,
+                format!("cannot talk to Jafari Terminal Desktop: {m}"),
+            ),
         }
     }
 }

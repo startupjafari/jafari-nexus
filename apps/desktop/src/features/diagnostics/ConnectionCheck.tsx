@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, CircleSlash, Stethoscope, XCircle } from 'lucide-react';
-import type { ProbeReport, ProbeStage, ProfileProbe } from '@jafari-nexus/shared-types';
+import type { ProbeReport, ProbeStage, ProfileProbe } from '@jafari-terminal/shared-types';
 
 import { Button } from '../../components/Button';
 import { api } from '../../ipc/api';

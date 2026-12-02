@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { TunnelInput, TunnelProfile, TunnelType } from '@jafari-nexus/shared-types';
+import type { TunnelInput, TunnelProfile, TunnelType } from '@jafari-terminal/shared-types';
 
 import { Button } from '../../components/Button';
 import { Choice } from '../../components/Choice';

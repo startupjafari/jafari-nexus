@@ -1,4 +1,4 @@
-//! Talking to Nexus Desktop: open a workspace in the running window, or
+//! Talking to Jafari Terminal Desktop: open a workspace in the running window, or
 //! start the Desktop with that workspace when it is not running.
 
 use std::path::PathBuf;
@@ -14,9 +14,9 @@ fn desktop_binary() -> Option<PathBuf> {
     let me = std::env::current_exe().ok()?;
     let dir = me.parent()?;
     let name = if cfg!(windows) {
-        "jafari-nexus.exe"
+        "jafari-terminal.exe"
     } else {
-        "jafari-nexus"
+        "jafari-terminal"
     };
     let p = dir.join(name);
     p.is_file().then_some(p)
@@ -25,14 +25,14 @@ fn desktop_binary() -> Option<PathBuf> {
 pub async fn open_workspace(paths: &Paths, id: &str, name: &str) -> Result<u8, CliError> {
     match control::request(paths, &ControlRequest::WorkspaceOpen { id: id.to_owned() }).await {
         Ok(_) => {
-            println!("Opened workspace {name:?} in Nexus Desktop.");
+            println!("Opened workspace {name:?} in Jafari Terminal Desktop.");
             Ok(exit::OK)
         }
         Err(ControlError::NotRunning) => {
             let Some(bin) = desktop_binary() else {
                 return Err(CliError::new(
                     exit::DESKTOP,
-                    "Nexus Desktop is not running and was not found next to `jafari`",
+                    "Jafari Terminal Desktop is not running and was not found next to `jafari`",
                 ));
             };
             std::process::Command::new(&bin)
@@ -52,13 +52,13 @@ pub async fn open_workspace(paths: &Paths, id: &str, name: &str) -> Result<u8, C
             for _ in 0..50 {
                 tokio::time::sleep(Duration::from_millis(200)).await;
                 if control::request(paths, &ControlRequest::Ping).await.is_ok() {
-                    println!("Started Nexus Desktop with workspace {name:?}.");
+                    println!("Started Jafari Terminal Desktop with workspace {name:?}.");
                     return Ok(exit::OK);
                 }
             }
             Err(CliError::new(
                 exit::DESKTOP,
-                "Nexus Desktop was started but did not answer within 10 s",
+                "Jafari Terminal Desktop was started but did not answer within 10 s",
             ))
         }
         Err(e) => Err(e.into()),

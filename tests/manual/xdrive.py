@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Minimal X11 driver for smoke-testing the real Nexus window on Linux.
+"""Minimal X11 driver for smoke-testing the real Jafari Terminal window on Linux.
 
 There is no WebDriver for WebKitGTK on the dev machine (webkit2gtk-driver is
 not installed), so this talks to the X server directly: it finds the window by
@@ -8,7 +8,7 @@ window as PNG. Only the Python standard library and libX11/libXtst are used.
 
 Run the app with GDK_BACKEND=x11 so its window is an X11 window.
 
-  xdrive.py shot OUT.png            capture the Nexus window
+  xdrive.py shot OUT.png            capture the Jafari Terminal window
   xdrive.py click X Y               click at window-relative coordinates
   xdrive.py type TEXT               type ASCII text (\\n = Enter)
   xdrive.py key NAME [MODS...]      press a key, e.g. "key c ctrl shift"
@@ -24,7 +24,7 @@ import sys
 import time
 import zlib
 
-TITLE = "Jafari Nexus"
+TITLE = "Jafari Terminal"
 
 x11 = ctypes.cdll.LoadLibrary("libX11.so.6")
 xtst = ctypes.cdll.LoadLibrary("libXtst.so.6")

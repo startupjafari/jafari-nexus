@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import type { Settings } from '@jafari-nexus/shared-types';
+import type { Settings } from '@jafari-terminal/shared-types';
 
 import { applyDensity, cachedTheme } from '../app/appearance';
 import { isMac } from '../app/platform';

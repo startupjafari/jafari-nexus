@@ -102,7 +102,7 @@ pub fn unique_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
 
 /// Temporary name a transfer writes to before the final rename.
 pub fn part_name(name: &str) -> String {
-    format!(".{name}.nexus-part")
+    format!(".{name}.jafari-terminal-part")
 }
 
 #[cfg(test)]

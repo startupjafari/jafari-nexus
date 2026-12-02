@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Snippet } from '@jafari-nexus/shared-types';
+import type { Snippet } from '@jafari-terminal/shared-types';
 
 import { EMPTY } from '../workspace/layout';
 import { useLayout } from '../../stores/layout';

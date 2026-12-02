@@ -1,4 +1,4 @@
-import type { TunnelProfile, TunnelStatus } from '@jafari-nexus/shared-types';
+import type { TunnelProfile, TunnelStatus } from '@jafari-terminal/shared-types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { notify } from '../app/notify';

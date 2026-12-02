@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { ConnectionGroup, GroupInput } from '@jafari-nexus/shared-types';
+import type { ConnectionGroup, GroupInput } from '@jafari-terminal/shared-types';
 
 import { api } from '../ipc/api';
 

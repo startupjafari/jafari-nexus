@@ -1,5 +1,5 @@
 //! The real `jafari` binary against a private data directory
-//! (`JAFARI_NEXUS_HOME`) and the in-process SSH server: commands, wrong
+//! (`JAFARI_TERMINAL_HOME`) and the in-process SSH server: commands, wrong
 //! arguments, missing profiles, connection and host-key failures, exit codes,
 //! and that no password travels through argv.
 
@@ -19,8 +19,8 @@ use jafari_ssh::testing::{HOST_KEY_1, TestServer};
 fn jafari(home: &Path, args: &[&str], stdin: Option<&str>) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_jafari"))
         .args(args)
-        .env("JAFARI_NEXUS_HOME", home)
-        .env("JAFARI_NEXUS_NO_KEYCHAIN", "1")
+        .env("JAFARI_TERMINAL_HOME", home)
+        .env("JAFARI_TERMINAL_NO_KEYCHAIN", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

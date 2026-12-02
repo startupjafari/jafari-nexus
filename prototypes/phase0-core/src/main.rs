@@ -1,4 +1,4 @@
-//! Phase 0 prototype for Jafari Nexus.
+//! Phase 0 prototype for Jafari Terminal.
 //!
 //! Throwaway code that answers one question: do the candidate core libraries
 //! (russh + russh-sftp, portable-pty, rusqlite, keyring-core) cover what the
@@ -62,14 +62,14 @@ impl Env {
         let var =
             |k: &str| std::env::var(k).map_err(|_| anyhow::anyhow!("missing env {k} (use run.sh)"));
         Ok(Self {
-            work: PathBuf::from(var("NEXUS_WORK")?),
-            addr: var("NEXUS_SSH_ADDR")?,
-            user: var("NEXUS_SSH_USER")?,
-            password: var("NEXUS_SSH_PASSWORD")?,
-            key_passphrase: var("NEXUS_KEY_PASSPHRASE")?,
-            bastion_container: var("NEXUS_BASTION_CONTAINER")?,
-            target_host: var("NEXUS_TARGET_HOST")?,
-            bastion_fingerprints: var("NEXUS_BASTION_FINGERPRINTS")?,
+            work: PathBuf::from(var("JAFARI_TERMINAL_WORK")?),
+            addr: var("JAFARI_TERMINAL_SSH_ADDR")?,
+            user: var("JAFARI_TERMINAL_SSH_USER")?,
+            password: var("JAFARI_TERMINAL_SSH_PASSWORD")?,
+            key_passphrase: var("JAFARI_TERMINAL_KEY_PASSPHRASE")?,
+            bastion_container: var("JAFARI_TERMINAL_BASTION_CONTAINER")?,
+            target_host: var("JAFARI_TERMINAL_TARGET_HOST")?,
+            bastion_fingerprints: var("JAFARI_TERMINAL_BASTION_FINGERPRINTS")?,
         })
     }
 }
@@ -127,7 +127,7 @@ pub fn rss_kib() -> (u64, u64) {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    if let Some(n) = std::env::var("NEXUS_PTY_REPEAT")
+    if let Some(n) = std::env::var("JAFARI_TERMINAL_PTY_REPEAT")
         .ok()
         .and_then(|v| v.parse().ok())
     {
@@ -136,7 +136,7 @@ async fn main() -> anyhow::Result<()> {
     }
     let env = Env::from_env()?;
     let (rss, _) = rss_kib();
-    println!("# Jafari Nexus phase 0 prototype — baseline RSS {rss} KiB");
+    println!("# Jafari Terminal phase 0 prototype — baseline RSS {rss} KiB");
 
     let mut report = Report::default();
     ssh::run(&env, &mut report).await;

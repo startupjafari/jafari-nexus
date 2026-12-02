@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SessionInfo } from '@jafari-nexus/shared-types';
+import type { SessionInfo } from '@jafari-terminal/shared-types';
 
 import { setConfirmHandlerForTesting } from '../../app/confirm';
 import { setCustomBindings } from '../../app/shortcuts';
@@ -323,14 +323,14 @@ describe('tab bar', () => {
     useMainWindows.setState({
       others: [
         { label: 'main-2', title: 'prod-db' },
-        { label: 'main-3', title: 'Jafari Nexus' },
+        { label: 'main-3', title: 'Jafari Terminal' },
       ],
     });
     setup();
     fireEvent.contextMenu(tabEl('B'));
     await waitFor(() => expect(menuLabels()).toContain('Переместить в окно ▸'));
     expect(menuLabels()).toEqual(
-      expect.arrayContaining(['  prod-db', '  Jafari Nexus', 'Переместить в новое окно']),
+      expect.arrayContaining(['  prod-db', '  Jafari Terminal', 'Переместить в новое окно']),
     );
     chooseMenuItem('Переместить в окно', 'prod-db');
     await waitFor(() =>

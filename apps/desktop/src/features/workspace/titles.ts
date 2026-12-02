@@ -1,4 +1,4 @@
-import type { PaneSpec } from '@jafari-nexus/shared-types';
+import type { PaneSpec } from '@jafari-terminal/shared-types';
 
 import { useProfiles } from '../../stores/profiles';
 import { sessionTitle, useSessions } from '../../stores/sessions';

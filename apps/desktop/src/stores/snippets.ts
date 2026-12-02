@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Snippet } from '@jafari-nexus/shared-types';
+import type { Snippet } from '@jafari-terminal/shared-types';
 
 import { api } from '../ipc/api';
 

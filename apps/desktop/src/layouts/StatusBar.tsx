@@ -5,7 +5,7 @@ import type {
   SessionState,
   TransferInfo,
   TransferState,
-} from '@jafari-nexus/shared-types';
+} from '@jafari-terminal/shared-types';
 
 import { showTransfers } from '../features/files/openSftp';
 import { activePane, activeTab, type LayoutState } from '../features/workspace/layout';

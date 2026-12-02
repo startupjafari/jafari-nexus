@@ -1,6 +1,6 @@
-import type { ErrorPayload } from '@jafari-nexus/shared-types';
+import type { ErrorPayload } from '@jafari-terminal/shared-types';
 
-/** Error returned by a Nexus command; `code` is the stable contract (ADR-0007). */
+/** Error returned by a Jafari Terminal command; `code` is the stable contract (ADR-0007). */
 export class IpcError extends Error {
   readonly code: string;
   readonly details?: Record<string, unknown>;

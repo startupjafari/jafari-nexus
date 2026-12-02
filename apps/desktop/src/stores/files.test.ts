@@ -1,4 +1,4 @@
-import type { TransferInfo } from '@jafari-nexus/shared-types';
+import type { TransferInfo } from '@jafari-terminal/shared-types';
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 

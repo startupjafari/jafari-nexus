@@ -1,6 +1,6 @@
 import { Minus, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { ShellSpec, TerminalRenderer, TerminalSettings } from '@jafari-nexus/shared-types';
+import type { ShellSpec, TerminalRenderer, TerminalSettings } from '@jafari-terminal/shared-types';
 
 import { TextInput } from '../../components/Field';
 import { ToggleSwitch } from '../../shared/ui/toggle-switch';

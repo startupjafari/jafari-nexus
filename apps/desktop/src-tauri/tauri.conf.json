@@ -1,9 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Jafari Nexus",
-  "mainBinaryName": "jafari-nexus",
+  "productName": "Jafari Terminal",
+  "mainBinaryName": "jafari-terminal",
   "version": "0.1.0",
-  "identifier": "dev.jafari.nexus",
+  "identifier": "dev.jafari.terminal",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5174",
@@ -15,7 +15,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Jafari Nexus",
+        "title": "Jafari Terminal",
         "width": 1280,
         "height": 800,
         "minWidth": 900,

@@ -483,7 +483,7 @@ pub async fn run(env: &Env, r: &mut Report) {
         let ch = h.channel_open_session().await?;
         ch.request_subsystem(true, "sftp").await?;
         let sftp = russh_sftp::client::SftpSession::new(ch.into_stream()).await?;
-        let path = "/home/tester/nexus-тест-🚀.bin";
+        let path = "/home/tester/jafari-terminal-тест-🚀.bin";
         let (_, hwm_before) = rss_kib();
 
         let mut rng = Xorshift(0x9e37_79b9_7f4a_7c15);
@@ -500,7 +500,7 @@ pub async fn run(env: &Env, r: &mut Report) {
         let up = t.elapsed();
 
         let meta = sftp.metadata(path).await?;
-        let listed = sftp.read_dir("/home/tester").await?.any(|e| e.file_name() == "nexus-тест-🚀.bin");
+        let listed = sftp.read_dir("/home/tester").await?.any(|e| e.file_name() == "jafari-terminal-тест-🚀.bin");
 
         let t = Instant::now();
         let mut f = sftp.open(path).await?;
@@ -520,7 +520,7 @@ pub async fn run(env: &Env, r: &mut Report) {
         sftp.rename(path, "/home/tester/renamed.bin").await?;
         sftp.remove_file("/home/tester/renamed.bin").await?;
         let missing = sftp.open("/home/tester/does-not-exist").await.is_err();
-        let forbidden = sftp.create("/etc/nexus-forbidden").await.is_err();
+        let forbidden = sftp.create("/etc/jafari-terminal-forbidden").await.is_err();
 
         let mib = SIZE as f64 / (1 << 20) as f64;
         let same = sent_hash.finalize() == got_hash.finalize();
@@ -589,7 +589,7 @@ pub async fn run(env: &Env, r: &mut Report) {
             let mut s = ch.into_stream();
             let mut buf = Vec::new();
             let mut tmp = [0u8; 256];
-            while !String::from_utf8_lossy(&buf).contains("ping-nexus") {
+            while !String::from_utf8_lossy(&buf).contains("ping-jafari-terminal") {
                 let n = s.read(&mut tmp).await?;
                 if n == 0 {
                     break;
@@ -598,12 +598,12 @@ pub async fn run(env: &Env, r: &mut Report) {
             }
             anyhow::Ok(String::from_utf8_lossy(&buf).into_owned())
         });
-        exec(&h, &format!("echo ping-nexus | nc -w 1 127.0.0.1 {port}")).await?;
+        exec(&h, &format!("echo ping-jafari-terminal | nc -w 1 127.0.0.1 {port}")).await?;
         let got = tokio::time::timeout(Duration::from_secs(5), reader).await??;
         h.cancel_tcpip_forward("127.0.0.1", port).await?;
         let (_, still_listening) = exec(&h, &format!("nc -z -w 1 127.0.0.1 {port}")).await?;
         Ok(
-            if got?.contains("ping-nexus") && still_listening != Some(0) {
+            if got?.contains("ping-jafari-terminal") && still_listening != Some(0) {
                 Outcome::pass(format!(
                     "server port {port} → client; listener gone after cancel"
                 ))

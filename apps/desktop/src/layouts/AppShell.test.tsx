@@ -68,7 +68,7 @@ describe('AppShell', () => {
     expect(edge).toHaveAttribute('aria-valuenow', '240');
     fireEvent.keyDown(edge, { key: 'ArrowRight' });
     expect(sidebar).toHaveStyle({ width: '256px' });
-    expect(localStorage.getItem('nexus.sidebar.width')).toBe('256');
+    expect(localStorage.getItem('jafari-terminal.sidebar.width')).toBe('256');
     fireEvent.keyDown(edge, { key: 'Home' });
     expect(edge).toHaveAttribute('aria-valuenow', '200');
 

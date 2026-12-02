@@ -45,7 +45,7 @@ describe('menu model', () => {
   it('macOS: the HIG menu bar order with the standard app menu', () => {
     const m = buildMenuModel('macos', {}, BUSY);
     expect(outline(m)).toEqual([
-      'Jafari Nexus ▸',
+      'Jafari Terminal ▸',
       'Файл ▸',
       'Правка ▸',
       'Вид ▸',
@@ -54,17 +54,17 @@ describe('menu model', () => {
       'Справка ▸',
     ]);
     expect(outline(submenu(m, 'app').items)).toEqual([
-      '[about] О программе Jafari Nexus',
+      '[about] О программе Jafari Terminal',
       '---',
       'Настройки…',
       '---',
       '[services] Службы',
       '---',
-      '[hide] Скрыть Jafari Nexus',
+      '[hide] Скрыть Jafari Terminal',
       '[hideOthers] Скрыть остальные',
       '[showAll] Показать все',
       '---',
-      'Завершить Jafari Nexus',
+      'Завершить Jafari Terminal',
     ]);
     // Quit is ours (close question), with ⌘Q; Settings… has ⌘,.
     expect(item(m, 'quit')).toMatchObject({ type: 'action', chord: 'Meta+Q' });

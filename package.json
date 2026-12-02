@@ -1,13 +1,13 @@
 {
-  "name": "jafari-nexus-workspace",
+  "name": "jafari-terminal-workspace",
   "private": true,
   "packageManager": "pnpm@12.23.0",
   "engines": {
     "node": ">=24 <25"
   },
   "scripts": {
-    "dev": "pnpm --filter @jafari-nexus/desktop tauri dev",
-    "build": "pnpm --filter @jafari-nexus/desktop tauri build",
+    "dev": "pnpm --filter @jafari-terminal/desktop tauri dev",
+    "build": "pnpm --filter @jafari-terminal/desktop tauri build",
     "lint": "pnpm -r lint",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",

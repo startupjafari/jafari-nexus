@@ -1,4 +1,4 @@
-//! Nexus Transfer: SFTP (via `russh-sftp`) and the local file system behind
+//! Jafari Terminal Transfer: SFTP (via `russh-sftp`) and the local file system behind
 //! one file model, plus a streaming transfer queue.
 //!
 //! Safety rules:
@@ -6,7 +6,7 @@
 //!   `..`, `.`, empty, or containing a separator (a hostile server cannot make
 //!   a download escape its target directory);
 //! * recursive operations never follow symbolic links;
-//! * transfers write to a temporary `*.nexus-part` file and rename it into
+//! * transfers write to a temporary `*.jafari-terminal-part` file and rename it into
 //!   place only when complete, so a failed or cancelled transfer never leaves
 //!   a truncated file under the real name;
 //! * file contents are streamed in bounded chunks, never loaded whole.

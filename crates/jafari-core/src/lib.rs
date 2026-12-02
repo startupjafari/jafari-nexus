@@ -1,4 +1,4 @@
-//! Nexus Core — the application core shared by Nexus Desktop and Nexus CLI.
+//! Jafari Terminal Core — the application core shared by Jafari Terminal Desktop and Jafari Terminal CLI.
 //!
 //! The UI never touches sockets, processes or secrets; it calls into this
 //! crate through a thin adapter (Tauri commands in Desktop). Nothing here

@@ -3,8 +3,8 @@ import type { ReactNode } from 'react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../shared/ui/select';
 import type { ControlSize } from '../shared/ui/control-size';
 
-/** Radix forbids an empty item value; Nexus uses '' for "none / default". */
-const EMPTY = '__nexus_empty__';
+/** Radix forbids an empty item value; Jafari Terminal uses '' for "none / default". */
+const EMPTY = '__jafari_terminal_empty__';
 
 export interface ChoiceOption<T extends string> {
   value: T;

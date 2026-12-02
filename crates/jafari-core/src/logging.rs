@@ -13,8 +13,8 @@ use tracing_subscriber::util::SubscriberInitExt;
 
 use crate::{CoreError, CoreResult};
 
-/// Env variable with a `tracing` filter, e.g. `NEXUS_LOG=debug,russh=warn`.
-pub const LOG_ENV: &str = "NEXUS_LOG";
+/// Env variable with a `tracing` filter, e.g. `JAFARI_TERMINAL_LOG=debug,russh=warn`.
+pub const LOG_ENV: &str = "JAFARI_TERMINAL_LOG";
 /// How many daily log files are kept.
 pub const MAX_LOG_FILES: usize = 7;
 
@@ -29,12 +29,17 @@ pub fn init(log_dir: &Path) -> CoreResult<LoggingGuard> {
     init_with_default(log_dir, "info")
 }
 
-/// Like [`init`], with the filter used when `NEXUS_LOG` is not set.
+/// Like [`init`], with the filter used when `JAFARI_TERMINAL_LOG` is not set.
 pub fn init_with_default(log_dir: &Path, default_filter: &str) -> CoreResult<LoggingGuard> {
-    init_for(log_dir, "nexus", default_filter, cfg!(debug_assertions))
+    init_for(
+        log_dir,
+        "jafari-terminal",
+        default_filter,
+        cfg!(debug_assertions),
+    )
 }
 
-/// Full control: file name prefix (`nexus`, `nexus-cli`), default filter and
+/// Full control: file name prefix (`jafari-terminal`, `jafari-terminal-cli`), default filter and
 /// whether to mirror to stderr (never for the CLI: stderr is the user's).
 pub fn init_for(
     log_dir: &Path,
@@ -144,7 +149,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let appender = Builder::new()
             .rotation(Rotation::DAILY)
-            .filename_prefix("nexus")
+            .filename_prefix("jafari-terminal")
             .filename_suffix("log")
             .max_log_files(MAX_LOG_FILES)
             .build(dir.path())
@@ -163,7 +168,7 @@ mod tests {
         assert_eq!(files.len(), 1, "{files:?}");
         let name = files[0].file_name().unwrap().to_string_lossy().into_owned();
         assert!(
-            name.starts_with("nexus.") && name.ends_with(".log"),
+            name.starts_with("jafari-terminal.") && name.ends_with(".log"),
             "{name}"
         );
         assert!(

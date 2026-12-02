@@ -47,13 +47,13 @@ const EXTRA_PREFIX: &str = "main-";
 
 /// Payload [`MainWindowsInfo`]: a main window opened or closed. Global; must
 /// match `app/windows.ts`.
-pub const MAIN_WINDOWS_EVENT: &str = "nexus://main-windows";
+pub const MAIN_WINDOWS_EVENT: &str = "jafari-terminal://main-windows";
 /// Payload: the label of the main window that got the focus (the macOS menu
 /// bar acts on it). Global; must match `app/windows.ts`.
-pub const MAIN_FOCUSED_EVENT: &str = "nexus://main-focused";
+pub const MAIN_FOCUSED_EVENT: &str = "jafari-terminal://main-focused";
 /// Payload [`IncomingTab`]: a tab moved into this open window. Sent to that
 /// window only; must match `app/windows.ts`.
-pub const TAB_INCOMING_EVENT: &str = "nexus://tab-incoming";
+pub const TAB_INCOMING_EVENT: &str = "jafari-terminal://tab-incoming";
 
 /// A moved tab: its layout plus each pane's screen (scrollback included).
 /// Generous for a split tab with long scrollback, small next to the IPC's

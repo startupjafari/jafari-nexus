@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FileEntry } from '@jafari-nexus/shared-types';
+import type { FileEntry } from '@jafari-terminal/shared-types';
 
 import { setConfirmHandlerForTesting, type ConfirmRequest } from '../../app/confirm';
 import { useFiles, type PanelState, type SftpView } from '../../stores/files';
@@ -272,7 +272,7 @@ describe('file panel table', () => {
     fireEvent.click(header('Имя'));
     expect(names()).toEqual(['zeta', 'docs', 'b-big.bin', 'a-small.txt']);
     // The choice is remembered per panel.
-    expect(JSON.parse(localStorage.getItem('nexus.table.files-local')!).sort).toEqual({
+    expect(JSON.parse(localStorage.getItem('jafari-terminal.table.files-local')!).sort).toEqual({
       column: 'name',
       direction: 'desc',
     });
@@ -306,14 +306,16 @@ describe('file panel table', () => {
       effectAllowed: 'none',
     };
     fireEvent.dragStart(rowNamed('b.txt'), { dataTransfer });
-    expect(JSON.parse(data['application/x-nexus-files']!)).toEqual({
+    expect(JSON.parse(data['application/x-jafari-terminal-files']!)).toEqual({
       from: 'local',
       tabId: T,
       paths: ['/home/me/a.txt', '/home/me/b.txt'],
     });
     // An unselected row drags alone.
     fireEvent.dragStart(rowNamed('docs'), { dataTransfer });
-    expect(JSON.parse(data['application/x-nexus-files']!).paths).toEqual(['/home/me/docs']);
+    expect(JSON.parse(data['application/x-jafari-terminal-files']!).paths).toEqual([
+      '/home/me/docs',
+    ]);
     expect(rowNamed('..')).not.toHaveAttribute('draggable');
   });
 
@@ -322,7 +324,7 @@ describe('file panel table', () => {
     render(<FilePanel tabId={T} side="remote" title="Сервер" />);
     const payload = JSON.stringify({ from: 'local', paths: ['/home/me/a.txt'] });
     fireEvent.drop(screen.getByRole('region', { name: 'Сервер' }), {
-      dataTransfer: { getData: () => payload, types: ['application/x-nexus-files'] },
+      dataTransfer: { getData: () => payload, types: ['application/x-jafari-terminal-files'] },
     });
     await waitFor(() =>
       expect(calls.find((c) => c.cmd === 'transfer_upload')?.args).toMatchObject({
@@ -337,7 +339,7 @@ describe('file panel table', () => {
     render(<FilePanel tabId={T} side="local" title="Этот компьютер" />);
     const payload = JSON.stringify({ from: 'remote', tabId: 'other-tab', paths: ['/srv/x'] });
     fireEvent.drop(screen.getByRole('region', { name: 'Этот компьютер' }), {
-      dataTransfer: { getData: () => payload, types: ['application/x-nexus-files'] },
+      dataTransfer: { getData: () => payload, types: ['application/x-jafari-terminal-files'] },
     });
     await new Promise((r) => setTimeout(r, 0));
     expect(calls.some((c) => c.cmd === 'transfer_download')).toBe(false);

@@ -81,7 +81,7 @@ describe('saveFile', () => {
     const calls = record('/home/u/out.json');
     const path = await saveFile({
       title: 'Экспорт',
-      defaultPath: '/home/u/nexus-snippets.json',
+      defaultPath: '/home/u/jafari-terminal-snippets.json',
       filters: [{ name: 'JSON', extensions: ['json'] }],
     });
     expect(path).toBe('/home/u/out.json');
@@ -91,7 +91,7 @@ describe('saveFile', () => {
         args: {
           options: {
             title: 'Экспорт',
-            defaultPath: '/home/u/nexus-snippets.json',
+            defaultPath: '/home/u/jafari-terminal-snippets.json',
             filters: [{ name: 'JSON', extensions: ['json'] }],
             canCreateDirectories: true,
           },
@@ -109,11 +109,11 @@ describe('saveFile', () => {
 describe('message dialogs', () => {
   it('ask uses Yes/No buttons and is true only for Yes', async () => {
     let calls = record('Yes');
-    expect(await ask('Удалить?', { title: 'Nexus', kind: 'warning' })).toBe(true);
+    expect(await ask('Удалить?', { title: 'Jafari Terminal', kind: 'warning' })).toBe(true);
     expect(calls).toEqual([
       {
         cmd: 'plugin:dialog|message',
-        args: { message: 'Удалить?', title: 'Nexus', kind: 'warning', buttons: 'YesNo' },
+        args: { message: 'Удалить?', title: 'Jafari Terminal', kind: 'warning', buttons: 'YesNo' },
       },
     ]);
     calls = record('No');
@@ -152,10 +152,10 @@ describe('message dialogs', () => {
 
   it('message shows one button, custom text when given', async () => {
     let calls = record('Ok');
-    await message('Готово', { title: 'Nexus', kind: 'info' });
+    await message('Готово', { title: 'Jafari Terminal', kind: 'info' });
     expect(calls[0]).toEqual({
       cmd: 'plugin:dialog|message',
-      args: { message: 'Готово', title: 'Nexus', kind: 'info', buttons: 'Ok' },
+      args: { message: 'Готово', title: 'Jafari Terminal', kind: 'info', buttons: 'Ok' },
     });
     calls = record('Понятно');
     await message('Готово', { okLabel: 'Понятно' });

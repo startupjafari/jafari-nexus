@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { PanelRight, Plus, Server, Star } from 'lucide-react';
-import type { ConnectionGroup, SessionState, SshProfile } from '@jafari-nexus/shared-types';
+import type { ConnectionGroup, SessionState, SshProfile } from '@jafari-terminal/shared-types';
 
 import type { CtxItem } from '../../app/contextMenu';
 import { chordLabel, useBindings } from '../../app/shortcuts';
@@ -176,7 +176,7 @@ export function ServersView() {
             <EmptyState
               icon={<Server size={22} />}
               title="Серверов пока нет"
-              description="Добавьте первый SSH-сервер: адрес, пользователя и способ входа. При первом подключении Nexus покажет отпечаток ключа сервера для проверки."
+              description="Добавьте первый SSH-сервер: адрес, пользователя и способ входа. При первом подключении Jafari Terminal покажет отпечаток ключа сервера для проверки."
               action={
                 <Button
                   variant="primary"

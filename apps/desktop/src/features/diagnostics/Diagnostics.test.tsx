@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { describe, expect, it } from 'vitest';
-import type { ProbeReport } from '@jafari-nexus/shared-types';
+import type { ProbeReport } from '@jafari-terminal/shared-types';
 
 import { DiagnosticsWindow } from '../../windows/DiagnosticsWindow';
 import { useProfiles } from '../../stores/profiles';
@@ -150,7 +150,7 @@ describe('diagnostics UI', () => {
 });
 
 const INFO = {
-  name: 'Jafari Nexus',
+  name: 'Jafari Terminal',
   version: '0.1.0',
   debugBuild: false,
   os: 'linux',
@@ -159,8 +159,8 @@ const INFO = {
   schemaVersion: 12,
   softwareGl: false,
   portable: false,
-  database: '/home/u/.local/share/nexus/nexus.db',
-  logDir: '/home/u/.local/share/nexus/logs',
+  database: '/home/u/.local/share/jafari-terminal/jafari-terminal.db',
+  logDir: '/home/u/.local/share/jafari-terminal/logs',
 };
 
 describe('diagnostics window', () => {
@@ -171,7 +171,9 @@ describe('diagnostics window', () => {
       return null;
     });
     const { unmount } = render(<DiagnosticsContent benchmarks={false} />);
-    expect(await screen.findByText('/home/u/.local/share/nexus/nexus.db')).toBeInTheDocument();
+    expect(
+      await screen.findByText('/home/u/.local/share/jafari-terminal/jafari-terminal.db'),
+    ).toBeInTheDocument();
     expect(screen.getByText('Проверка подключения')).toBeInTheDocument();
     expect(screen.getByText('Отчёт диагностики')).toBeInTheDocument();
     expect(screen.queryByText('IPC: задержка команды')).toBeNull();

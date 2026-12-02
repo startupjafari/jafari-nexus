@@ -1,4 +1,4 @@
-//! Nexus Transfer in the core: SFTP browsers bound to SSH sessions, the
+//! Jafari Terminal Transfer in the core: SFTP browsers bound to SSH sessions, the
 //! local side, and the shared transfer queue.
 
 use std::collections::HashMap;

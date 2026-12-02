@@ -14,7 +14,7 @@ import { connectSftp, hostPaneOf, liveSessionsOf } from './openSftp';
 import { TransferList } from './TransferList';
 
 const MIN_SPLIT = 0.2;
-const SPLIT_KEY = 'nexus.sftp.split';
+const SPLIT_KEY = 'jafari-terminal.sftp.split';
 
 function readSplit(): number {
   try {

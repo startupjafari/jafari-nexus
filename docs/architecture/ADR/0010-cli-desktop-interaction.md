@@ -31,7 +31,7 @@ CLI (`jafari --help`, `--version`, `list`, `connect`, `sessions`, `workspace ope
 
 ## Реализация (Phase 9)
 
-- Бинарь `jafari` — крейт `apps/cli` (`jafari-nexus-cli`): только разбор аргументов,
+- Бинарь `jafari` — крейт `apps/cli` (`jafari-terminal-cli`): только разбор аргументов,
   вывод и работа с терминалом; профили, сессии, туннели, диагностика — из `jafari-core`.
 - `connect` открывает сессию **в текущем терминале** (как `ssh`); вкладка в Desktop —
   через `workspace open`. Флаг `--desktop` не делался: без подтверждения владельца
@@ -39,7 +39,7 @@ CLI (`jafari --help`, `--version`, `list`, `connect`, `sessions`, `workspace ope
 - Канал CLI → Desktop — модуль `jafari_core::control`, без новой зависимости
   (`interprocess` не понадобился: `tokio` даёт Unix-сокеты и named pipes):
   Unix-сокет `<данные>/run/control.sock` (`run/` — `0700`, сокет — `0600`, проверка uid
-  собеседника через `peer_cred`); Windows — `\\.\pipe\jafari-nexus-<FNV-хеш каталога>`,
+  собеседника через `peer_cred`); Windows — `\\.\pipe\jafari-terminal-<FNV-хеш каталога>`,
   `first_pipe_instance` + `reject_remote_clients`. Токен — 256 бит из `uuid v4`×2, файл
   `run/control.token` (`0600`), новый при каждом старте Desktop, сравнение за постоянное
   время. Один JSON-запрос/ответ на соединение, ≤ 64 КиБ, тайм-аут 5 с, версия протокола 1.
@@ -48,7 +48,7 @@ CLI (`jafari --help`, `--version`, `list`, `connect`, `sessions`, `workspace ope
 - Второй Desktop на том же каталоге данных не поднимает канал (конфликт); устаревший
   сокет после сбоя заменяется.
 - `workspace open` при незапущенном Desktop запускает соседний бинарь
-  `jafari-nexus --workspace <id>`; окно открывает workspace после восстановления сессии.
+  `jafari-terminal --workspace <id>`; окно открывает workspace после восстановления сессии.
 - История подключений: «висящие» строки закрывает только Desktop при старте
   (`CoreOptions::recover_history`), CLI — нет: это могут быть живые сессии Desktop.
 - Коды выхода и команды — [docs/user/CLI.md](../../user/CLI.md).

@@ -170,7 +170,7 @@ describe('actions', () => {
     useUi.setState({ sidebarHidden: false, narrow: false, sidebarOverlay: false });
     await runAction({ type: 'toggleSidebar' });
     expect(useUi.getState().sidebarHidden).toBe(true);
-    expect(localStorage.getItem('nexus.sidebar.collapsed')).toBe('1');
+    expect(localStorage.getItem('jafari-terminal.sidebar.collapsed')).toBe('1');
     await runAction({ type: 'toggleSidebar' });
     expect(useUi.getState().sidebarHidden).toBe(false);
     useUi.setState({ narrow: true });

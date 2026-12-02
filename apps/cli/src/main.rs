@@ -1,6 +1,6 @@
-//! Nexus CLI — the `jafari` command (spec Phase 9, ADR-0010).
+//! Jafari Terminal CLI — the `jafari` command (spec Phase 9, ADR-0010).
 //!
-//! A thin front end on the shared Nexus Core: profiles, workspaces, tunnels
+//! A thin front end on the shared Jafari Terminal Core: profiles, workspaces, tunnels
 //! and diagnostics come from the same database and code as the Desktop.
 //! Passwords are never accepted as arguments (threat model T6): they come
 //! from ssh-agent, the keychain/vault, a no-echo prompt or `--password-stdin`.
@@ -53,7 +53,7 @@ fn main() -> ExitCode {
     ExitCode::from(code)
 }
 
-/// Opens the shared core (same data directory as Nexus Desktop).
+/// Opens the shared core (same data directory as Jafari Terminal Desktop).
 fn open_core(paths: &Paths) -> Result<Arc<Core>, CliError> {
     let options = CoreOptions {
         // Only the Desktop may decide that "connected" history rows are
@@ -67,7 +67,8 @@ fn open_core(paths: &Paths) -> Result<Arc<Core>, CliError> {
 async fn run(cli: Cli) -> Result<u8, CliError> {
     let paths = Paths::detect()?;
     paths.ensure()?;
-    let _log = jafari_core::logging::init_for(&paths.log_dir, "nexus-cli", "info", false).ok();
+    let _log =
+        jafari_core::logging::init_for(&paths.log_dir, "jafari-terminal-cli", "info", false).ok();
     tracing::info!(command = ?cli.command.name(), "jafari");
 
     match cli.command {

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SessionInfo } from '@jafari-nexus/shared-types';
+import type { SessionInfo } from '@jafari-terminal/shared-types';
 
 import { notify } from '../app/notify';
 import { useSessions } from './sessions';

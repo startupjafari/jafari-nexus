@@ -21,7 +21,7 @@ export function SecretsSection() {
   }, []);
   if (!secrets) return null;
   return (
-    <Section title="Хранилище паролей" subtitle="Где Nexus хранит сохранённые пароли SSH">
+    <Section title="Хранилище паролей" subtitle="Где Jafari Terminal хранит сохранённые пароли SSH">
       <Row
         label="Системное хранилище"
         hint={

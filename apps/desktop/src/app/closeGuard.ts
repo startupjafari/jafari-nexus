@@ -10,9 +10,9 @@ import { useSettings } from '../stores/settings';
 import { toast } from '../stores/toasts';
 
 /** Must match `CLOSE_REQUESTED_EVENT` in src-tauri/src/window.rs. */
-export const CLOSE_REQUESTED_EVENT = 'nexus://close-requested';
+export const CLOSE_REQUESTED_EVENT = 'jafari-terminal://close-requested';
 /** Must match `CLOSE_ACK_EVENT` in src-tauri/src/window.rs. */
-export const CLOSE_ACK_EVENT = 'nexus://close-ack';
+export const CLOSE_ACK_EVENT = 'jafari-terminal://close-ack';
 
 interface CloseRequest {
   sessions: number;
@@ -82,7 +82,7 @@ export function startCloseGuard(): () => void {
 const LIVE = new Set(['idle', 'connecting', 'connected', 'reconnecting']);
 
 /**
- * «Выход» / «Завершить Jafari Nexus» (⌘Q): one question for the live
+ * «Выход» / «Завершить Jafari Terminal» (⌘Q): one question for the live
  * sessions of every window, then the app ends (`app_quit`; the core closes
  * them all on exit). Unlike closing a window, nothing goes to the background.
  */

@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Snippet } from '@jafari-nexus/shared-types';
+import type { Snippet } from '@jafari-terminal/shared-types';
 
 import { runAction } from '../../app/actions';
 import { setConfirmHandlerForTesting } from '../../app/confirm';
@@ -252,7 +252,7 @@ describe('snippets pane', () => {
     chooseMenuItem('Показать только избранные');
     await waitFor(() => expect(screen.queryByRole('treeitem', { name: 'Диск' })).toBeNull());
     expect(screen.getByRole('treeitem', { name: 'Логи' })).toBeInTheDocument();
-    expect(JSON.parse(localStorage.getItem('nexus.snippetsPane')!)).toMatchObject({
+    expect(JSON.parse(localStorage.getItem('jafari-terminal.snippetsPane')!)).toMatchObject({
       onlyFavorites: true,
     });
     await user.click(screen.getByRole('button', { name: 'Меню сниппетов' }));
@@ -317,7 +317,9 @@ describe('snippets pane', () => {
     fireEvent.pointerMove(edge, { clientX: 900, pointerId: 1 });
     fireEvent.pointerUp(edge, { pointerId: 1 });
     expect(edge).toHaveAttribute('aria-valuenow', '240');
-    expect(JSON.parse(localStorage.getItem('nexus.snippetsPane')!)).toMatchObject({ width: 240 });
+    expect(JSON.parse(localStorage.getItem('jafari-terminal.snippetsPane')!)).toMatchObject({
+      width: 240,
+    });
   });
 });
 
@@ -331,7 +333,9 @@ describe('snippets pane visibility', () => {
     const search = await screen.findByLabelText('Поиск сниппетов');
     // Opened from the keyboard or a menu: ready to type.
     expect(search).toHaveFocus();
-    expect(JSON.parse(localStorage.getItem('nexus.snippetsPane')!)).toMatchObject({ open: true });
+    expect(JSON.parse(localStorage.getItem('jafari-terminal.snippetsPane')!)).toMatchObject({
+      open: true,
+    });
     await act(() => runAction({ type: 'toggleSnippetsPane' }));
     expect(screen.queryByRole('complementary')).toBeNull();
 
@@ -355,7 +359,7 @@ describe('snippets pane visibility', () => {
 });
 
 describe('snippets import/export with native dialogs', () => {
-  const JSON_FILTER = [{ name: 'Сниппеты Nexus (JSON)', extensions: ['json'] }];
+  const JSON_FILTER = [{ name: 'Сниппеты Jafari Terminal (JSON)', extensions: ['json'] }];
 
   function core(answers: Record<string, unknown>) {
     const calls: { cmd: string; args: unknown }[] = [];
@@ -386,13 +390,13 @@ describe('snippets import/export with native dialogs', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Импорт сниппетов' });
     const user = userEvent.setup();
     const input = within(dialog).getByLabelText('Файл (полный путь)');
-    await waitFor(() => expect(input).toHaveValue('/home/u/nexus-snippets.json'));
+    await waitFor(() => expect(input).toHaveValue('/home/u/jafari-terminal-snippets.json'));
     await user.click(within(dialog).getByRole('button', { name: 'Выбрать…' }));
     await waitFor(() => expect(input).toHaveValue('/media/usb/team.json'));
     expect(calls.find((c) => c.cmd === 'plugin:dialog|open')?.args).toEqual({
       options: {
         title: 'Импорт сниппетов',
-        defaultPath: '/home/u/nexus-snippets.json',
+        defaultPath: '/home/u/jafari-terminal-snippets.json',
         filters: JSON_FILTER,
         multiple: false,
         directory: false,
@@ -418,7 +422,7 @@ describe('snippets import/export with native dialogs', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Экспорт сниппетов' });
     const user = userEvent.setup();
     const input = within(dialog).getByLabelText('Файл (полный путь)');
-    await waitFor(() => expect(input).toHaveValue('/home/u/nexus-snippets.json'));
+    await waitFor(() => expect(input).toHaveValue('/home/u/jafari-terminal-snippets.json'));
     await user.clear(input);
     await user.type(input, '/srv/backup/s.json');
     await user.click(within(dialog).getByRole('button', { name: 'Выбрать…' }));

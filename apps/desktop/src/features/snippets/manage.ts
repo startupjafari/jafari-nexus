@@ -1,4 +1,4 @@
-import type { Snippet, SnippetInput } from '@jafari-nexus/shared-types';
+import type { Snippet, SnippetInput } from '@jafari-terminal/shared-types';
 
 import { confirmDestructive } from '../../app/confirm';
 import { api } from '../../ipc/api';

@@ -9,7 +9,7 @@ import { useSettings } from '../stores/settings';
 
 /**
  * System notifications (ADR-0018, «Уведомления: когда и что»): only while
- * the Nexus window is in the background, only with the setting on, never
+ * the Jafari Terminal window is in the background, only with the setting on, never
  * more than one per subject a minute and a handful a minute overall. The app
  * itself always shows the same state (tab dot, banner, transfer list), so a
  * notice that is dropped loses nothing. What is announced, and the texts,
@@ -78,7 +78,7 @@ export function startNotifications(): () => void {
   };
 }
 
-/** Whether the user is looking at Nexus right now. */
+/** Whether the user is looking at Jafari Terminal right now. */
 export function isWindowFocused(): boolean {
   if (focused !== null) return focused;
   return typeof document === 'undefined' || document.hasFocus();

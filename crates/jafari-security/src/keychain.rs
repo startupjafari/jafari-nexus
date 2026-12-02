@@ -6,7 +6,7 @@ use keyring_core::{CredentialStore, Entry, Error};
 
 use crate::{SecretString, SecurityError, SecurityResult};
 
-const SERVICE: &str = "dev.jafari.nexus";
+const SERVICE: &str = "dev.jafari.terminal";
 
 pub(crate) struct Keychain {
     store: Arc<CredentialStore>,
@@ -51,8 +51,8 @@ impl Keychain {
     /// Opens the platform store and checks it actually answers.
     pub(crate) fn probe() -> Result<Self, String> {
         let store = platform_store()?;
-        let entry =
-            Entry::new_in_store(&store, SERVICE, "__nexus_probe__").map_err(|e| e.to_string())?;
+        let entry = Entry::new_in_store(&store, SERVICE, "__jafari_terminal_probe__")
+            .map_err(|e| e.to_string())?;
         match entry.get_password() {
             Ok(_) | Err(Error::NoEntry) => Ok(Self { store }),
             Err(e) => Err(e.to_string()),

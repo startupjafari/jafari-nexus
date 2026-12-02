@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { WindowControl } from '@jafari-nexus/shared-types';
+import type { WindowControl } from '@jafari-terminal/shared-types';
 
 import type { Os } from '../app/platform';
 import { cn } from '../shared/lib/utils';

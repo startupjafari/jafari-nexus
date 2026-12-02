@@ -5,7 +5,7 @@ import type {
   SshProfile,
   TunnelProfile,
   TunnelState,
-} from '@jafari-nexus/shared-types';
+} from '@jafari-terminal/shared-types';
 
 /**
  * The sidebar as a flat list of visible rows (a WAI-ARIA tree with

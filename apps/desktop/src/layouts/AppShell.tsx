@@ -20,7 +20,7 @@ import {
   useWindowFrame,
 } from './windowChrome';
 
-const WIDTH_KEY = 'nexus.sidebar.width';
+const WIDTH_KEY = 'jafari-terminal.sidebar.width';
 export const SIDEBAR_MIN = 200;
 export const SIDEBAR_MAX = 360;
 const SIDEBAR_DEFAULT = 240;

@@ -26,14 +26,17 @@ struct Fx {
 }
 
 async fn fixture() -> Option<Fx> {
-    let host = std::env::var("NEXUS_SSH_ADDR_HOST").ok()?;
-    let port: u16 = std::env::var("NEXUS_SSH_ADDR_PORT").ok()?.parse().ok()?;
+    let host = std::env::var("JAFARI_TERMINAL_SSH_ADDR_HOST").ok()?;
+    let port: u16 = std::env::var("JAFARI_TERMINAL_SSH_ADDR_PORT")
+        .ok()?
+        .parse()
+        .ok()?;
     let target = Target {
         host,
         port,
-        username: std::env::var("NEXUS_SSH_USER").ok()?,
+        username: std::env::var("JAFARI_TERMINAL_SSH_USER").ok()?,
         auth: Auth::Password(Some(SecretString::new(
-            std::env::var("NEXUS_SSH_PASSWORD").ok()?,
+            std::env::var("JAFARI_TERMINAL_SSH_PASSWORD").ok()?,
         ))),
     };
     let conn = Connection::open(&target, None, &Options::default(), Arc::new(TrustFixture))
@@ -45,7 +48,7 @@ async fn fixture() -> Option<Fx> {
     Some(Fx {
         conn,
         fs,
-        container: std::env::var("NEXUS_SSH_BASTION_CONTAINER").ok()?,
+        container: std::env::var("JAFARI_TERMINAL_SSH_BASTION_CONTAINER").ok()?,
     })
 }
 
@@ -182,7 +185,7 @@ async fn upload_download_small_large_and_directories() {
         .map(|e| e.name)
         .collect();
     assert!(
-        !listing.iter().any(|n| n.contains("nexus-part")),
+        !listing.iter().any(|n| n.contains("jafari-terminal-part")),
         "no temp files left: {listing:?}"
     );
     assert_eq!(

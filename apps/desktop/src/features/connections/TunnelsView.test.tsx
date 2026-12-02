@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { TunnelProfile, TunnelStatus } from '@jafari-nexus/shared-types';
+import type { TunnelProfile, TunnelStatus } from '@jafari-terminal/shared-types';
 
 import { setConfirmHandlerForTesting } from '../../app/confirm';
 import { useProfiles } from '../../stores/profiles';

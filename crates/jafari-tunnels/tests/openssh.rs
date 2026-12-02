@@ -18,11 +18,14 @@ impl HostKeyVerifier for Trust {
 
 fn target() -> Option<Target> {
     Some(Target {
-        host: std::env::var("NEXUS_SSH_ADDR_HOST").ok()?,
-        port: std::env::var("NEXUS_SSH_ADDR_PORT").ok()?.parse().ok()?,
-        username: std::env::var("NEXUS_SSH_USER").ok()?,
+        host: std::env::var("JAFARI_TERMINAL_SSH_ADDR_HOST").ok()?,
+        port: std::env::var("JAFARI_TERMINAL_SSH_ADDR_PORT")
+            .ok()?
+            .parse()
+            .ok()?,
+        username: std::env::var("JAFARI_TERMINAL_SSH_USER").ok()?,
         auth: Auth::Password(Some(SecretString::new(
-            std::env::var("NEXUS_SSH_PASSWORD").ok()?,
+            std::env::var("JAFARI_TERMINAL_SSH_PASSWORD").ok()?,
         ))),
     })
 }
@@ -57,7 +60,7 @@ async fn local_and_socks_reach_a_host_behind_the_bastion() {
             .await
             .unwrap(),
     );
-    let target_host = std::env::var("NEXUS_SSH_TARGET_HOST").unwrap();
+    let target_host = std::env::var("JAFARI_TERMINAL_SSH_TARGET_HOST").unwrap();
     let local = Tunnel::start(
         conn.clone(),
         None,

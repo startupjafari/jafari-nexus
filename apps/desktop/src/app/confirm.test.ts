@@ -44,7 +44,7 @@ describe('native payload per OS', () => {
 
   it('Windows: app name as caption, question in the body, action leftmost', () => {
     expect(nativeConfirmPayload(remove, 'windows')).toEqual({
-      title: 'Jafari Nexus',
+      title: 'Jafari Terminal',
       message: 'Удалить группу «Прод»?\n\nПодключения останутся без группы.',
       kind: 'warning',
       buttons: { OkCancelCustom: ['Удалить', 'Отмена'] },

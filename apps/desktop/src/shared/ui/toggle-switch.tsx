@@ -2,7 +2,7 @@ import { cn } from '../lib/utils';
 
 // StudentHub's ToggleSwitch (`widgets/account-settings/ui/account-settings-panels.tsx`):
 // an on/off setting that applies immediately. `role="switch"` with `aria-checked`.
-// Nexus: 40×20 like the Windows toggle (was 44×24); focus is the desktop ring
+// Jafari Terminal: 40×20 like the Windows toggle (was 44×24); focus is the desktop ring
 // from styles/desktop.css.
 export function ToggleSwitch({
   checked,

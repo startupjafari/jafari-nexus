@@ -5,12 +5,12 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-PORT="${NEXUS_PHASE0_PORT:-22220}"
-IMAGE=nexus-phase0-sshd:latest
-NET=nexus-phase0-net
-BASTION=nexus-phase0-bastion
-TARGET=nexus-phase0-target
-WORK="$(mktemp -d -t nexus-phase0.XXXXXX)"
+PORT="${JAFARI_TERMINAL_PHASE0_PORT:-22220}"
+IMAGE=jafari-terminal-phase0-sshd:latest
+NET=jafari-terminal-phase0-net
+BASTION=jafari-terminal-phase0-bastion
+TARGET=jafari-terminal-phase0-target
+WORK="$(mktemp -d -t jafari-terminal-phase0.XXXXXX)"
 AGENT_PID=""
 
 cleanup() {
@@ -25,12 +25,12 @@ trap cleanup EXIT
 echo "# toolchain: $(rustc --version) | $(docker --version)"
 docker build -q -t "$IMAGE" docker/ >/dev/null
 docker network create "$NET" >/dev/null
-docker run -d --name "$BASTION" --hostname nexus-bastion --network "$NET" -p "127.0.0.1:$PORT:22" "$IMAGE" >/dev/null
-docker run -d --name "$TARGET" --hostname nexus-target --network "$NET" "$IMAGE" >/dev/null
+docker run -d --name "$BASTION" --hostname jafari-terminal-bastion --network "$NET" -p "127.0.0.1:$PORT:22" "$IMAGE" >/dev/null
+docker run -d --name "$TARGET" --hostname jafari-terminal-target --network "$NET" "$IMAGE" >/dev/null
 
 # Throwaway client keys: one passphrase-protected key file, one key for the agent.
-ssh-keygen -q -t ed25519 -N 'phase0-passphrase' -C nexus-phase0-file -f "$WORK/id_ed25519"
-ssh-keygen -q -t ed25519 -N '' -C nexus-phase0-agent -f "$WORK/agent_key"
+ssh-keygen -q -t ed25519 -N 'phase0-passphrase' -C jafari-terminal-phase0-file -f "$WORK/id_ed25519"
+ssh-keygen -q -t ed25519 -N '' -C jafari-terminal-phase0-agent -f "$WORK/agent_key"
 for c in "$BASTION" "$TARGET"; do
   cat "$WORK/id_ed25519.pub" "$WORK/agent_key.pub" |
     docker exec -i "$c" sh -c 'cat > /home/tester/.ssh/authorized_keys && chown tester:tester /home/tester/.ssh/authorized_keys'
@@ -49,16 +49,16 @@ done
 FPS="$(docker exec "$BASTION" sh -c 'for f in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf "$f"; done' | tr '\n' ' ')"
 
 cargo build --release --quiet
-BIN=target/release/nexus-phase0-core-spike
+BIN=target/release/jafari-terminal-phase0-core-spike
 echo "# binary: $(du -h "$BIN" | cut -f1) stripped"
 
-NEXUS_WORK="$WORK" \
-NEXUS_SSH_ADDR="127.0.0.1:$PORT" \
-NEXUS_SSH_USER=tester \
-NEXUS_SSH_PASSWORD=nexus-phase0-fixture \
-NEXUS_KEY_PASSPHRASE=phase0-passphrase \
-NEXUS_BASTION_CONTAINER="$BASTION" \
-NEXUS_TARGET_HOST=nexus-target \
-NEXUS_BASTION_FINGERPRINTS="$FPS" \
+JAFARI_TERMINAL_WORK="$WORK" \
+JAFARI_TERMINAL_SSH_ADDR="127.0.0.1:$PORT" \
+JAFARI_TERMINAL_SSH_USER=tester \
+JAFARI_TERMINAL_SSH_PASSWORD=jafari-terminal-phase0-fixture \
+JAFARI_TERMINAL_KEY_PASSPHRASE=phase0-passphrase \
+JAFARI_TERMINAL_BASTION_CONTAINER="$BASTION" \
+JAFARI_TERMINAL_TARGET_HOST=jafari-terminal-target \
+JAFARI_TERMINAL_BASTION_FINGERPRINTS="$FPS" \
 SSH_AUTH_SOCK="$WORK/agent.sock" \
   "$BIN"

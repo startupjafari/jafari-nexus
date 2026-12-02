@@ -1,4 +1,4 @@
-import type { SessionState } from '@jafari-nexus/shared-types';
+import type { SessionState } from '@jafari-terminal/shared-types';
 
 /** A server's session state for people (dot tooltips, the inspector). */
 export const SESSION_TEXT: Record<SessionState, string> = {

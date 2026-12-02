@@ -35,7 +35,7 @@ export interface SegmentedTabsProps<T extends string> {
   'aria-label'?: string;
   /**
    * Не действует. В StudentHub ряд сворачивался в селектор на экране уже 400 px; окно
-   * Nexus не уже 900 px, и сворачивание убрано. Проп оставлен для совместимости вызовов.
+   * Jafari Terminal не уже 900 px, и сворачивание убрано. Проп оставлен для совместимости вызовов.
    * @deprecated
    */
   collapsible?: boolean;
@@ -102,7 +102,7 @@ export function SegmentedTabs<T extends string>({
       // затуханием у краёв и перетаскиванием (см. useScrollRow).
       className={cn(
         'flex min-w-0 max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-border bg-muted/50',
-        // Nexus: дорожка 2 px у обоих размеров — ряд встаёт в шапку страницы (44 px).
+        // Jafari Terminal: дорожка 2 px у обоих размеров — ряд встаёт в шапку страницы (44 px).
         'p-0.5',
         stretch && 'w-full',
         '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden',

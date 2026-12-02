@@ -1,6 +1,6 @@
 [package]
 name = "jafari-pty"
-description = "Nexus Terminal PTY engine: portable-pty behind our own API, async I/O, shell discovery and the mandatory close procedure (ADR-0004)."
+description = "Jafari Terminal PTY engine: portable-pty behind our own API, async I/O, shell discovery and the mandatory close procedure (ADR-0004)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

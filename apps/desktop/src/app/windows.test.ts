@@ -1,6 +1,6 @@
 import { emit } from '@tauri-apps/api/event';
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
-import type { SessionInfo } from '@jafari-nexus/shared-types';
+import type { SessionInfo } from '@jafari-terminal/shared-types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getTerm } from '../features/terminal/registry';
@@ -66,7 +66,7 @@ function shell(
         case 'app_main_windows':
           return [...new Set([windows.primary, 'main', label])].map((l) => ({
             label: l,
-            title: 'Jafari Nexus',
+            title: 'Jafari Terminal',
             primary: l === windows.primary,
             current: l === label,
           }));
@@ -330,13 +330,13 @@ describe('several windows', () => {
 
   it('names windows by title, numbered when two read the same', () => {
     const others = [
-      { label: 'main', title: 'Jafari Nexus' },
+      { label: 'main', title: 'Jafari Terminal' },
       { label: 'main-4', title: '' },
       { label: 'main-5', title: 'prod-db' },
     ];
     expect(others.map((w) => windowMenuLabel(w, others))).toEqual([
-      'Jafari Nexus (1)',
-      'Jafari Nexus (4)',
+      'Jafari Terminal (1)',
+      'Jafari Terminal (4)',
       'prod-db',
     ]);
   });

@@ -148,7 +148,7 @@ async fn trust_flow_then_interactive_shell() {
         .await
         .unwrap();
     ui.state(is(SessionState::Connected), "connected").await;
-    ui.expect(&core, "nexus-test-shell").await;
+    ui.expect(&core, "jafari-terminal-test-shell").await;
     core.sessions()
         .write(&ui.id, b"size\r".to_vec())
         .await
@@ -343,7 +343,7 @@ async fn drop_triggers_reconnect_with_a_new_shell() {
         .await
         .unwrap();
     ui.state(is(SessionState::Connected), "connected").await;
-    ui.expect(&core, "nexus-test-shell").await;
+    ui.expect(&core, "jafari-terminal-test-shell").await;
 
     let addr = server.addr;
     server.stop();

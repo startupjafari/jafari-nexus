@@ -1,7 +1,7 @@
 import { act } from '@testing-library/react';
 import { emit } from '@tauri-apps/api/event';
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
-import type { WindowControls } from '@jafari-nexus/shared-types';
+import type { WindowControls } from '@jafari-terminal/shared-types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { setOsForTesting, type Os } from '../app/platform';
@@ -233,7 +233,7 @@ describe('following the shell', () => {
         controls: { start: ['close'], end: ['maximize'] },
       }),
     );
-    expect(JSON.parse(localStorage.getItem('nexus.windowControls')!)).toEqual({
+    expect(JSON.parse(localStorage.getItem('jafari-terminal.windowControls')!)).toEqual({
       start: ['close'],
       end: ['maximize'],
     });
@@ -247,7 +247,7 @@ describe('following the shell', () => {
 
   it('a page reads its title bar before the first frame', async () => {
     vi.resetModules();
-    (globalThis as Record<string, unknown>).__NEXUS_WINDOW_CHROME__ = {
+    (globalThis as Record<string, unknown>).__JAFARI_TERMINAL_WINDOW_CHROME__ = {
       chrome: 'integrated',
       live: false,
     };
@@ -255,7 +255,7 @@ describe('following the shell', () => {
       const fresh = await import('./windowChrome');
       expect(fresh.useWindowChrome.getState().info).toEqual({ chrome: 'integrated', live: false });
     } finally {
-      delete (globalThis as Record<string, unknown>).__NEXUS_WINDOW_CHROME__;
+      delete (globalThis as Record<string, unknown>).__JAFARI_TERMINAL_WINDOW_CHROME__;
       vi.resetModules();
     }
   });

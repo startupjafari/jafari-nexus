@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { PanelLeftClose, Search } from 'lucide-react';
-import type { TunnelState } from '@jafari-nexus/shared-types';
+import type { TunnelState } from '@jafari-terminal/shared-types';
 
 import { runAction } from '../../app/actions';
 import type { CtxItem } from '../../app/contextMenu';
@@ -37,7 +37,7 @@ import { serversIn } from '../servers/scope';
 import { SidebarTree, type SelectHow } from './SidebarTree';
 import { buildTree, groupKey, rowProfile, sectionKey, type SidebarRow } from './tree';
 
-const COLLAPSED_KEY = 'nexus.sidebar.closedNodes';
+const COLLAPSED_KEY = 'jafari-terminal.sidebar.closedNodes';
 const RECENT_LIMIT = 5;
 
 const fail = (e: unknown) => toast.error(describeError(e));
@@ -340,7 +340,7 @@ export function Sidebar({ autoFocusFilter = false }: { autoFocusFilter?: boolean
       >
         <img src="/icon.png" alt="" className="size-5 shrink-0" draggable={false} {...drag} />
         <p className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight" {...drag}>
-          Jafari Nexus
+          Jafari Terminal
         </p>
         {!isMac && <MainMenu />}
         <button

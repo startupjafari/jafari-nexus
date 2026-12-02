@@ -6,7 +6,7 @@ import { useProfiles } from '../stores/profiles';
 import { useSessions } from '../stores/sessions';
 import { OS, type Os } from './platform';
 
-export const APP_NAME = 'Jafari Nexus';
+export const APP_NAME = 'Jafari Terminal';
 
 /**
  * OS window title for the active tab. macOS shows the document alone (the

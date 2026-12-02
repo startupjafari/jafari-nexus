@@ -1,6 +1,6 @@
 [package]
-name = "jafari-nexus-cli"
-description = "Nexus CLI: the `jafari` command on the shared Nexus Core — no business logic of its own (ADR-0009, ADR-0010)."
+name = "jafari-terminal-cli"
+description = "Jafari Terminal CLI: the `jafari` command on the shared Jafari Terminal Core — no business logic of its own (ADR-0009, ADR-0010)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

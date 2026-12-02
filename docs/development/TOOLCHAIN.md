@@ -74,9 +74,9 @@ source ~/.nvm/nvm.sh && nvm use 24 && npx @tauri-apps/cli@2.13.0 info
 
 Собрать Windows-бинарь из этого WSL нельзя (нет MSVC-тулчейна и Rust на Windows-стороне),
 поэтому Windows и macOS проверяются в CI (GitHub Actions: `windows-latest`,
-`macos-latest`, `ubuntu-24.04`) в репозитории `startupjafari/jafari-nexus`.
+`macos-latest`, `ubuntu-24.04`) в репозитории `startupjafari/jafari-terminal`.
 
-Git на машине разработки: remote `git@github-startup:startupjafari/jafari-nexus.git`
+Git на машине разработки: remote `git@github-startup:startupjafari/jafari-terminal.git`
 (алиас `github-startup` в `~/.ssh/config` аутентифицирует аккаунт `startupjafari`;
 ключ по умолчанию принадлежит другому аккаунту). Автор коммитов в этом репозитории —
 `startupjafari <221610237+startupjafari@users.noreply.github.com>` (локальный git config).
@@ -93,7 +93,7 @@ Git на машине разработки: remote `git@github-startup:startupja
 ```bash
 source ~/.nvm/nvm.sh && nvm use        # Node 24 из .nvmrc
 pnpm install                            # JS-зависимости workspace
-pnpm dev                                # Nexus Desktop в режиме разработки (Vite :5174 + Tauri)
+pnpm dev                                # Jafari Terminal Desktop в режиме разработки (Vite :5174 + Tauri)
 pnpm build                              # production-сборка Desktop (без инсталляторов до Phase 10: bundle.active=false)
 
 cargo fmt --all --check
@@ -119,7 +119,7 @@ CI: `.github/workflows/ci.yml` — матрица ubuntu-24.04 / windows-latest 
 prototypes/phase0-core/run.sh
 
 # Стресс-тест процедуры закрытия PTY (без Docker)
-cd prototypes/phase0-core && cargo build --release && NEXUS_PTY_REPEAT=100 ./target/release/nexus-phase0-core-spike
+cd prototypes/phase0-core && cargo build --release && JAFARI_TERMINAL_PTY_REPEAT=100 ./target/release/jafari-terminal-phase0-core-spike
 
 # Аудит лицензий и advisory
 cd prototypes/phase0-core && cargo deny check advisories licenses sources

@@ -11,7 +11,7 @@
 | CPU / RAM | Intel Core i5-12400, 4 vCPU / 11.7 GiB; фоновая нагрузка от других проектов, load average ≈ 1.8 |
 | WebView | WebKitGTK 2.52.6 (webkit2gtk-4.1), GL — mesa (llvmpipe/d3d12 через WSLg) |
 | Сборка | `pnpm tauri build --no-bundle`, release (`lto = "thin"`, strip), бинарь 11 MiB |
-| Данные | новая БД (5 групп по умолчанию), каталог `JAFARI_NEXUS_HOME` во временной папке |
+| Данные | новая БД (5 групп по умолчанию), каталог `JAFARI_TERMINAL_HOME` во временной папке |
 | Инструменты | [`tests/manual/xdrive.py`](../../../tests/manual/xdrive.py) (ввод через XTest, снимки окна), [`tests/manual/mem.sh`](../../../tests/manual/mem.sh) (RSS/PSS всех процессов приложения) |
 
 ## IPC (экран «Диагностика», реальное окно WebKitGTK)
@@ -29,7 +29,7 @@
 
 | Процесс | RSS, MiB | PSS, MiB |
 |---|---|---|
-| `jafari-nexus` (Rust + GTK + WebKit UI-процесс) | 175.4 | 109.7 |
+| `jafari-terminal` (Rust + GTK + WebKit UI-процесс) | 175.4 | 109.7 |
 | `WebKitWebProcess` | 311.3 | 247.6 |
 | `WebKitNetworkProcess` | 48.4 | 22.0 |
 | **Итого** | 535.1 | **379.3** |
@@ -38,10 +38,10 @@
 
 Разбор основного процесса (PSS по отображениям): `libLLVM` 30 MiB, `libwebkit2gtk` 13 MiB,
 `libgallium` 8 MiB, `libjavascriptcoregtk` 6 MiB, `libgtk-3` 5 MiB — это стек WebKitGTK +
-mesa в WSLg. Собственный бинарь Nexus — 8.4 MiB, куча — 11 MiB.
+mesa в WSLg. Собственный бинарь Jafari Terminal — 8.4 MiB, куча — 11 MiB.
 
 **Цель §6 спецификации (idle ≤ 100 MB) на WSLg не достигнута.** Основную память
-занимает платформенный WebView и программный GL, а не код Nexus (ядро без UI в Phase 0 —
+занимает платформенный WebView и программный GL, а не код Jafari Terminal (ядро без UI в Phase 0 —
 4.3 MiB). Это подтверждает риск R7. Действия: замер на «железном» Linux с GPU, Windows
 (WebView2) и macOS (WKWebView) — в CI/ручном чек-листе; оценка отключения композитинга
 как настройки — Phase 8. Цель не объявляется достигнутой.

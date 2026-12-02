@@ -1,4 +1,4 @@
-import type { SystemAccent } from '@jafari-nexus/shared-types';
+import type { SystemAccent } from '@jafari-terminal/shared-types';
 
 import { call } from '../ipc/api';
 import { useSettings } from '../stores/settings';
@@ -262,7 +262,7 @@ export function systemAccentHint(os: Os): string {
  * before the settings arrive, so a window with the option on does not open
  * blue and then change. Cleared when the option is turned off.
  */
-export const ACCENT_CACHE_KEY = 'nexus.systemAccent';
+export const ACCENT_CACHE_KEY = 'jafari-terminal.systemAccent';
 
 function isAccent(v: unknown): v is SystemAccent {
   const hex = (x: unknown) => typeof x === 'string' && parseHex(x) !== null;

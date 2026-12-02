@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { mockIPC } from '@tauri-apps/api/mocks';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { SessionInfo, TransferInfo } from '@jafari-nexus/shared-types';
+import type { SessionInfo, TransferInfo } from '@jafari-terminal/shared-types';
 
 import { useFiles, viewOf } from '../../stores/files';
 import { useLayout } from '../../stores/layout';
@@ -195,7 +195,7 @@ describe('SFTP tab', () => {
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('button', { name: 'Обе' })).toBeNull();
-    expect(localStorage.getItem('nexus.sftp.transfersOpen')).toBe('0');
+    expect(localStorage.getItem('jafari-terminal.sftp.transfersOpen')).toBe('0');
   });
 
   it('the splitter between the panels moves with the keyboard and is remembered', () => {
@@ -206,7 +206,7 @@ describe('SFTP tab', () => {
     expect(sep).toHaveAttribute('aria-valuenow', '50');
     fireEvent.keyDown(sep, { key: 'ArrowRight' });
     expect(sep).toHaveAttribute('aria-valuenow', '55');
-    expect(localStorage.getItem('nexus.sftp.split')).toBe('0.55');
+    expect(localStorage.getItem('jafari-terminal.sftp.split')).toBe('0.55');
     fireEvent.keyDown(sep, { key: 'Home' });
     expect(sep).toHaveAttribute('aria-valuenow', '20');
   });

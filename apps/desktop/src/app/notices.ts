@@ -4,13 +4,13 @@ import type {
   SessionInfo,
   TransferInfo,
   TunnelStatus,
-} from '@jafari-nexus/shared-types';
+} from '@jafari-terminal/shared-types';
 
 import { describeError } from '../ipc/errors';
 import { notify, notifyBatched, type Notice } from './notify';
 
 /**
- * What Nexus announces with a system notification, and the words
+ * What Jafari Terminal announces with a system notification, and the words
  * (ADR-0018, «Уведомления: когда и что»). Only things that stopped on their
  * own and will not recover without the user, plus long transfers finishing.
  * `notify.ts` decides whether a notice is shown at all.

@@ -41,7 +41,7 @@ pub enum CoreEvent {
     TunnelsChanged,
     /// Snippets were created, edited, deleted or imported.
     SnippetsChanged,
-    /// Nexus CLI asked the Desktop window to open a saved workspace
+    /// Jafari Terminal CLI asked the Desktop window to open a saved workspace
     /// (`jafari workspace open`, ADR-0010).
     WorkspaceOpenRequested { id: String },
 }

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { HistoryEntry, SshProfile } from '@jafari-nexus/shared-types';
+import type { HistoryEntry, SshProfile } from '@jafari-terminal/shared-types';
 
 import { api } from '../../ipc/api';
 

@@ -91,7 +91,7 @@ pub async fn on_failure(
                 format!(
                     "WARNING: the host key of {}:{} has CHANGED (now {fp}, trusted {expected}). \
                      Someone may be intercepting the connection. If the change is expected, \
-                     remove the old key in Nexus Desktop → Known hosts.",
+                     remove the old key in Jafari Terminal Desktop → Known hosts.",
                     who.host, who.port
                 ),
             ))
@@ -106,7 +106,7 @@ pub async fn on_failure(
                 && interactive
             {
                 state.tried_master = true;
-                let master = prompt::secret("Nexus vault master password: ")?;
+                let master = prompt::secret("Jafari Terminal vault master password: ")?;
                 core.unlock_vault(SecretString::new(master)).await?;
                 return Ok(());
             }

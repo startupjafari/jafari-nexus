@@ -27,15 +27,15 @@ struct Env {
 fn env() -> Option<Env> {
     let get = |k: &str| std::env::var(k).ok();
     Some(Env {
-        host: get("NEXUS_SSH_ADDR_HOST")?,
-        port: get("NEXUS_SSH_ADDR_PORT")?.parse().ok()?,
-        user: get("NEXUS_SSH_USER")?,
-        password: get("NEXUS_SSH_PASSWORD")?,
-        key: get("NEXUS_SSH_KEY")?.into(),
-        passphrase: get("NEXUS_SSH_KEY_PASSPHRASE")?,
-        bastion_container: get("NEXUS_SSH_BASTION_CONTAINER")?,
-        target_host: get("NEXUS_SSH_TARGET_HOST")?,
-        bastion_fps: get("NEXUS_SSH_BASTION_FPS")?,
+        host: get("JAFARI_TERMINAL_SSH_ADDR_HOST")?,
+        port: get("JAFARI_TERMINAL_SSH_ADDR_PORT")?.parse().ok()?,
+        user: get("JAFARI_TERMINAL_SSH_USER")?,
+        password: get("JAFARI_TERMINAL_SSH_PASSWORD")?,
+        key: get("JAFARI_TERMINAL_SSH_KEY")?.into(),
+        passphrase: get("JAFARI_TERMINAL_SSH_KEY_PASSPHRASE")?,
+        bastion_container: get("JAFARI_TERMINAL_SSH_BASTION_CONTAINER")?,
+        target_host: get("JAFARI_TERMINAL_SSH_TARGET_HOST")?,
+        bastion_fps: get("JAFARI_TERMINAL_SSH_BASTION_FPS")?,
     })
 }
 
@@ -292,7 +292,7 @@ async fn jump_host_verifies_each_hop_independently() {
         .expect("via bastion");
     assert_eq!(
         conn.exec("hostname").await.unwrap().0.trim(),
-        "nexus-target"
+        "jafari-terminal-target"
     );
     conn.close().await;
 

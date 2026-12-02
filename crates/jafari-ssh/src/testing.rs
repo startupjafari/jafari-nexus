@@ -180,7 +180,7 @@ impl russh::server::Handler for Handler {
     ) -> Result<(), Self::Error> {
         self.shells.insert(channel);
         session.channel_success(channel)?;
-        session.data(channel, b"nexus-test-shell\r\n$ ".to_vec())?;
+        session.data(channel, b"jafari-terminal-test-shell\r\n$ ".to_vec())?;
         Ok(())
     }
 

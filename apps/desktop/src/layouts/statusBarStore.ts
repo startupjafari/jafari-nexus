@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { OS, type Os } from '../app/platform';
 
 /** localStorage key: `1` shown, `0` hidden; absent — the platform default. */
-export const STATUS_BAR_KEY = 'nexus.statusBar.visible';
+export const STATUS_BAR_KEY = 'jafari-terminal.statusBar.visible';
 
 /**
  * Shown by default on Windows and Linux (a status bar is an ordinary part of

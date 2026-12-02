@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FolderOpen } from 'lucide-react';
-import type { Snippet, SnippetInput } from '@jafari-nexus/shared-types';
+import type { Snippet, SnippetInput } from '@jafari-terminal/shared-types';
 
 import { Button } from '../../components/Button';
 import { DialogActions } from '../../components/Dialog';
@@ -133,7 +133,7 @@ export function SnippetForm({
   );
 }
 
-const SNIPPET_FILES = [{ name: 'Сниппеты Nexus (JSON)', extensions: ['json'] }];
+const SNIPPET_FILES = [{ name: 'Сниппеты Jafari Terminal (JSON)', extensions: ['json'] }];
 
 /** Import or export through a file path; «Выбрать…» opens the native file dialog. */
 export function TransferForm({ mode, onDone }: { mode: 'import' | 'export'; onDone: () => void }) {
@@ -142,7 +142,7 @@ export function TransferForm({ mode, onDone }: { mode: 'import' | 'export'; onDo
   const [picking, setPicking] = useState(false);
   useEffect(() => {
     api.localHome().then(
-      (home) => setPath((p) => p || `${home.replace(/[\\/]$/, '')}/nexus-snippets.json`),
+      (home) => setPath((p) => p || `${home.replace(/[\\/]$/, '')}/jafari-terminal-snippets.json`),
       () => {},
     );
   }, []);
@@ -193,7 +193,7 @@ export function TransferForm({ mode, onDone }: { mode: 'import' | 'export'; onDo
         hint={
           mode === 'export'
             ? 'JSON; существующий файл не перезаписывается'
-            : 'JSON, созданный экспортом Nexus; все записи проверяются, при ошибке не добавляется ничего'
+            : 'JSON, созданный экспортом Jafari Terminal; все записи проверяются, при ошибке не добавляется ничего'
         }
       >
         {(id) => (

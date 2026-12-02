@@ -7,7 +7,7 @@ import {
   Server,
   TextCursorInput,
 } from 'lucide-react';
-import type { HistoryEntry, Workspace } from '@jafari-nexus/shared-types';
+import type { HistoryEntry, Workspace } from '@jafari-terminal/shared-types';
 
 import { runAction } from '../../app/actions';
 import { formatChord, isMac } from '../../app/platform';

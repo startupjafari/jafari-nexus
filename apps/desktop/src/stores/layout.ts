@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { PaneSpec, SplitDirection, Workspace } from '@jafari-nexus/shared-types';
+import type { PaneSpec, SplitDirection, Workspace } from '@jafari-terminal/shared-types';
 
 import { confirmDestructive } from '../app/confirm';
 import * as L from '../features/workspace/layout';

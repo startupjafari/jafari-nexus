@@ -1,4 +1,4 @@
-//! Local control channel Nexus CLI → Nexus Desktop (ADR-0010, threat model T17).
+//! Local control channel Jafari Terminal CLI → Jafari Terminal Desktop (ADR-0010, threat model T17).
 //!
 //! Only for what needs the running window: its sessions, opening a workspace
 //! in it, starting/stopping its tunnels. Everything else the CLI does itself
@@ -81,7 +81,7 @@ impl Endpoint {
         let run_dir = paths.data_dir.join("run");
         let token_file = run_dir.join("control.token");
         let address = if cfg!(windows) {
-            format!(r"\\.\pipe\jafari-nexus-{:016x}", fnv1a(&paths.data_dir))
+            format!(r"\\.\pipe\jafari-terminal-{:016x}", fnv1a(&paths.data_dir))
         } else {
             run_dir.join("control.sock").display().to_string()
         };
@@ -208,7 +208,7 @@ async fn listen(
     if path.exists() {
         if tokio::net::UnixStream::connect(path).await.is_ok() {
             return Err(CoreError::Conflict(
-                "another Nexus Desktop is already running for this data directory".into(),
+                "another Jafari Terminal Desktop is already running for this data directory".into(),
             ));
         }
         let _ = std::fs::remove_file(path); // stale, from a crash
@@ -251,7 +251,7 @@ async fn listen(
         .create(&name)
         .map_err(|e| {
             CoreError::Conflict(format!(
-                "control pipe is taken (another Nexus Desktop is running?): {e}"
+                "control pipe is taken (another Jafari Terminal Desktop is running?): {e}"
             ))
         })?;
     Ok(tokio::spawn(async move {
@@ -360,7 +360,7 @@ mod erased {
 /// Why a request did not get an answer from the Desktop.
 #[derive(Debug, thiserror::Error)]
 pub enum ControlError {
-    #[error("Nexus Desktop is not running")]
+    #[error("Jafari Terminal Desktop is not running")]
     NotRunning,
     #[error("{}", .0.message)]
     Remote(ErrorPayload),

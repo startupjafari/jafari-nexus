@@ -80,7 +80,7 @@ function find(path: string[]): Made {
 
 function shell() {
   mockIPC((cmd) => {
-    if (cmd === 'app_info') return { name: 'Jafari Nexus', version: '9.8.7' };
+    if (cmd === 'app_info') return { name: 'Jafari Terminal', version: '9.8.7' };
     return null;
   });
 }
@@ -133,7 +133,7 @@ describe('macOS menu bar', () => {
     expect(menus()).toHaveLength(1);
     expect(lastMenu().setAsAppMenu).toHaveBeenCalledOnce();
     expect(childrenOf(lastMenu()).map(textOf)).toEqual([
-      'Jafari Nexus',
+      'Jafari Terminal',
       'Файл',
       'Правка',
       'Вид',
@@ -145,14 +145,14 @@ describe('macOS menu bar', () => {
     expect(find(['Вид', 'Палитра команд']).opts.accelerator).toBe('Shift+Cmd+KeyP');
     expect(find(['Окно', 'Следующая вкладка']).opts.accelerator).toBe('Shift+Cmd+BracketRight');
     // Quit is our item (close question), not the system's.
-    const quit = find(['Jafari Nexus', 'Завершить Jafari Nexus']);
+    const quit = find(['Jafari Terminal', 'Завершить Jafari Terminal']);
     expect(quit.kind).toBe('item');
     expect(quit.opts.accelerator).toBe('Cmd+KeyQ');
-    const app = childrenOf(find(['Jafari Nexus']));
+    const app = childrenOf(find(['Jafari Terminal']));
     expect(app.some((c) => !isMade(c) && c.item === 'Quit')).toBe(false);
     expect(app[0]).toMatchObject({
-      item: { About: { name: 'Jafari Nexus', version: '9.8.7' } },
-      text: 'О программе Jafari Nexus',
+      item: { About: { name: 'Jafari Terminal', version: '9.8.7' } },
+      text: 'О программе Jafari Terminal',
     });
     // Edit's text commands are the system's.
     expect(childrenOf(find(['Правка'])).slice(0, 2)).toEqual([
@@ -171,14 +171,14 @@ describe('macOS menu bar', () => {
     setOsForTesting('macos');
     const opened: unknown[] = [];
     mockIPC((cmd, args) => {
-      if (cmd === 'app_info') return { name: 'Jafari Nexus', version: '9.8.7' };
+      if (cmd === 'app_info') return { name: 'Jafari Terminal', version: '9.8.7' };
       if (cmd === 'app_open_window') opened.push(args);
       return null;
     });
     const stop = startNativeMenu();
     try {
       await settleNativeMenu();
-      (find(['Jafari Nexus', 'Настройки…']).opts.action as () => void)();
+      (find(['Jafari Terminal', 'Настройки…']).opts.action as () => void)();
       await settleNativeMenu();
       // Settings is its own window; the main window stays where it was.
       await vi.waitFor(() => expect(opened).toMatchObject([{ kind: 'settings' }]));

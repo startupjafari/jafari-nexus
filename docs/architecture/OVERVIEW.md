@@ -1,7 +1,7 @@
-# Jafari Nexus — архитектурный обзор
+# Jafari Terminal — архитектурный обзор
 
 - Версия: 0.1 (Phase 0 — Repository Audit & Technical Design), 2026-11-30
-- Источник требований: `JAFARI_NEXUS_SPEC_AND_CLAUDE_PROMPTS.md` (v1.1)
+- Источник требований: `JAFARI_TERMINAL_SPEC_AND_CLAUDE_PROMPTS.md` (v1.1)
 - Связанные документы: [ADR](ADR/README.md) · [TOOLCHAIN](../development/TOOLCHAIN.md) ·
   [THREAT_MODEL](../security/THREAT_MODEL.md) · [TEST_STRATEGY](../testing/TEST_STRATEGY.md) ·
   [Прототип Phase 0](../../prototypes/phase0-core/README.md)
@@ -13,12 +13,12 @@
 `prototypes/phase0-core` (вне будущего product workspace). Продуктового кода нет —
 он начинается в Phase 1.
 
-Репозиторий: публичный GitHub `startupjafari/jafari-nexus`, основная ветка `main`.
+Репозиторий: публичный GitHub `startupjafari/jafari-terminal`, основная ветка `main`.
 Лицензия не выбрана (все права защищены до решения владельца).
 
 ## 2. Границы продукта
 
-Jafari Nexus — локальная платформа управления IT-инфраструктурой: локальные терминалы,
+Jafari Terminal — локальная платформа управления IT-инфраструктурой: локальные терминалы,
 SSH, SFTP, туннели, множество сессий и workspaces. Desktop + CLI на одном Rust Core.
 Local-first: без аккаунтов, облака и ИИ.
 
@@ -30,7 +30,7 @@ Local-first: без аккаунтов, облака и ИИ.
 
 ```text
                  ┌────────────────────────────── машина пользователя ─────────────────────────────┐
-  Пользователь ──┤  Nexus Desktop (Tauri: WebView + Rust Core)     Nexus CLI `jafari` (Rust Core)  │
+  Пользователь ──┤  Jafari Terminal Desktop (Tauri: WebView + Rust Core)     Jafari Terminal CLI `jafari` (Rust Core)  │
                  │          │            │                                 │                     │
                  │          │            └──── локальный IPC (ADR-0010) ───┘                     │
                  │          ▼                                                                    │
@@ -174,8 +174,8 @@ UI не получает секреты; строгий CSP и минималь�
 1. **Лицензия продукта** — решение отложено владельцем (2026-11-30): репозиторий публичный,
    но без LICENSE. До решения действует запрет copyleft-зависимостей (ADR-0011).
 2. ~~Хостинг репозитория и CI~~ — **решено** (2026-11-30): публичный GitHub
-   `startupjafari/jafari-nexus`; CI — GitHub Actions (вводится в Phase 1).
-3. Назначение crate **`jafari-nexus`** из §5 спецификации (фасад? бинарь?) — без ответа не создаётся.
+   `startupjafari/jafari-terminal`; CI — GitHub Actions (вводится в Phase 1).
+3. Назначение crate **`jafari-terminal`** из §5 спецификации (фасад? бинарь?) — без ответа не создаётся.
 4. Семантика **`jafari connect`**: сессия в текущем терминале или вкладка в Desktop (ADR-0010)?
 5. **Минимальные версии ОС** (например, Windows 10 1809+, macOS 12+, Ubuntu 22.04+) — влияет
    на ConPTY, WebKitGTK 4.1 и CI-матрицу.

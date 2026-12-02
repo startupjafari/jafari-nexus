@@ -20,12 +20,12 @@ impl FrameSink for Sink {
 #[tokio::test]
 async fn sftp_browser_and_transfer_through_a_session() {
     let (Some(host), Some(port), Some(user), Some(pass)) = (
-        std::env::var("NEXUS_SSH_ADDR_HOST").ok(),
-        std::env::var("NEXUS_SSH_ADDR_PORT")
+        std::env::var("JAFARI_TERMINAL_SSH_ADDR_HOST").ok(),
+        std::env::var("JAFARI_TERMINAL_SSH_ADDR_PORT")
             .ok()
             .and_then(|p| p.parse::<u16>().ok()),
-        std::env::var("NEXUS_SSH_USER").ok(),
-        std::env::var("NEXUS_SSH_PASSWORD").ok(),
+        std::env::var("JAFARI_TERMINAL_SSH_USER").ok(),
+        std::env::var("JAFARI_TERMINAL_SSH_PASSWORD").ok(),
     ) else {
         eprintln!("SKIP: OpenSSH fixture not running (scripts/test-ssh-openssh.sh)");
         return;
@@ -98,7 +98,7 @@ async fn sftp_browser_and_transfer_through_a_session() {
         .unwrap_or_else(|_| format!("{}/core-sftp", browser.home));
     let local = tempfile::tempdir().unwrap();
     let f = local.path().join("hello.txt");
-    std::fs::write(&f, "привет из Nexus").unwrap();
+    std::fs::write(&f, "привет из Jafari Terminal").unwrap();
     let t = core
         .files()
         .upload(

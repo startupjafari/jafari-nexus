@@ -3,9 +3,9 @@
 //! live SSH session, verifies the bytes and reports MiB/s and the peak RSS.
 //!
 //! Opt-in (it moves gigabytes): needs the OpenSSH fixture and
-//! `NEXUS_BENCH_SFTP_MIB` (e.g. 1024).
+//! `JAFARI_TERMINAL_BENCH_SFTP_MIB` (e.g. 1024).
 //!   source target/ssh-fixture/env
-//!   NEXUS_BENCH_SFTP_MIB=1024 cargo test --release -p jafari-core --test sftp_bench -- --nocapture
+//!   JAFARI_TERMINAL_BENCH_SFTP_MIB=1024 cargo test --release -p jafari-core --test sftp_bench -- --nocapture
 
 use std::io::{Read, Write};
 use std::time::{Duration, Instant};
@@ -85,20 +85,20 @@ async fn wait_done(
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn sftp_large_file_round_trip() {
-    let Some(mib) = std::env::var("NEXUS_BENCH_SFTP_MIB")
+    let Some(mib) = std::env::var("JAFARI_TERMINAL_BENCH_SFTP_MIB")
         .ok()
         .and_then(|v| v.parse::<usize>().ok())
     else {
-        eprintln!("SKIP: set NEXUS_BENCH_SFTP_MIB to run the SFTP benchmark");
+        eprintln!("SKIP: set JAFARI_TERMINAL_BENCH_SFTP_MIB to run the SFTP benchmark");
         return;
     };
     let (Some(host), Some(port), Some(user), Some(pass)) = (
-        std::env::var("NEXUS_SSH_ADDR_HOST").ok(),
-        std::env::var("NEXUS_SSH_ADDR_PORT")
+        std::env::var("JAFARI_TERMINAL_SSH_ADDR_HOST").ok(),
+        std::env::var("JAFARI_TERMINAL_SSH_ADDR_PORT")
             .ok()
             .and_then(|p| p.parse::<u16>().ok()),
-        std::env::var("NEXUS_SSH_USER").ok(),
-        std::env::var("NEXUS_SSH_PASSWORD").ok(),
+        std::env::var("JAFARI_TERMINAL_SSH_USER").ok(),
+        std::env::var("JAFARI_TERMINAL_SSH_PASSWORD").ok(),
     ) else {
         eprintln!("SKIP: OpenSSH fixture not running");
         return;
@@ -164,10 +164,10 @@ async fn sftp_large_file_round_trip() {
     let src = local.path().join("big.bin");
     let expected = write_file(&src, mib);
     let browser = core.sftp_open(&info.id).await.unwrap();
-    let remote_dir = format!("{}/nexus-bench", browser.home);
+    let remote_dir = format!("{}/jafari-terminal-bench", browser.home);
     let _ = core.files().remove(&browser.id, &remote_dir).await;
     core.files()
-        .mkdir(&browser.id, &browser.home, "nexus-bench")
+        .mkdir(&browser.id, &browser.home, "jafari-terminal-bench")
         .await
         .unwrap();
     let rss_before = status_kib("VmRSS:");

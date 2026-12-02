@@ -73,8 +73,8 @@ interface UiState {
 
 export type CreateKind = 'server' | 'tunnel' | 'snippet' | 'group';
 
-const SIDEBAR_KEY = 'nexus.sidebar.collapsed';
-const INSPECTOR_KEY = 'nexus.inspector';
+const SIDEBAR_KEY = 'jafari-terminal.sidebar.collapsed';
+const INSPECTOR_KEY = 'jafari-terminal.inspector';
 
 function readFlag(key: string, fallback: boolean): boolean {
   try {

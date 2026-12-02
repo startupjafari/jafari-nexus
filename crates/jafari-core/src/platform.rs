@@ -11,7 +11,7 @@ pub use button_layout::{
 };
 
 /// Overrides the detection: `1` = treat GL as software, `0` = as a GPU.
-pub const SOFTWARE_GL_ENV: &str = "JAFARI_NEXUS_SOFTWARE_GL";
+pub const SOFTWARE_GL_ENV: &str = "JAFARI_TERMINAL_SOFTWARE_GL";
 
 /// Whether the WebView's GL is (likely) a software rasteriser or a slow
 /// translation layer. There, WebGL terminals and WebKit's accelerated

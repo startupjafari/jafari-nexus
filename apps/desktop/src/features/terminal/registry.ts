@@ -4,7 +4,7 @@ import { SearchAddon } from '@xterm/addon-search';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { WebglAddon } from '@xterm/addon-webgl';
 import '@xterm/xterm/css/xterm.css';
-import type { TerminalRenderer, TerminalSettings } from '@jafari-nexus/shared-types';
+import type { TerminalRenderer, TerminalSettings } from '@jafari-terminal/shared-types';
 
 import { isMac } from '../../app/platform';
 import { reportToCore } from '../../boot';

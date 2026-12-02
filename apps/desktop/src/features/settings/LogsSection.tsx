@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Download, FolderOpen, Trash2 } from 'lucide-react';
-import type { LogFileInfo, SessionLogSettings } from '@jafari-nexus/shared-types';
+import type { LogFileInfo, SessionLogSettings } from '@jafari-terminal/shared-types';
 
 import { Button, IconButton } from '../../components/Button';
 import { confirmDestructive } from '../../app/confirm';

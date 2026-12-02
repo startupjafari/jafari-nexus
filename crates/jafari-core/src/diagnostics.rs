@@ -113,7 +113,7 @@ impl Core {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs() as i64);
         let line = |r: &mut String, k: &str, v: &str| r.push_str(&format!("{k:<22} {v}\n"));
-        r.push_str("# Jafari Nexus diagnostic report\n\n");
+        r.push_str("# Jafari Terminal diagnostic report\n\n");
         line(&mut r, "generated (UTC)", &crate::session::log::stamp(now));
         line(&mut r, "masked", if opts.mask { "yes" } else { "no" });
         r.push_str("\n## Build\n");
@@ -278,7 +278,7 @@ impl Core {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs() as i64);
         let dest = dest_dir.join(format!(
-            "jafari-nexus-diagnostics-{}.md",
+            "jafari-terminal-diagnostics-{}.md",
             crate::session::log::stamp(now)
         ));
         let mut f = std::fs::OpenOptions::new()
@@ -292,7 +292,7 @@ impl Core {
     }
 }
 
-/// Last `n` lines of the newest `nexus.*.log` file.
+/// Last `n` lines of the newest `jafari-terminal.*.log` file.
 fn log_tail(dir: &Path, n: usize) -> Vec<String> {
     let newest = std::fs::read_dir(dir)
         .into_iter()
@@ -301,7 +301,7 @@ fn log_tail(dir: &Path, n: usize) -> Vec<String> {
         .filter(|e| {
             let name = e.file_name();
             let name = name.to_string_lossy();
-            name.starts_with("nexus") && name.ends_with(".log")
+            name.starts_with("jafari-terminal") && name.ends_with(".log")
         })
         .max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok());
     let Some(file) = newest else {

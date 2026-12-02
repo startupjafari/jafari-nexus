@@ -91,10 +91,17 @@ async fn wait_gone(pid: u32) -> bool {
 async fn cmd_echo_and_exit_code() {
     let (mut pty, mut r, w) = spawn(shell("cmd"));
     let mut out = Vec::new();
-    w.write_all(b"echo NEXUS-%COMPUTERNAME:~0,0%42\r\n")
+    w.write_all(b"echo JAFARI_TERMINAL-%COMPUTERNAME:~0,0%42\r\n")
         .await
         .unwrap();
-    expect(&mut r, &w, &mut out, "NEXUS-42", Duration::from_secs(20)).await;
+    expect(
+        &mut r,
+        &w,
+        &mut out,
+        "JAFARI_TERMINAL-42",
+        Duration::from_secs(20),
+    )
+    .await;
     w.write_all(b"exit 7\r\n").await.unwrap();
     let exit = tokio::time::timeout(Duration::from_secs(20), pty.wait_exit())
         .await

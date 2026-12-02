@@ -1,5 +1,5 @@
 import { mockIPC } from '@tauri-apps/api/mocks';
-import type { Settings, SystemAccent } from '@jafari-nexus/shared-types';
+import type { Settings, SystemAccent } from '@jafari-terminal/shared-types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { useSettings } from '../stores/settings';

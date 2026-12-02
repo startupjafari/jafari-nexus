@@ -36,11 +36,11 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, TitleBarStyle};
 
 /// Payload [`ChromeInfo`]: the main windows switched title bars. Global;
 /// must match `WINDOW_CHROME_EVENT` in `layouts/windowChrome.ts`.
-pub const WINDOW_CHROME_EVENT: &str = "nexus://window-chrome";
+pub const WINDOW_CHROME_EVENT: &str = "jafari-terminal://window-chrome";
 
 /// Global a main window's page reads before its first frame, so it lays out
 /// for its title bar without a jump. Must match `layouts/windowChrome.ts`.
-const CHROME_GLOBAL: &str = "__NEXUS_WINDOW_CHROME__";
+const CHROME_GLOBAL: &str = "__JAFARI_TERMINAL_WINDOW_CHROME__";
 
 /// The page's title row on macOS, logical px (one height for both
 /// densities, so the traffic lights fixed at build time stay centred on
@@ -335,7 +335,7 @@ mod tests {
         });
         assert_eq!(
             script,
-            r#"window.__NEXUS_WINDOW_CHROME__ = {"chrome":"integrated","live":true};"#
+            r#"window.__JAFARI_TERMINAL_WINDOW_CHROME__ = {"chrome":"integrated","live":true};"#
         );
         let state = ChromeState::default();
         assert_eq!(state.get(), Integrated, "the owner's default");

@@ -34,7 +34,7 @@ export interface PageHeaderProps {
 //
 // Полоса идёт вплотную к сайдбару и к верху области контента, без скругления и внешних
 // отступов. Если область контента задаёт свой padding (`p-6`), шапка с `bleed` гасит его
-// отрицательными margin'ами — значения обязаны совпадать. В Nexus у `main` отступов нет,
+// отрицательными margin'ами — значения обязаны совпадать. В Jafari Terminal у `main` отступов нет,
 // и обёртка components/PageHeader передаёт `bleed={false}`.
 // Окно не уже 900 px, поэтому раскладка одна, без мобильных брейкпоинтов.
 // Оформление задаётся здесь одним местом: все страницы уже используют PageHeader.
@@ -52,7 +52,7 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        // Nexus: 16 px до краёв окна (Windows Content basics), а не 24 px веба; высоту полосы
+        // Jafari Terminal: 16 px до краёв окна (Windows Content basics), а не 24 px веба; высоту полосы
         // держит min-h `--header-height` обёртки (components/PageHeader), а не отступы.
         'flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border bg-sidebar px-4 py-0.5',
         // Значения зеркалят padding области контента: p-6.

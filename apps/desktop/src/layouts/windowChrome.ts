@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import type { WindowChrome, WindowControl, WindowControls } from '@jafari-nexus/shared-types';
+import type { WindowChrome, WindowControl, WindowControls } from '@jafari-terminal/shared-types';
 import { create } from 'zustand';
 
 import type { CtxItem } from '../app/contextMenu';
@@ -19,9 +19,9 @@ import { toast } from '../stores/toasts';
  */
 
 /** The main windows switched title bars (Windows, Linux). Must match chrome.rs. */
-export const WINDOW_CHROME_EVENT = 'nexus://window-chrome';
+export const WINDOW_CHROME_EVENT = 'jafari-terminal://window-chrome';
 /** Set by the shell before the page runs, so the first frame has the right layout. */
-const CHROME_GLOBAL = '__NEXUS_WINDOW_CHROME__';
+const CHROME_GLOBAL = '__JAFARI_TERMINAL_WINDOW_CHROME__';
 /**
  * The title row on macOS, px: one height for both densities, so the traffic
  * lights the shell placed at build time stay centred on it (Apple's compact
@@ -31,7 +31,7 @@ export const MAC_TITLE_BAR_HEIGHT = 38;
 /** Room the traffic lights take at the start of the row (they span ~14–68 px). */
 export const TRAFFIC_LIGHTS_WIDTH = 80;
 /** Last answer for the window buttons, so the next start draws them at once. */
-const CONTROLS_CACHE_KEY = 'nexus.windowControls';
+const CONTROLS_CACHE_KEY = 'jafari-terminal.windowControls';
 /** Resize events come in bursts (dragging an edge, animations): settle first. */
 const RESIZE_SETTLE_MS = 120;
 

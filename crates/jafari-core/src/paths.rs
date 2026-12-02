@@ -1,15 +1,15 @@
-//! Where Nexus keeps its data on each OS.
+//! Where Jafari Terminal keeps its data on each OS.
 
 use std::path::{Path, PathBuf};
 
 use crate::{CoreError, CoreResult};
 
 /// Overrides every location with one directory (tests, scripts).
-pub const HOME_ENV: &str = "JAFARI_NEXUS_HOME";
+pub const HOME_ENV: &str = "JAFARI_TERMINAL_HOME";
 /// Portable Mode marker: a file with this name next to the executable.
-pub const PORTABLE_MARKER: &str = "nexus-portable";
+pub const PORTABLE_MARKER: &str = "jafari-terminal-portable";
 /// Portable Mode data directory, next to the executable.
-pub const PORTABLE_DIR: &str = "nexus-data";
+pub const PORTABLE_DIR: &str = "jafari-terminal-data";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Paths {
@@ -32,8 +32,8 @@ impl Paths {
         }
     }
 
-    /// Where the data lives, in this order: `JAFARI_NEXUS_HOME`; Portable
-    /// Mode (a `nexus-portable` file next to the executable → `nexus-data/`
+    /// Where the data lives, in this order: `JAFARI_TERMINAL_HOME`; Portable
+    /// Mode (a `jafari-terminal-portable` file next to the executable → `jafari-terminal-data/`
     /// there); otherwise the OS conventions (via `directories`).
     pub fn detect() -> CoreResult<Self> {
         let exe_dir = std::env::current_exe()
@@ -57,7 +57,7 @@ impl Paths {
         {
             return Ok(Self::portable(&dir.join(PORTABLE_DIR)));
         }
-        let dirs = directories::ProjectDirs::from("dev", "Jafari", "Jafari Nexus")
+        let dirs = directories::ProjectDirs::from("dev", "Jafari", "Jafari Terminal")
             .ok_or_else(|| CoreError::Internal("cannot determine the home directory".into()))?;
         Ok(Self {
             data_dir: dirs.data_local_dir().to_path_buf(),
@@ -86,7 +86,7 @@ impl Paths {
     }
 
     pub fn database(&self) -> PathBuf {
-        self.data_dir.join("nexus.sqlite")
+        self.data_dir.join("jafari-terminal.sqlite")
     }
 
     pub fn ensure(&self) -> CoreResult<()> {
@@ -121,7 +121,10 @@ mod tests {
     #[test]
     fn under_root_layout() {
         let p = Paths::under(Path::new("/tmp/nx"));
-        assert_eq!(p.database(), Path::new("/tmp/nx/data/nexus.sqlite"));
+        assert_eq!(
+            p.database(),
+            Path::new("/tmp/nx/data/jafari-terminal.sqlite")
+        );
         assert_eq!(p.log_dir, Path::new("/tmp/nx/logs"));
     }
 
@@ -139,14 +142,17 @@ mod tests {
         std::fs::write(exe.join(PORTABLE_MARKER), "").unwrap();
         let p = Paths::resolve(None, Some(&exe)).unwrap();
         assert!(p.portable);
-        assert_eq!(p.data_dir, exe.join("nexus-data/data"));
-        assert_eq!(p.log_dir, exe.join("nexus-data/logs"));
-        assert_eq!(p.webview_dir(), Some(exe.join("nexus-data/webview")));
+        assert_eq!(p.data_dir, exe.join("jafari-terminal-data/data"));
+        assert_eq!(p.log_dir, exe.join("jafari-terminal-data/logs"));
+        assert_eq!(
+            p.webview_dir(),
+            Some(exe.join("jafari-terminal-data/webview"))
+        );
         // A directory with the marker's name is not a marker.
         let other = tmp.path().join("other");
         std::fs::create_dir_all(other.join(PORTABLE_MARKER)).unwrap();
         assert!(!Paths::resolve(None, Some(&other)).unwrap().portable);
-        // JAFARI_NEXUS_HOME wins over everything.
+        // JAFARI_TERMINAL_HOME wins over everything.
         let home = tmp.path().join("h");
         let p = Paths::resolve(Some(home.clone()), Some(&exe)).unwrap();
         assert_eq!(p, Paths::under(&home));

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FolderOpen, LayoutGrid, Save, Trash2 } from 'lucide-react';
-import type { Workspace } from '@jafari-nexus/shared-types';
+import type { Workspace } from '@jafari-terminal/shared-types';
 
 import { confirmDestructive } from '../../app/confirm';
 import { SHORTCUT_LABELS } from '../../app/shortcuts';

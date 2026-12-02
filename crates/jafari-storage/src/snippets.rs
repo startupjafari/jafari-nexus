@@ -118,7 +118,7 @@ struct ExportFile {
     snippets: Vec<SnippetInput>,
 }
 
-const EXPORT_FORMAT: &str = "jafari-nexus-snippets";
+const EXPORT_FORMAT: &str = "jafari-terminal-snippets";
 
 impl Storage {
     pub fn list_snippets(&self) -> StorageResult<Vec<Snippet>> {
@@ -296,7 +296,7 @@ mod tests {
                 .is_err()
         );
         // One invalid entry rejects the whole file.
-        let bad = r#"{"format":"jafari-nexus-snippets","version":1,"snippets":[{"name":"ok","command":"ls"},{"name":"","command":"x"}]}"#;
+        let bad = r#"{"format":"jafari-terminal-snippets","version":1,"snippets":[{"name":"ok","command":"ls"},{"name":"","command":"x"}]}"#;
         assert!(b.import_snippets(bad).is_err());
         assert_eq!(b.list_snippets().unwrap().len(), 1);
     }

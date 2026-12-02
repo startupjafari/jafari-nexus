@@ -1,4 +1,4 @@
-//! Prepares a Nexus home for real-window benchmarks (Phase 8,
+//! Prepares a Jafari Terminal home for real-window benchmarks (Phase 8,
 //! docs/testing/benchmarks): an agent-auth profile for the OpenSSH fixture,
 //! its host keys imported from `ssh-keyscan` output, and named workspaces
 //! with N SSH tabs each (auto-connect), named so the command palette finds

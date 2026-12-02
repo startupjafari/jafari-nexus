@@ -220,7 +220,7 @@ fn proc_state(pid: u32) -> String {
     )
 }
 
-/// `NEXUS_PTY_REPEAT=N`: run only the close procedure N times and summarise.
+/// `JAFARI_TERMINAL_PTY_REPEAT=N`: run only the close procedure N times and summarise.
 pub fn close_stress(n: usize) {
     let mut failures = Vec::new();
     for i in 0..n {
@@ -416,7 +416,7 @@ fn keyring_probe() -> anyhow::Result<Outcome> {
         }
     };
     keyring_core::set_default_store(store);
-    let entry = keyring_core::Entry::new("jafari-nexus-phase0", "probe")?;
+    let entry = keyring_core::Entry::new("jafari-terminal-phase0", "probe")?;
     entry.set_password("phase0-probe-value")?;
     let back = entry.get_password()?;
     entry.delete_credential()?;

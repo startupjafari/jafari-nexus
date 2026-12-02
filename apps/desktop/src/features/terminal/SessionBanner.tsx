@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { KeyRound, Loader2, RotateCw, ShieldAlert, ShieldQuestion, Unplug } from 'lucide-react';
-import type { ErrorPayload, SessionInfo } from '@jafari-nexus/shared-types';
+import type { ErrorPayload, SessionInfo } from '@jafari-terminal/shared-types';
 
 import { Button } from '../../components/Button';
 import { Dialog, DialogActions } from '../../components/Dialog';

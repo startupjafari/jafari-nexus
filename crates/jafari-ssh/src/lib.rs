@@ -1,4 +1,4 @@
-//! SSH engine of Nexus Connect on `russh` (ADR-0002).
+//! SSH engine of Jafari Terminal Connect on `russh` (ADR-0002).
 //!
 //! * Host keys are **always** verified by a [`HostKeyVerifier`] supplied by
 //!   the core (ADR-0003); there is no "accept anything" mode.

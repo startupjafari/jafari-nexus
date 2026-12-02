@@ -57,12 +57,12 @@ async fn drain(
 #[tokio::test(flavor = "multi_thread")]
 async fn flooding_server_is_throttled_and_memory_stays_bounded() {
     let (Some(host), Some(port), Some(user), Some(pass)) = (
-        std::env::var("NEXUS_SSH_ADDR_HOST").ok(),
-        std::env::var("NEXUS_SSH_ADDR_PORT")
+        std::env::var("JAFARI_TERMINAL_SSH_ADDR_HOST").ok(),
+        std::env::var("JAFARI_TERMINAL_SSH_ADDR_PORT")
             .ok()
             .and_then(|p| p.parse::<u16>().ok()),
-        std::env::var("NEXUS_SSH_USER").ok(),
-        std::env::var("NEXUS_SSH_PASSWORD").ok(),
+        std::env::var("JAFARI_TERMINAL_SSH_USER").ok(),
+        std::env::var("JAFARI_TERMINAL_SSH_PASSWORD").ok(),
     ) else {
         eprintln!("SKIP: OpenSSH fixture not running (scripts/test-ssh-openssh.sh)");
         return;

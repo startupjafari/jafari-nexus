@@ -17,7 +17,7 @@ use ts_rs::TS;
 /// Overrides the Linux layout, for checking the UI on any desktop: the
 /// `button-layout` syntax, e.g. `close,minimize,maximize:` or
 /// `:minimize,maximize,close`.
-pub const BUTTON_LAYOUT_ENV: &str = "JAFARI_NEXUS_BUTTON_LAYOUT";
+pub const BUTTON_LAYOUT_ENV: &str = "JAFARI_TERMINAL_BUTTON_LAYOUT";
 
 /// How long an answer is reused: the UI asks again when a window gets focus,
 /// so a layout changed in GNOME Tweaks shows up when the user comes back.

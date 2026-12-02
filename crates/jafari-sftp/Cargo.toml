@@ -1,6 +1,6 @@
 [package]
 name = "jafari-sftp"
-description = "Nexus Transfer: SFTP and local file browsing, streaming transfer queue with cancel/retry/conflicts and strict path handling."
+description = "Jafari Terminal Transfer: SFTP and local file browsing, streaming transfer queue with cancel/retry/conflicts and strict path handling."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -1,4 +1,4 @@
-//! Nexus Desktop — Tauri 2 shell around `jafari-core`.
+//! Jafari Terminal Desktop — Tauri 2 shell around `jafari-core`.
 
 #![forbid(unsafe_code)]
 
@@ -18,9 +18,9 @@ pub use command_names::COMMANDS;
 use window::CloseGuard;
 
 /// Name of the Tauri event carrying [`jafari_core::CoreEvent`]s to the UI.
-pub const CORE_EVENT: &str = "nexus://core-event";
+pub const CORE_EVENT: &str = "jafari-terminal://core-event";
 
-macro_rules! nexus_commands {
+macro_rules! jafari_terminal_commands {
     ($($name:ident),* $(,)?) => {
         /// Names actually registered, for the contract test.
         #[cfg(test)]
@@ -33,7 +33,7 @@ macro_rules! nexus_commands {
     };
 }
 
-nexus_commands![
+jafari_terminal_commands![
     app_info,
     settings_get,
     settings_save,
@@ -338,7 +338,10 @@ pub fn run() {
             None
         }
     };
-    tracing::info!(version = env!("CARGO_PKG_VERSION"), "Jafari Nexus starting");
+    tracing::info!(
+        version = env!("CARGO_PKG_VERSION"),
+        "Jafari Terminal starting"
+    );
     let webview_dir = paths.webview_dir();
     let portable = paths.portable;
     let window_state = window::window_state_plugin(&paths);
@@ -403,7 +406,7 @@ pub fn run() {
             tracing::info!(
                 sessions = reports.len(),
                 unconfirmed,
-                "Jafari Nexus stopped"
+                "Jafari Terminal stopped"
             );
             // Plugins handle `Exit` before this callback: the state is saved.
             if let Some(dir) = &stray_config_dir {
@@ -416,7 +419,7 @@ pub fn run() {
 
 fn fatal(msg: &str) -> ! {
     tracing::error!("{msg}");
-    eprintln!("Jafari Nexus: {msg}");
+    eprintln!("Jafari Terminal: {msg}");
     std::process::exit(1);
 }
 

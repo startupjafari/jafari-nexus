@@ -1,19 +1,19 @@
 [package]
-name = "jafari-nexus-desktop"
-description = "Nexus Desktop: Tauri 2 shell. A thin adapter from typed IPC to jafari-core — no business logic here (ADR-0009)."
+name = "jafari-terminal-desktop"
+description = "Jafari Terminal Desktop: Tauri 2 shell. A thin adapter from typed IPC to jafari-core — no business logic here (ADR-0009)."
 version.workspace = true
 edition.workspace = true
 rust-version = "1.94" # tauri-plugin-dialog 2.9 (rfd, tauri-plugin-fs) needs 1.94
 license.workspace = true
 publish.workspace = true
-default-run = "jafari-nexus"
+default-run = "jafari-terminal"
 
 [[bin]]
-name = "jafari-nexus"
+name = "jafari-terminal"
 path = "src/main.rs"
 
 [lib]
-name = "jafari_nexus_desktop"
+name = "jafari_terminal_desktop"
 crate-type = ["rlib"]
 
 [build-dependencies]

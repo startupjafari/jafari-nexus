@@ -54,7 +54,7 @@ pub struct CoreOptions {
 impl Default for CoreOptions {
     fn default() -> Self {
         Self {
-            use_keychain: std::env::var_os("JAFARI_NEXUS_NO_KEYCHAIN").is_none(),
+            use_keychain: std::env::var_os("JAFARI_TERMINAL_NO_KEYCHAIN").is_none(),
             vault_kdf: KdfParams::default(),
             recover_history: true,
         }
@@ -187,7 +187,7 @@ impl Core {
     pub async fn app_info(&self) -> CoreResult<AppInfo> {
         let schema_version = self.db(|s| s.schema_version()).await?;
         Ok(AppInfo {
-            name: "Jafari Nexus".into(),
+            name: "Jafari Terminal".into(),
             version: env!("CARGO_PKG_VERSION").into(),
             os: std::env::consts::OS.into(),
             arch: std::env::consts::ARCH.into(),
@@ -671,7 +671,7 @@ mod tests {
     async fn app_info_reports_the_installation() {
         let (dir, core) = core();
         let info = core.app_info().await.unwrap();
-        assert_eq!(info.name, "Jafari Nexus");
+        assert_eq!(info.name, "Jafari Terminal");
         assert!(info.schema_version >= 1);
         assert!(info.database.starts_with(&dir.path().display().to_string()));
         assert!(!info.sqlite_version.is_empty());

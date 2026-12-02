@@ -19,7 +19,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
-  JAFARI_NEXUS_NO_KEYCHAIN: 1
+  JAFARI_TERMINAL_NO_KEYCHAIN: 1
 
 jobs:
   bundle:
@@ -93,7 +93,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: (inputs.platforms == 'all' || inputs.platforms == matrix.key) && !cancelled() && steps.build.outcome == 'success'
         with:
-          name: jafari-nexus-${{ runner.os }}
+          name: jafari-terminal-${{ runner.os }}
           path: |
             target/release/bundle/**/*.deb
             target/release/bundle/**/*.rpm

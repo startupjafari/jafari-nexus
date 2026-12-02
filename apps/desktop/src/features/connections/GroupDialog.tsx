@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { ConnectionGroup, GroupInput } from '@jafari-nexus/shared-types';
+import type { ConnectionGroup, GroupInput } from '@jafari-terminal/shared-types';
 
 import { Dialog, DialogActions } from '../../components/Dialog';
 import { Field, TextInput } from '../../components/Field';

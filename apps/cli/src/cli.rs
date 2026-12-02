@@ -7,15 +7,15 @@ use clap::{Parser, Subcommand, ValueEnum};
 #[command(
     name = "jafari",
     version,
-    about = "Nexus CLI — SSH sessions, workspaces and tunnels of Jafari Nexus from the terminal",
-    long_about = "Nexus CLI works on the same profiles, known hosts, vault and workspaces as \
-                  Nexus Desktop. `sessions`, `workspace open` and tunnels without \
+    about = "Jafari Terminal CLI — SSH sessions, workspaces and tunnels of Jafari Terminal from the terminal",
+    long_about = "Jafari Terminal CLI works on the same profiles, known hosts, vault and workspaces as \
+                  Jafari Terminal Desktop. `sessions`, `workspace open` and tunnels without \
                   --foreground talk to the running Desktop.\n\n\
                   Exit codes: 0 ok · 1 failure · 2 usage · 3 not found · 4 connection · \
                   5 authentication · 6 host key · 7 Desktop not running · 130 interrupted. \
                   `connect` exits with the remote shell's status.",
-    after_help = "Data directory: the Desktop's, or $JAFARI_NEXUS_HOME, or Portable Mode \
-                  (a `nexus-portable` file next to the executable)."
+    after_help = "Data directory: the Desktop's, or $JAFARI_TERMINAL_HOME, or Portable Mode \
+                  (a `jafari-terminal-portable` file next to the executable)."
 )]
 pub struct Cli {
     #[command(subcommand)]
@@ -46,7 +46,7 @@ pub enum Command {
         #[arg(long, value_name = "FINGERPRINT")]
         accept_host_key: Option<String>,
     },
-    /// Sessions open in the running Nexus Desktop
+    /// Sessions open in the running Jafari Terminal Desktop
     Sessions {
         #[arg(long)]
         json: bool,
@@ -83,7 +83,7 @@ pub enum WorkspaceCmd {
         #[arg(long)]
         json: bool,
     },
-    /// Open a workspace in Nexus Desktop (starting it if needed)
+    /// Open a workspace in Jafari Terminal Desktop (starting it if needed)
     Open {
         /// Workspace name or id
         name: String,
@@ -92,16 +92,16 @@ pub enum WorkspaceCmd {
 
 #[derive(Debug, Subcommand)]
 pub enum TunnelCmd {
-    /// List tunnels and, if Nexus Desktop runs, their state
+    /// List tunnels and, if Jafari Terminal Desktop runs, their state
     List {
         #[arg(long)]
         json: bool,
     },
-    /// Start a tunnel: in Nexus Desktop if it runs, else here until Ctrl+C
+    /// Start a tunnel: in Jafari Terminal Desktop if it runs, else here until Ctrl+C
     Start {
         /// Tunnel name or id
         name: String,
-        /// Run in this process until Ctrl+C even if Nexus Desktop runs
+        /// Run in this process until Ctrl+C even if Jafari Terminal Desktop runs
         #[arg(long)]
         foreground: bool,
         /// Read the SSH password from the first line of stdin
@@ -111,7 +111,7 @@ pub enum TunnelCmd {
         #[arg(long, value_name = "FINGERPRINT")]
         accept_host_key: Option<String>,
     },
-    /// Stop a tunnel running in Nexus Desktop
+    /// Stop a tunnel running in Jafari Terminal Desktop
     Stop {
         /// Tunnel name or id
         name: String,

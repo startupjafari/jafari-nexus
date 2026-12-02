@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Gauge, Timer } from 'lucide-react';
-import type { AppInfo } from '@jafari-nexus/shared-types';
+import type { AppInfo } from '@jafari-terminal/shared-types';
 
 import { openAuxWindow } from '../../app/auxWindows';
 import { Button } from '../../components/Button';

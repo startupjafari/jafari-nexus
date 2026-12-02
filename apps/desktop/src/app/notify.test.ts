@@ -1,6 +1,6 @@
 import { emit } from '@tauri-apps/api/event';
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
-import type { Settings, TransferInfo } from '@jafari-nexus/shared-types';
+import type { Settings, TransferInfo } from '@jafari-terminal/shared-types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useSettings } from '../stores/settings';

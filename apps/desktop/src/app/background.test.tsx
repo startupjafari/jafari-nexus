@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
-import type { Settings } from '@jafari-nexus/shared-types';
+import type { Settings } from '@jafari-terminal/shared-types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { SettingsPane } from '../features/settings/panes';

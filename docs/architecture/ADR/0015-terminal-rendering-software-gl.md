@@ -32,7 +32,7 @@ OpenSSH, стенд `tests/performance/bench-window.sh`, подробности 
 ## Решение
 
 1. **Ядро определяет программный GL** (`jafari_core::platform::software_gl_likely`):
-   `JAFARI_NEXUS_SOFTWARE_GL=0|1` (явное переопределение) → `LIBGL_ALWAYS_SOFTWARE` →
+   `JAFARI_TERMINAL_SOFTWARE_GL=0|1` (явное переопределение) → `LIBGL_ALWAYS_SOFTWARE` →
    WSL (`/proc/sys/kernel/osrelease` содержит `microsoft`) → Linux без DRM render-узла.
    На Windows и macOS — аппаратный. Результат отдаётся UI в `AppInfo.softwareGl` и
    показывается в «Диагностике».
@@ -63,7 +63,7 @@ OpenSSH, стенд `tests/performance/bench-window.sh`, подробности 
 - На Linux с GPU, Windows, macOS поведение прежнее (WebGL + композитинг) — их нужно
   замерить на реальных машинах (чек-лист Phase 10).
 - Эвристика может ошибиться (например, VM с vGPU без render-узла) — для этого есть
-  `JAFARI_NEXUS_SOFTWARE_GL` и ручной выбор рендерера.
+  `JAFARI_TERMINAL_SOFTWARE_GL` и ручной выбор рендерера.
 
 ## Проверка
 

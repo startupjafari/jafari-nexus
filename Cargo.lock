@@ -2360,7 +2360,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "jafari-nexus-cli"
+name = "jafari-terminal-cli"
 version = "0.1.0"
 dependencies = [
  "clap",
@@ -2376,7 +2376,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "jafari-nexus-desktop"
+name = "jafari-terminal-desktop"
 version = "0.1.0"
 dependencies = [
  "jafari-core",

@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, ChevronRight, RotateCw, X } from 'lucide-react';
-import type { ConflictPolicy } from '@jafari-nexus/shared-types';
+import type { ConflictPolicy } from '@jafari-terminal/shared-types';
 
 import { Button, IconButton } from '../../components/Button';
 import { transferName } from '../../app/notices';

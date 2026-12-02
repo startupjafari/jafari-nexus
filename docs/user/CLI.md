@@ -1,6 +1,6 @@
-# Nexus CLI — команда `jafari`
+# Jafari Terminal CLI — команда `jafari`
 
-Nexus CLI работает на том же Nexus Core, что и Desktop: те же SSH-профили, known hosts,
+Jafari Terminal CLI работает на том же Jafari Terminal Core, что и Desktop: те же SSH-профили, known hosts,
 vault, workspaces, туннели и snippets (одна база данных). Собственной бизнес-логики у
 CLI нет — только разбор аргументов, вывод и работа с терминалом (ADR-0010).
 
@@ -13,7 +13,7 @@ CLI нет — только разбор аргументов, вывод и р�
 | `jafari list [profiles\|workspaces\|tunnels\|snippets\|known-hosts] [--json]` | список сохранённого (по умолчанию — профили) | нет |
 | `jafari connect <профиль>` | SSH-сессия в текущем терминале | нет |
 | `jafari diagnose <профиль> [--json]` | DNS → TCP → SSH-сервер → ключ хоста → методы входа (без входа) | нет |
-| `jafari sessions [--json]` | сессии, открытые в Nexus Desktop | да |
+| `jafari sessions [--json]` | сессии, открытые в Jafari Terminal Desktop | да |
 | `jafari workspace list [--json]` | сохранённые workspaces | нет |
 | `jafari workspace open <имя>` | открыть workspace в окне Desktop; если Desktop не запущен — запустить его с этим workspace | запускается |
 | `jafari tunnel list [--json]` | туннели; при запущенном Desktop — с состоянием | нет |
@@ -72,7 +72,7 @@ printf '%s\n' "$PASS" | jafari connect prod --password-stdin \
 | 4 | ошибка сети/SSH-соединения (DNS, отказ, тайм-аут, обрыв) |
 | 5 | аутентификация не удалась или нужен пароль, а спросить нельзя |
 | 6 | ключ хоста неизвестен (не подтверждён) или изменился |
-| 7 | команде нужен Nexus Desktop, а он не запущен |
+| 7 | команде нужен Jafari Terminal Desktop, а он не запущен |
 | 130 | прервано Ctrl+C |
 | N | `connect`: код завершения удалённого shell |
 
@@ -83,7 +83,7 @@ printf '%s\n' "$PASS" | jafari connect prod --password-stdin \
 
 - Linux/macOS — Unix-сокет `<данные>/run/control.sock` в каталоге `0700`, сокет `0600`;
   Desktop проверяет uid собеседника.
-- Windows — именованный канал `\\.\pipe\jafari-nexus-<хеш каталога данных>`, только
+- Windows — именованный канал `\\.\pipe\jafari-terminal-<хеш каталога данных>`, только
   локальные клиенты; Desktop создаёт его первым экземпляром.
 - В обоих случаях каждый запрос несёт случайный токен из `<данные>/run/control.token`
   (`0600`), который Desktop создаёт заново при каждом запуске.
@@ -94,7 +94,7 @@ printf '%s\n' "$PASS" | jafari connect prod --password-stdin \
 
 ## Каталог данных
 
-Тот же, что у Desktop: системный каталог пользователя; `JAFARI_NEXUS_HOME=<каталог>`
-переопределяет его; в Portable Mode (файл `nexus-portable` рядом с программой) — каталог
-`nexus-data` рядом с программой. Журнал CLI пишется в каталог логов с префиксом
-`nexus-cli`.
+Тот же, что у Desktop: системный каталог пользователя; `JAFARI_TERMINAL_HOME=<каталог>`
+переопределяет его; в Portable Mode (файл `jafari-terminal-portable` рядом с программой) — каталог
+`jafari-terminal-data` рядом с программой. Журнал CLI пишется в каталог логов с префиксом
+`jafari-terminal-cli`.

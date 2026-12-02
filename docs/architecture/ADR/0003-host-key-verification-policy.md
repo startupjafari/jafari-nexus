@@ -31,7 +31,7 @@
   `fingerprint_sha256`, `source` (`user` | `imported`), `added_at`, `last_seen_at`, `comment`.
 - Импорт `~/.ssh/known_hosts` (включая хэшированные `|1|…` записи — парсер есть в
   `russh::keys::known_hosts`) — по явной команде пользователя, только чтение.
-  Файл пользователя Jafari Nexus не изменяет.
+  Файл пользователя Jafari Terminal не изменяет.
 - Отпечаток показывается в формате OpenSSH (`SHA256:<base64>`), чтобы его можно было
   сверить с `ssh-keygen -lf` на сервере.
 

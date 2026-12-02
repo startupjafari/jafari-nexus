@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
-import type { ConnectionGroup, SshProfile, TunnelProfile } from '@jafari-nexus/shared-types';
+import type { ConnectionGroup, SshProfile, TunnelProfile } from '@jafari-terminal/shared-types';
 
 import { api, type Credentials } from '../../ipc/api';
 import { describeError } from '../../ipc/errors';

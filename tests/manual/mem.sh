@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Memory of a running Nexus Desktop: the main process plus every descendant
+# Memory of a running Jafari Terminal Desktop: the main process plus every descendant
 # (WebKitGTK web/network processes). RSS double-counts shared pages; PSS
 # splits them fairly, so PSS total is the honest "what this app costs" figure.
-#   tests/manual/mem.sh [pid]   (default: newest process named jafari-nexus)
+#   tests/manual/mem.sh [pid]   (default: newest process named jafari-terminal)
 set -euo pipefail
-root="${1:-$(pgrep -nx jafari-nexus)}"
+root="${1:-$(pgrep -nx jafari-terminal)}"
 pids() { echo "$1"; for c in $(cat /proc/"$1"/task/*/children 2>/dev/null); do pids "$c"; done; }
 tot_rss=0; tot_pss=0
 printf '%-8s %-28s %10s %10s\n' PID NAME RSS_KiB PSS_KiB

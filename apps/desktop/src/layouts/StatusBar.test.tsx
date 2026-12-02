@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { mockIPC } from '@tauri-apps/api/mocks';
-import type { SessionInfo, TransferInfo, TunnelStatus } from '@jafari-nexus/shared-types';
+import type { SessionInfo, TransferInfo, TunnelStatus } from '@jafari-terminal/shared-types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { addSftpTab, addTab, EMPTY, type LayoutState } from '../features/workspace/layout';

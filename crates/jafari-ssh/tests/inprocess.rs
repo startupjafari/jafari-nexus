@@ -103,7 +103,7 @@ async fn unknown_key_is_rejected_then_trusted_key_connects() {
         })
         .await
         .unwrap();
-    read_until(&mut shell, "nexus-test-shell").await;
+    read_until(&mut shell, "jafari-terminal-test-shell").await;
     let w = shell.writer();
     w.write_all("привет 🚀\r".as_bytes()).await.unwrap();
     read_until(&mut shell, "OUT:привет 🚀").await;
@@ -171,7 +171,7 @@ async fn credentials_errors_are_distinct() {
     assert_eq!(err.code(), "ssh.password_required");
     let mut key_target = target(server.port(), None);
     key_target.auth = Auth::Key {
-        path: std::env::temp_dir().join("nexus-no-such-key"),
+        path: std::env::temp_dir().join("jafari-terminal-no-such-key"),
         passphrase: None,
     };
     let err = Connection::open(&key_target, None, &opts(), known)
@@ -219,7 +219,7 @@ async fn network_failures_are_classified_and_bounded() {
 
     // DNS: reserved TLD that never resolves.
     let mut bad = target(22, Some("x"));
-    bad.host = "nexus-test.invalid".into();
+    bad.host = "jafari-terminal-test.invalid".into();
     let err = Connection::open(&bad, None, &opts(), known)
         .await
         .unwrap_err();
@@ -245,7 +245,7 @@ async fn dropped_connection_is_detected() {
         })
         .await
         .unwrap();
-    read_until(&mut shell, "nexus-test-shell").await;
+    read_until(&mut shell, "jafari-terminal-test-shell").await;
     server.stop();
     let ev = tokio::time::timeout(Duration::from_secs(5), async {
         loop {
@@ -283,7 +283,7 @@ async fn keepalive_detects_a_frozen_server() {
         })
         .await
         .unwrap();
-    read_until(&mut shell, "nexus-test-shell").await;
+    read_until(&mut shell, "jafari-terminal-test-shell").await;
     server.freeze();
     let started = Instant::now();
     let ev = tokio::time::timeout(Duration::from_secs(10), async {

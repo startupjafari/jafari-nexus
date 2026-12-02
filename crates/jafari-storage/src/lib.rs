@@ -1,4 +1,4 @@
-//! Storage engine of Nexus Core (ADR-0005).
+//! Storage engine of Jafari Terminal Core (ADR-0005).
 //!
 //! * SQLite via `rusqlite` (bundled), WAL, foreign keys, busy timeout so the
 //!   Desktop app and the CLI can share one database file.
@@ -154,7 +154,7 @@ fn backup_before_migration(conn: &Connection, path: &Path, version: u32) -> Stor
     let file_name = path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "nexus.sqlite".into());
+        .unwrap_or_else(|| "jafari-terminal.sqlite".into());
     let backup = path.with_file_name(format!("{file_name}.v{version}.bak"));
     if backup.exists() {
         std::fs::remove_file(&backup).map_err(StorageError::Io)?;
@@ -172,7 +172,7 @@ mod tests {
     #[test]
     fn opens_file_with_wal_and_foreign_keys() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("sub/nexus.sqlite");
+        let path = dir.path().join("sub/jafari-terminal.sqlite");
         let (storage, report) = Storage::open(&path).unwrap();
         assert_eq!(report.schema_version_before, 0);
         assert_eq!(report.schema_version, migrations::latest_version());
@@ -191,7 +191,7 @@ mod tests {
     #[test]
     fn reopening_is_idempotent() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("nexus.sqlite");
+        let path = dir.path().join("jafari-terminal.sqlite");
         drop(Storage::open(&path).unwrap());
         let (_, report) = Storage::open(&path).unwrap();
         assert_eq!(report.schema_version_before, report.schema_version);
@@ -201,7 +201,7 @@ mod tests {
     #[test]
     fn backs_up_an_older_schema_before_migrating() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("nexus.sqlite");
+        let path = dir.path().join("jafari-terminal.sqlite");
         {
             // Simulate a database left by an older build: schema v1 only.
             let mut conn = Connection::open(&path).unwrap();
@@ -236,7 +236,7 @@ mod tests {
     #[test]
     fn concurrent_handles_share_one_database() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("nexus.sqlite");
+        let path = dir.path().join("jafari-terminal.sqlite");
         let (a, _) = Storage::open(&path).unwrap();
         // A second process (the CLI) opens the same file.
         let (b, _) = Storage::open(&path).unwrap();

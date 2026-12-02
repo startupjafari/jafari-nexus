@@ -1,4 +1,4 @@
-//! PTY engine of Nexus Terminal (ADR-0004).
+//! PTY engine of Jafari Terminal (ADR-0004).
 //!
 //! `portable-pty` opens the pseudo-terminal and spawns the shell; none of its
 //! types leak out of this crate. On top of it:
@@ -308,12 +308,12 @@ const HANGUP_WINDOW: Duration = Duration::from_secs(2);
 const SIGNAL_WAIT: Duration = Duration::from_millis(500);
 const KILL_WAIT: Duration = Duration::from_secs(2);
 
-/// Environment every Nexus terminal gets.
+/// Environment every Jafari Terminal terminal gets.
 pub(crate) fn terminal_env() -> Vec<(String, String)> {
     let mut env = vec![
         ("TERM".to_owned(), "xterm-256color".to_owned()),
         ("COLORTERM".to_owned(), "truecolor".to_owned()),
-        ("TERM_PROGRAM".to_owned(), "JafariNexus".to_owned()),
+        ("TERM_PROGRAM".to_owned(), "JafariTerminal".to_owned()),
         (
             "TERM_PROGRAM_VERSION".to_owned(),
             env!("CARGO_PKG_VERSION").to_owned(),

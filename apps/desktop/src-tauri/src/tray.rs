@@ -21,45 +21,45 @@ use tauri::{AppHandle, Listener, Manager, Runtime};
 
 use crate::main_windows::{self, MAIN_LABEL, is_main_label};
 
-/// The UI's «Выход» / «Завершить Jafari Nexus»: the close that follows is a
+/// The UI's «Выход» / «Завершить Jafari Terminal»: the close that follows is a
 /// quit, never a trip to the background. Must match `app/background.ts`.
-pub const QUIT_REQUESTED_EVENT: &str = "nexus://quit-requested";
+pub const QUIT_REQUESTED_EVENT: &str = "jafari-terminal://quit-requested";
 
-const TRAY_ID: &str = "nexus-tray";
+const TRAY_ID: &str = "jafari-terminal-tray";
 /// Every item of the icon's menu has an id under this prefix; the global
 /// menu handler ignores everything else (app menu, context menus).
-const MENU_PREFIX: &str = "nexus-tray:";
+const MENU_PREFIX: &str = "jafari-terminal-tray:";
 
 /// Tunnels listed in the menu; the rest are counted in one «Ещё N» item.
 pub(crate) const MAX_TUNNEL_ITEMS: usize = 20;
 /// Longer tunnel names are cut with «…» (menus do not wrap).
 const NAME_MAX: usize = 48;
 
-const OPEN_LABEL: &str = "Открыть Jafari Nexus";
+const OPEN_LABEL: &str = "Открыть Jafari Terminal";
 const TUNNELS_LABEL: &str = "Туннели";
 const NO_TUNNELS_LABEL: &str = "Нет сохранённых туннелей";
 /// Apple HIG: «Quit App Name»; Windows and Linux: «Выход».
 const QUIT_LABEL: &str = if cfg!(target_os = "macos") {
-    "Завершить Jafari Nexus"
+    "Завершить Jafari Terminal"
 } else {
     "Выход"
 };
 
 /// The tray «Выход» question when sessions are live.
-const QUIT_QUESTION: &str = "Выйти из Jafari Nexus?";
+const QUIT_QUESTION: &str = "Выйти из Jafari Terminal?";
 const QUIT_BUTTON: &str = if cfg!(target_os = "macos") {
     "Завершить"
 } else {
     "Выйти"
 };
 
-const NOTICE_TITLE: &str = "Jafari Nexus работает в фоне: туннели активны";
+const NOTICE_TITLE: &str = "Jafari Terminal работает в фоне: туннели активны";
 const NOTICE_BODY: &str = if cfg!(target_os = "macos") {
-    "Открыть окно или завершить Nexus — значок в строке меню или в Dock."
+    "Открыть окно или завершить Jafari Terminal — значок в строке меню или в Dock."
 } else if cfg!(windows) {
-    "Открыть окно или выйти — значок Nexus в области уведомлений."
+    "Открыть окно или выйти — значок Jafari Terminal в области уведомлений."
 } else {
-    "Открыть окно или выйти — значок Nexus на панели."
+    "Открыть окно или выйти — значок Jafari Terminal на панели."
 };
 
 // ---- rules ---------------------------------------------------------------
@@ -164,7 +164,7 @@ pub(crate) fn tray_menu(entries: &[TunnelEntry<'_>]) -> TrayMenu {
         })
         .collect();
     TrayMenu {
-        tooltip: format!("Jafari Nexus — туннели: {active}"),
+        tooltip: format!("Jafari Terminal — туннели: {active}"),
         tunnels,
         more: entries.len().saturating_sub(MAX_TUNNEL_ITEMS),
     }
@@ -691,7 +691,7 @@ fn build_menu<R: Runtime>(app: &AppHandle<R>, model: &TrayMenu) -> tauri::Result
         items.push(Box::new(MenuItem::with_id(
             app,
             format!("{MENU_PREFIX}more"),
-            format!("Ещё {} — в окне Nexus…", model.more),
+            format!("Ещё {} — в окне Jafari Terminal…", model.more),
             true,
             None::<&str>,
         )?));
@@ -938,7 +938,7 @@ mod tests {
             entry("t4", "Kafka", TunnelState::Error),
             entry("t5", "admin", TunnelState::Starting),
         ]);
-        assert_eq!(menu.tooltip, "Jafari Nexus — туннели: 3");
+        assert_eq!(menu.tooltip, "Jafari Terminal — туннели: 3");
         let rows: Vec<(&str, &str, bool)> = menu
             .tunnels
             .iter()
@@ -960,7 +960,7 @@ mod tests {
     #[test]
     fn menu_without_tunnels_and_with_too_many() {
         let empty = tray_menu(&[]);
-        assert_eq!(empty.tooltip, "Jafari Nexus — туннели: 0");
+        assert_eq!(empty.tooltip, "Jafari Terminal — туннели: 0");
         assert!(empty.tunnels.is_empty());
         let names: Vec<String> = (0..MAX_TUNNEL_ITEMS + 3)
             .map(|i| format!("t{i:02}"))
@@ -1008,12 +1008,15 @@ mod tests {
         ] {
             assert_eq!(parse_menu_id(&menu_id(&action)), Some(action));
         }
-        assert_eq!(parse_menu_id("nexus-tray:more"), Some(TrayAction::Open));
-        assert_eq!(parse_menu_id("nexus-tray:none"), None);
-        assert_eq!(parse_menu_id("nexus-tray:tunnels"), None);
-        assert_eq!(parse_menu_id("nexus-tray:tunnel:"), None);
         assert_eq!(
-            parse_menu_id(&format!("nexus-tray:tunnel:{}", "x".repeat(65))),
+            parse_menu_id("jafari-terminal-tray:more"),
+            Some(TrayAction::Open)
+        );
+        assert_eq!(parse_menu_id("jafari-terminal-tray:none"), None);
+        assert_eq!(parse_menu_id("jafari-terminal-tray:tunnels"), None);
+        assert_eq!(parse_menu_id("jafari-terminal-tray:tunnel:"), None);
+        assert_eq!(
+            parse_menu_id(&format!("jafari-terminal-tray:tunnel:{}", "x".repeat(65))),
             None
         );
         // The app menu and context menus are not ours.

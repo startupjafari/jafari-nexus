@@ -10,7 +10,7 @@ import { isMac } from '../../app/platform';
 import { reportToCore } from '../../boot';
 import { api } from '../../ipc/api';
 import { InputQueue } from './input';
-import { DEFAULT_FONT_STACK, TERMINAL_THEMES } from './theme';
+import { DEFAULT_FONT_STACK, TERMINAL_LINE_HEIGHT, TERMINAL_THEMES } from './theme';
 
 /**
  * Live xterm.js instances, one per session, kept outside React so a tab can
@@ -69,6 +69,8 @@ export function terminalOptions(
   return {
     fontSize: settings.fontSize,
     fontFamily: settings.fontFamily.trim() || DEFAULT_FONT_STACK,
+    // ADR-0020: 1.3 reads better than xterm's tight 1.0; fit() sizes rows from it.
+    lineHeight: TERMINAL_LINE_HEIGHT,
     scrollback: settings.scrollback,
     cursorBlink: settings.cursorBlink,
     theme: TERMINAL_THEMES[theme],

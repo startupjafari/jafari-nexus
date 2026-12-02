@@ -40,7 +40,10 @@ export function SnippetRunDialog() {
       >
         <div className="flex flex-col gap-3 text-sm">
           <p className="flex items-start gap-2">
-            <TriangleAlert size={16} className="mt-0.5 shrink-0 text-destructive" />
+            {/* A line-high box centres the icon on the first line of text. */}
+            <span className="flex h-5 shrink-0 items-center">
+              <TriangleAlert size={16} className="text-destructive" />
+            </span>
             <span>
               Команда может удалить данные или остановить машину
               {targets > 1 && (

@@ -1,14 +1,24 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { PanelLeftClose, Search } from 'lucide-react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
+import { Search, Settings } from 'lucide-react';
 import type { TunnelState } from '@jafari-terminal/shared-types';
 
 import { runAction } from '../../app/actions';
 import type { CtxItem } from '../../app/contextMenu';
-import { formatChord, isMac } from '../../app/platform';
-import { chordFor, useBindings } from '../../app/shortcuts';
+import { ariaChord, formatChord, isMac } from '../../app/platform';
+import { actionById, chordFor, useBindings } from '../../app/shortcuts';
 import { MainMenu } from '../../components/MainMenu';
+import { api } from '../../ipc/api';
 import { describeError } from '../../ipc/errors';
-import { dragRegion, useIntegratedChrome } from '../../layouts/windowChrome';
+import { dragRegion } from '../../layouts/windowChrome';
+import { cn } from '../../shared/lib/utils';
 import { Input } from '../../shared/ui/input';
 import { useGroups } from '../../stores/groups';
 import { useProfiles } from '../../stores/profiles';
@@ -34,13 +44,51 @@ import { editGroup, editProfile, editTunnel } from '../connections/editors';
 import { recentConnections, useHistory } from '../connections/history';
 import { clearHistory } from '../connections/HistoryPanel';
 import { serversIn } from '../servers/scope';
-import { SidebarTree, type SelectHow } from './SidebarTree';
+import { SidebarTree, type RowAdd, type SelectHow } from './SidebarTree';
 import { buildTree, groupKey, rowProfile, sectionKey, type SidebarRow } from './tree';
 
+/** Closed sections and groups (`sec:…`, `group:…`), kept between runs. */
 const COLLAPSED_KEY = 'jafari-terminal.sidebar.closedNodes';
 const RECENT_LIMIT = 5;
 
 const fail = (e: unknown) => toast.error(describeError(e));
+
+/** Runs a registry action by id (the same command as the menus and the palette). */
+function run(id: string) {
+  const def = actionById(id);
+  if (def) void runAction(def.action);
+}
+
+/** A registry action's chord, written for people; null when unbound. */
+function chordText(id: string): string | null {
+  const c = chordFor(id);
+  return c ? formatChord(c) : null;
+}
+
+/** The app's version, asked once per run (the footer shows it). */
+let knownVersion: string | null = null;
+
+function useAppVersion(): string | null {
+  const [version, setVersion] = useState(knownVersion);
+  useEffect(() => {
+    if (knownVersion) return;
+    let live = true;
+    api.appInfo().then(
+      (info) => {
+        if (typeof info?.version !== 'string') return;
+        knownVersion = info.version;
+        if (live) setVersion(info.version);
+      },
+      () => {
+        // No version line then; About has the details.
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  return version;
+}
 
 function readClosed(): Set<string> {
   try {
@@ -106,8 +154,6 @@ function go(to: { view: View; scope?: ServersScope }) {
   const ui = useUi.getState();
   if (to.view === 'servers') ui.openServers(to.scope);
   else ui.setView(to.view);
-  // Narrow window: the sidebar over the content steps aside.
-  ui.setSidebarOverlay(false);
 }
 
 /** A server picked in the sidebar is the servers view's selection too. */
@@ -120,15 +166,35 @@ function pickServer(id: string) {
   ui.selectServers([id], id);
 }
 
+/** The integrated title bar (ADR-0019) as the sidebar header takes part in it. */
+export interface SidebarChrome {
+  /** Drawn first in the header, at the window's top-left corner (`WindowCorner`). */
+  corner?: ReactNode;
+  /** The header's empty parts drag the window; a double click maximizes it. */
+  drag: boolean;
+  /** Right click on the header's empty parts: the window menu. */
+  onContextMenu?: (e: MouseEvent) => void;
+}
+
 /**
- * The window's sidebar: a source list of objects (Apple HIG «Sidebars»).
- * Header (the «≡» menu on Windows/Linux), a filter for servers and tunnels,
- * then the tree. A click opens what a row stands for (a group lists its
- * servers, Туннели the tunnels…); a server is only selected — the inspector
- * shows it when the servers view is open — and connects on Enter or a double
- * click. Folders stay open or closed between runs.
+ * The window's sidebar: a source list of objects (Apple HIG «Sidebars»),
+ * always shown. Header (`--h-lg`, in line with the tab row): the logo, the
+ * name and the «≡» menu on Windows/Linux (macOS keeps the menus in its menu
+ * bar); with the integrated title bar it starts with the window's corner and
+ * drags the window. Then a filter for servers and tunnels (Ctrl+K / ⌘K focuses
+ * it), the tree, and a footer (`--h-sm`, in line with the status bar):
+ * Настройки and the version. A click opens what a row stands for (a group
+ * lists its servers, Туннели the tunnels…); a server is only selected — the
+ * inspector shows it when the servers view is open — and connects on Enter
+ * or a double click. Folders and sections stay open or closed between runs.
+ *
+ * The header fits at the narrowest width (220 px) without truncating the
+ * name — macOS, with the traffic lights and no «≡»: 68 (lights) + 12 + 16
+ * (logo) + 8 + ~96 (name, 14 px semibold) + 12 = ~212 px; Windows/Linux:
+ * 12 + 16 + 8 + ~96 + 8 + 32 («≡») + 12 = ~184 px. Window buttons a Linux
+ * desktop puts on the left widen the sidebar's minimum (`cornerButtonsWidth`).
  */
-export function Sidebar({ autoFocusFilter = false }: { autoFocusFilter?: boolean }) {
+export function Sidebar({ chrome }: { chrome?: SidebarChrome }) {
   const profiles = useProfiles((s) => s.profiles);
   const groups = useGroups((s) => s.groups);
   const tunnels = useTunnels((s) => s.tunnels);
@@ -141,10 +207,29 @@ export function Sidebar({ autoFocusFilter = false }: { autoFocusFilter?: boolean
   const [closed, setClosed] = useState(readClosed);
   const [selected, setSelected] = useState<string | null>(null);
   const treeBox = useRef<HTMLDivElement>(null);
+  const filterField = useRef<HTMLInputElement>(null);
+  // Where Ctrl+K came from: Esc in the filter goes back there.
+  const returnTo = useRef<HTMLElement | null>(null);
+  const version = useAppVersion();
   // Integrated title bar (ADR-0019): the header's empty parts drag the window too.
-  const integrated = useIntegratedChrome();
-  const drag = dragRegion(integrated);
+  const drag = dragRegion(chrome?.drag ?? false);
+  // The chords in the hints follow the bindings.
   useBindings();
+
+  // Ctrl+K (⌘K): the filter, its text selected to type over.
+  useEffect(
+    () =>
+      useUi.subscribe((s, prev) => {
+        if (s.filterRequest === prev.filterRequest) return;
+        const field = filterField.current;
+        if (!field) return;
+        const from = document.activeElement;
+        if (from !== field) returnTo.current = from instanceof HTMLElement ? from : null;
+        field.focus();
+        field.select();
+      }),
+    [],
+  );
 
   useEffect(() => {
     useTunnels.getState().load().catch(fail);
@@ -215,6 +300,8 @@ export function Sidebar({ autoFocusFilter = false }: { autoFocusFilter?: boolean
     const p = rowProfile(row);
     if (p) return pickServer(p.id);
     if (row.node.kind === 'tunnel') return useUi.getState().selectTunnel(row.node.tunnel.id);
+    // «Добавить туннель» is a button: a click runs it, the arrows pass by.
+    if (row.node.kind === 'add') return how === 'click' ? run('create.tunnel') : undefined;
     const to = destination(row);
     if (!to) return;
     // Arrows only follow within the view already shown (a group's servers
@@ -225,10 +312,10 @@ export function Sidebar({ autoFocusFilter = false }: { autoFocusFilter?: boolean
   const activate = (row: SidebarRow) => {
     const p = rowProfile(row);
     if (p) {
-      useUi.getState().setSidebarOverlay(false);
       void connectServer(p.id);
       return;
     }
+    if (row.node.kind === 'add') return run('create.tunnel');
     if (row.node.kind === 'tunnel') {
       const t = row.node.tunnel;
       useUi.getState().selectTunnel(t.id);
@@ -270,6 +357,8 @@ export function Sidebar({ autoFocusFilter = false }: { autoFocusFilter?: boolean
         return tunnelMenu(n.tunnel);
       case 'group':
         return groupMenu(n.group, open);
+      case 'add':
+        return [{ label: 'Новый туннель…', action: () => editTunnel('new') }];
       case 'section':
         switch (n.section) {
           case 'favorites':
@@ -310,13 +399,39 @@ export function Sidebar({ autoFocusFilter = false }: { autoFocusFilter?: boolean
     if (at >= 0) void reorderGroup(id, at + (place === 'after' ? 1 : 0));
   };
 
+  /** A section header's «+»: what the section lists, made new. */
+  const addFor = (row: SidebarRow): RowAdd | null => {
+    if (row.node.kind !== 'section') return null;
+    const add = (id: string): RowAdd | null => {
+      const def = actionById(id);
+      return def ? { label: def.label, chord: chordText(id), run: () => run(id) } : null;
+    };
+    switch (row.node.section) {
+      // Without groups the section lists servers («Серверы»): its «+» adds one.
+      case 'groups':
+        return add(groups.length > 0 ? 'create.group' : 'create.server');
+      case 'tunnels':
+        return add('create.tunnel');
+      case 'recent':
+        return add('connect');
+      // Favourites are marked on a server (its menu), not created.
+      case 'favorites':
+        return null;
+    }
+  };
+
   const focusTree = () => treeBox.current?.querySelector<HTMLElement>('[role="tree"]')?.focus();
 
   const onFilterKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Escape' && filter) {
+    if (e.key === 'Escape') {
+      // Clears and leaves: back to where Ctrl+K came from, if it is still there.
       e.preventDefault();
       e.stopPropagation();
       setFilter('');
+      const back = returnTo.current;
+      returnTo.current = null;
+      if (back?.isConnected) back.focus();
+      else e.currentTarget.blur();
       return;
     }
     if (e.key === 'ArrowDown' || e.key === 'Enter') {
@@ -328,49 +443,63 @@ export function Sidebar({ autoFocusFilter = false }: { autoFocusFilter?: boolean
     }
   };
 
-  const hide = chordFor('toggleSidebar');
-  const hideLabel = `Скрыть боковую панель${hide ? ` (${formatChord(hide)})` : ''}`;
+  const filterChord = chordFor('focusFilter');
+  const settingsChord = chordText('settings');
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {/* Windows/Linux have no menu bar: «≡» opens the same menus (macOS keeps them in its menu bar). */}
       <div
-        className={`flex h-(--header-height) shrink-0 items-center gap-2 pr-2 pl-3${integrated ? ' select-none' : ''}`}
+        data-slot="sidebar-header"
+        className="flex h-(--h-lg) shrink-0 items-stretch border-b border-border select-none"
+        onContextMenu={chrome?.onContextMenu}
         {...drag}
       >
-        <img src="/icon.png" alt="" className="size-5 shrink-0" draggable={false} {...drag} />
-        <p className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight" {...drag}>
-          Jafari Terminal
-        </p>
-        {!isMac && <MainMenu />}
-        <button
-          type="button"
-          aria-label="Скрыть боковую панель"
-          title={hideLabel}
-          onClick={() => useUi.getState().toggleSidebar()}
-          className="flex size-(--control-md) shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-        >
-          <PanelLeftClose className="size-4" aria-hidden />
-        </button>
+        {chrome?.corner}
+        <div className="flex min-w-0 flex-1 items-center gap-2 px-(--pad-x)" {...drag}>
+          <img src="/icon.png" alt="" className="size-4 shrink-0" draggable={false} {...drag} />
+          {/* Never truncated: the header is laid out to fit it (see above). */}
+          <span className="flex-1 text-sm font-semibold tracking-tight whitespace-nowrap" {...drag}>
+            Jafari Terminal
+          </span>
+          {/* Windows/Linux have no menu bar: «≡» opens the same menus. */}
+          {!isMac && <MainMenu className="size-8 rounded-md" />}
+        </div>
       </div>
-      <div className="relative shrink-0 px-2 pb-2">
-        <Search
-          className="pointer-events-none absolute top-1/2 left-4 size-3.5 -translate-y-1/2 text-muted-foreground"
-          aria-hidden
-        />
-        <Input
-          type="search"
-          size="md"
-          autoFocus={autoFocusFilter}
-          aria-label="Фильтр серверов и туннелей"
-          placeholder="Фильтр"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          onKeyDown={onFilterKey}
-          className="rounded-md pl-7"
-        />
+      <div className="shrink-0 px-(--pad-x) py-2">
+        <div className="relative">
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 left-0 grid aspect-square place-items-center text-muted-foreground"
+          >
+            <Search className="size-4" />
+          </span>
+          <Input
+            ref={filterField}
+            type="search"
+            size="md"
+            aria-label="Фильтр серверов и туннелей"
+            aria-keyshortcuts={filterChord ? ariaChord(filterChord) : undefined}
+            placeholder="Фильтр"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            onKeyDown={onFilterKey}
+            className={cn(
+              'h-(--h-md) rounded-md pl-(--h-md)',
+              filterChord && !filter ? 'pr-16' : 'pr-2',
+            )}
+          />
+          {/* The hint gives way to the field's own clear button once there is text. */}
+          {filterChord && !filter && (
+            <kbd
+              aria-hidden
+              className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 font-sans text-xs text-muted-foreground"
+            >
+              {formatChord(filterChord)}
+            </kbd>
+          )}
+        </div>
       </div>
-      <div ref={treeBox} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+      <div ref={treeBox} className="min-h-0 flex-1 overflow-y-auto">
         <SidebarTree
           label="Серверы и туннели"
           rows={rows}
@@ -383,10 +512,32 @@ export function Sidebar({ autoFocusFilter = false }: { autoFocusFilter?: boolean
           onDelete={remove}
           onMoveServers={(ids, groupId) => void moveServers(ids, groupId)}
           onMoveGroup={moveGroup}
+          addFor={addFor}
           empty={
-            <p className="px-2 py-4 text-center text-sm text-muted-foreground">Ничего не найдено</p>
+            <p className="px-(--pad-x) py-4 text-center text-sm text-muted-foreground">
+              Ничего не найдено
+            </p>
           }
         />
+      </div>
+      <div
+        data-slot="sidebar-footer"
+        className="flex h-(--h-sm) shrink-0 items-center justify-between gap-2 border-t border-border px-(--pad-x) text-xs text-muted-foreground"
+      >
+        <button
+          type="button"
+          title={settingsChord ? `Настройки (${settingsChord})` : 'Настройки'}
+          onClick={() => run('settings')}
+          className="flex h-full items-center gap-2 rounded-sm transition-colors outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Settings className="size-4 shrink-0" aria-hidden />
+          Настройки
+        </button>
+        {version && (
+          <span className="tabular-nums" title={`Версия ${version}`}>
+            v{version}
+          </span>
+        )}
       </div>
     </div>
   );

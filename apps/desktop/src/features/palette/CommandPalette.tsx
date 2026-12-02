@@ -85,7 +85,7 @@ export function CommandPalette() {
         detail: `${h.username}@${h.host}:${h.port}`,
         group: 'Недавние',
         keywords: 'recent reconnect',
-        icon: <History size={14} />,
+        icon: <History size={16} />,
         run: () => connectProfile(pid),
       });
       if (seen.size >= 5) break;
@@ -98,7 +98,7 @@ export function CommandPalette() {
         group: a.group,
         hint: chordLabel(a.id),
         keywords: a.keywords,
-        icon: <Command size={14} />,
+        icon: <Command size={16} />,
         run: () => void runAction(a.action),
       });
     }
@@ -109,7 +109,7 @@ export function CommandPalette() {
         detail: `${p.username}@${p.host}${p.port === 22 ? '' : `:${p.port}`}`,
         group: 'Серверы',
         keywords: 'connect ssh server',
-        icon: <Server size={14} />,
+        icon: <Server size={16} />,
         run: () => connectProfile(p.id),
       });
     }
@@ -120,7 +120,7 @@ export function CommandPalette() {
         detail: s.command.split('\n')[0],
         group: 'Сниппеты',
         keywords: `snippet ${s.tags.join(' ')}`,
-        icon: <TextCursorInput size={14} />,
+        icon: <TextCursorInput size={16} />,
         run: (alt) => startSnippet(s, alt),
       });
     }
@@ -132,7 +132,7 @@ export function CommandPalette() {
         label: `${on ? 'Остановить' : 'Запустить'} туннель: ${t.name}`,
         group: 'Туннели',
         keywords: `tunnel ${on ? 'stop' : 'start'}`,
-        icon: <ArrowLeftRight size={14} />,
+        icon: <ArrowLeftRight size={16} />,
         run: () => void (on ? api.tunnelStop(t.id) : api.tunnelStart(t.id, null)).catch(fail),
       });
     }
@@ -142,7 +142,7 @@ export function CommandPalette() {
         label: `Открыть workspace: ${w.name}`,
         group: 'Workspaces',
         keywords: 'open workspace',
-        icon: <LayoutPanelLeft size={14} />,
+        icon: <LayoutPanelLeft size={16} />,
         run: async () => {
           try {
             const ws = await api.workspaceOpen(w.id);

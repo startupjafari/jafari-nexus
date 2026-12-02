@@ -46,15 +46,15 @@ function serverColumns(
       cell: (p) => {
         const state = states[p.id];
         return (
-          <span className="flex min-w-0 items-center gap-1.5">
+          <span className="flex min-w-0 items-center gap-2">
             <span
               aria-hidden
-              className={cn('size-1.5 shrink-0 rounded-full', state ? SESSION_DOT[state] : '')}
+              className={cn('size-2 shrink-0 rounded-full', state ? SESSION_DOT[state] : '')}
             />
             <span className="truncate font-medium">{p.name}</span>
             {p.favorite && (
               <Star
-                size={11}
+                size={12}
                 className="shrink-0 fill-warning text-warning"
                 aria-label="в избранном"
               />
@@ -90,7 +90,7 @@ function serverColumns(
         const g = p.groupId ? byId.get(p.groupId) : undefined;
         if (!g) return <span className="text-muted-foreground">—</span>;
         return (
-          <span className="flex min-w-0 items-center gap-1.5">
+          <span className="flex min-w-0 items-center gap-2">
             <GroupIcon icon={g.icon} color={g.color} size={12} />
             <span className="truncate">{g.name}</span>
           </span>
@@ -152,7 +152,7 @@ export function ServersView() {
           <>
             <Button
               variant="primary"
-              icon={<Plus size={14} />}
+              icon={<Plus size={16} />}
               onClick={() => editProfile('new', groupId)}
             >
               Сервер
@@ -174,13 +174,13 @@ export function ServersView() {
             <ListSkeleton />
           ) : profiles.length === 0 ? (
             <EmptyState
-              icon={<Server size={22} />}
+              icon={<Server size={24} />}
               title="Серверов пока нет"
               description="Добавьте первый SSH-сервер: адрес, пользователя и способ входа. При первом подключении Jafari Terminal покажет отпечаток ключа сервера для проверки."
               action={
                 <Button
                   variant="primary"
-                  icon={<Plus size={14} />}
+                  icon={<Plus size={16} />}
                   onClick={() => editProfile('new', groupId)}
                 >
                   Добавить сервер

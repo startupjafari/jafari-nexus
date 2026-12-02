@@ -30,7 +30,9 @@ import type {
   BroadcastResult,
   LogFileInfo,
   HistoryEntry,
+  HostProbe,
   ProfileProbe,
+  SshConfigImport,
   ReportOptions,
 } from '@jafari-terminal/shared-types';
 
@@ -93,6 +95,12 @@ export const api = {
   sessionResize: (id: string, cols: number, rows: number) =>
     call<void>('session_resize', { id, cols, rows }),
   sessionClose: (id: string) => call<CloseReport>('session_close', { id }),
+  /**
+   * Host metrics of a connected SSH session, no agent: a fixed read-only command
+   * on its own channel (`metrics` every few seconds, `top` on demand, `info` once).
+   */
+  sessionHostProbe: (sessionId: string, kind: 'metrics' | 'top' | 'info') =>
+    call<HostProbe>('session_host_probe', { sessionId, kind }),
 
   sessionOpenSsh: (
     profileId: string,
@@ -133,6 +141,9 @@ export const api = {
   knownHostDelete: (id: string) => call<void>('known_host_delete', { id }),
   knownHostTrust: (token: string) => call<KnownHost>('known_host_trust', { token }),
   knownHostsImport: (path: string | null) => call<ImportReport>('known_hosts_import', { path }),
+  /** Hosts of `~/.ssh/config` (or an absolute `path`) as profiles; saved ones are skipped. */
+  profilesImportSshConfig: (path: string | null = null) =>
+    call<SshConfigImport>('profiles_import_ssh_config', { path }),
 
   secretsStatus: () => call<SecretStatus>('secrets_status'),
   vaultCreate: (master: string) => call<SecretStatus>('vault_create', { master }),

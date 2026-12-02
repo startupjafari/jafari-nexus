@@ -23,7 +23,7 @@ export function WorkspaceMenu() {
   useEffect(() => {
     void refresh();
   }, []);
-  // Ctrl+Shift+S anywhere opens the save dialog.
+  // The save-workspace shortcut (any view) opens the save dialog.
   useEffect(
     () =>
       useUi.subscribe((s, prev) => {
@@ -36,7 +36,7 @@ export function WorkspaceMenu() {
     {
       label: 'Сохранить как workspace…',
       hint: SHORTCUT_LABELS.saveWorkspace,
-      icon: <Save size={13} />,
+      icon: <Save size={16} />,
       disabled: useLayout.getState().layout.tabs.length === 0,
       onSelect: () => setSaving(true),
     },
@@ -44,7 +44,7 @@ export function WorkspaceMenu() {
     ...list.map((w) => ({
       label: w.name,
       hint: w.autoConnect ? 'автоподключение' : `${w.layout.tabs.length} вкл.`,
-      icon: <FolderOpen size={13} />,
+      icon: <FolderOpen size={16} />,
       onSelect: async () => {
         try {
           const ws = await api.workspaceOpen(w.id);
@@ -58,7 +58,7 @@ export function WorkspaceMenu() {
     ...(list.length ? ['separator' as const] : []),
     ...list.map((w) => ({
       label: `Удалить «${w.name}»`,
-      icon: <Trash2 size={13} />,
+      icon: <Trash2 size={16} />,
       danger: true,
       onSelect: () => void remove(w),
     })),
@@ -86,9 +86,9 @@ export function WorkspaceMenu() {
         label="Workspaces"
         items={items}
         align="right"
-        className="flex h-(--control-md) items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-expanded:bg-muted"
+        className="flex h-8 items-center gap-2 rounded-md px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-expanded:bg-muted"
       >
-        <LayoutGrid size={14} /> Workspace
+        <LayoutGrid size={16} /> Workspace
       </MenuButton>
       <SaveWorkspaceDialog
         open={saving}
@@ -129,7 +129,7 @@ function SaveForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => 
   return (
     <form
       noValidate
-      className="flex flex-col gap-3.5"
+      className="flex flex-col gap-4"
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
@@ -159,21 +159,15 @@ function SaveForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: () => 
           />
         )}
       </Field>
-      <label className="flex items-start gap-2 text-sm">
-        <Checkbox
-          checked={autoConnect}
-          onCheckedChange={(c) => setAutoConnect(c === true)}
-          className="mt-0.5"
-        />
-        <span>
-          Подключать SSH-панели сразу при открытии
-          <span className="block text-xs text-muted-foreground/70">
-            {ssh ? `SSH-панелей: ${ssh}. ` : ''}Без галочки они ждут нажатия «Подключить».
-          </span>
+      {/* The box centres on the first line; the hint sits under the text. */}
+      <label className="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1 text-sm">
+        <Checkbox checked={autoConnect} onCheckedChange={(c) => setAutoConnect(c === true)} />
+        <span>Подключать SSH-панели сразу при открытии</span>
+        <span className="col-start-2 text-xs text-muted-foreground/70">
+          {ssh ? `SSH-панелей: ${ssh}. ` : ''}Без галочки они ждут нажатия «Подключить».
         </span>
       </label>
       <DialogActions
-        className="pt-1"
         primary={{ label: 'Сохранить', submit: true, busy, disabled: !name.trim() }}
         cancel={onCancel}
       />

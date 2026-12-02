@@ -17,6 +17,7 @@
     "core:window:allow-is-fullscreen",
     "core:window:allow-set-fullscreen",
     "core:window:allow-is-maximized",
+    "core:window:allow-is-minimized",
     "core:window:allow-toggle-maximize",
     "core:window:allow-internal-toggle-maximize",
     "core:window:allow-start-dragging",
@@ -123,6 +124,8 @@
     "allow-app-quit",
     "allow-system-accent",
     "allow-app-window-chrome",
-    "allow-window-controls"
+    "allow-window-controls",
+    "allow-session-host-probe",
+    "allow-profiles-import-ssh-config"
   ]
 }

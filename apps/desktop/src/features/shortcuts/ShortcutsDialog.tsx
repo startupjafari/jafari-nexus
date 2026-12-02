@@ -130,7 +130,7 @@ function Group({ group }: { group: ShortcutGroup }) {
 
 function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="rounded-md bg-muted px-1.5 py-0.5 font-sans text-[11px] font-medium text-muted-foreground ring-1 ring-foreground/10">
+    <kbd className="rounded-md bg-muted px-2 py-1 font-sans text-[11px] font-medium text-muted-foreground ring-1 ring-foreground/10">
       {children}
     </kbd>
   );

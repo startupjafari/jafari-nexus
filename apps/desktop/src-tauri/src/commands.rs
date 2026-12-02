@@ -282,6 +282,36 @@ pub async fn known_hosts_import(
     core.import_known_hosts(path).await.map_err(err)
 }
 
+/// Imports the hosts of `~/.ssh/config` (or `path`, absolute) as profiles.
+#[tauri::command]
+pub async fn profiles_import_ssh_config(
+    core: CoreState<'_>,
+    path: Option<String>,
+) -> CmdResult<jafari_core::sshconfig::SshConfigImport> {
+    let path = match path.filter(|p| !p.trim().is_empty()) {
+        None => None,
+        Some(p) => {
+            let p = std::path::PathBuf::from(p.trim());
+            if !p.is_absolute() {
+                return Err(CoreError::invalid("path", "must be an absolute path").payload());
+            }
+            Some(p)
+        }
+    };
+    core.import_ssh_config(path).await.map_err(err)
+}
+
+/// Host metrics of a connected SSH session: `kind` is `metrics`, `top` or
+/// `info` — fixed commands (jafari_core::hostprobe), never one from the UI.
+#[tauri::command]
+pub async fn session_host_probe(
+    core: CoreState<'_>,
+    session_id: String,
+    kind: String,
+) -> CmdResult<jafari_core::hostprobe::HostProbe> {
+    core.host_probe(&session_id, &kind).await.map_err(err)
+}
+
 #[tauri::command]
 pub fn secrets_status(core: CoreState<'_>) -> SecretStatus {
     core.secret_status()

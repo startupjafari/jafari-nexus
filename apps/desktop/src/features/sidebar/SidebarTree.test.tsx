@@ -104,8 +104,8 @@ describe('SidebarTree', () => {
     expect(item('db')).toHaveAttribute('aria-description', 'подключён');
     expect(item('laptop')).toHaveAttribute('aria-level', '2');
     expect(within(tree).queryByRole('treeitem', { name: 'stage' })).toBeNull();
-    // Rows are one control high (28 px compact, density token).
-    expect(item('db').className).toContain('h-(--control-md)');
+    // Rows are one list row high (32 px compact, density token).
+    expect(item('db').className).toContain('h-(--h-md)');
   });
 
   it('moves with the arrows, opens and closes folders with → and ←', () => {

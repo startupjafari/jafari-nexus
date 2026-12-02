@@ -4,8 +4,9 @@ import { cn } from '../../shared/lib/utils';
 
 const STEP = 16;
 
+/** Pane widths snap to the 4 px grid (ADR-0020), then stay within [min, max]. */
 export function clampWidth(v: number, min: number, max: number): number {
-  return Math.round(Math.min(max, Math.max(min, v)));
+  return Math.round(Math.min(max, Math.max(min, Math.round(v / 4) * 4)));
 }
 
 /**
@@ -92,7 +93,8 @@ export function Splitter({
       }}
       onKeyDown={onKeyDown}
       className={cn(
-        'absolute inset-y-0 z-20 w-1.5 cursor-col-resize outline-none',
+        // An 8 px grip centred on the pane's edge (`-right-1` / `-left-1`), drawn as 1 px.
+        'absolute inset-y-0 z-20 w-2 cursor-col-resize outline-none',
         'before:absolute before:inset-y-0 before:left-1/2 before:w-px before:-translate-x-1/2',
         'hover:before:bg-primary/60 focus-visible:before:w-0.5 focus-visible:before:bg-primary',
         className,

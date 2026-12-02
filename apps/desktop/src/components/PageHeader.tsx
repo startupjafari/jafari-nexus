@@ -4,7 +4,7 @@ import { PageHeader as KitPageHeader } from '../shared/ui/page-header';
 
 /**
  * StudentHub's page header band (sidebar surface, bottom rule) for a section,
- * `--header-height` tall (44 px; comfortable density 48 px).
+ * `--header-height` tall (40 px, `--h-lg`, in both densities).
  */
 export function PageHeader({
   title,

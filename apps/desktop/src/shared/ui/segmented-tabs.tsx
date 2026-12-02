@@ -82,7 +82,7 @@ export function SegmentedTabs<T extends string>({
 
   function countPill(isActive: boolean, tone?: SegmentedTabItem<T>['countTone']): string {
     return cn(
-      'shrink-0 rounded-full px-1.5 py-px text-center text-xs font-semibold tabular-nums',
+      'shrink-0 rounded-full px-2 text-center text-xs font-semibold tabular-nums',
       tone === 'accent'
         ? 'bg-primary text-primary-foreground'
         : tone === 'muted'
@@ -101,9 +101,10 @@ export function SegmentedTabs<T extends string>({
       // Список может не влезть в узкое окно — прокрутка без видимой полосы, зато с
       // затуханием у краёв и перетаскиванием (см. useScrollRow).
       className={cn(
-        'flex min-w-0 max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-border bg-muted/50',
-        // Jafari Terminal: дорожка 2 px у обоих размеров — ряд встаёт в шапку страницы (44 px).
-        'p-0.5',
+        'flex min-w-0 max-w-full items-center gap-1 overflow-x-auto rounded-xl bg-muted/50',
+        // Jafari Terminal: дорожка 4 px, рамка — внутреннее кольцо (места не занимает): ряд
+        // ровно по шкале высот — 40 px, `compact` — 32 px. Плашки — 8 − 4 = 4 px скругления.
+        'p-1 ring-1 ring-border ring-inset',
         stretch && 'w-full',
         '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
         row.overflowing && 'cursor-grab',
@@ -126,10 +127,10 @@ export function SegmentedTabs<T extends string>({
             onClick={() => onChange(item.value)}
             onContextMenu={onItemContextMenu ? (e) => onItemContextMenu(item.value, e) : undefined}
             className={cn(
-              // Высота — токены десктопной плотности: `--control-md` (28 px), `compact` —
-              // `--control-sm` (24 px); «обычная» плотность прибавляет по 4 px.
-              'flex shrink-0 cursor-pointer items-center gap-2 rounded-lg text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-4 focus-visible:ring-ring/20',
-              compact ? 'min-h-(--control-sm) px-2.5' : 'min-h-(--control-md) px-3',
+              // Высота — шкала: `--control-md` (32 px), `compact` — `--control-sm` (24 px);
+              // «обычная» плотность поднимает их на шаг.
+              'flex shrink-0 cursor-pointer items-center gap-2 rounded-sm text-sm font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-4 focus-visible:ring-ring/20',
+              compact ? 'min-h-(--control-sm) px-2' : 'min-h-(--control-md) px-3',
               stretch && 'flex-1 justify-center',
               isActive
                 ? 'bg-background text-foreground shadow-sm'

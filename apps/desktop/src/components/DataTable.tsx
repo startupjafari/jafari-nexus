@@ -677,7 +677,7 @@ export function DataTable<T>({
                     }}
                     className={cn(
                       'absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize',
-                      'before:absolute before:inset-y-1.5 before:left-1/2 before:w-px before:bg-border',
+                      'before:absolute before:inset-y-1 before:left-1/2 before:w-px before:bg-border',
                       'hover:before:bg-primary/60',
                       resizing === c.id && 'before:bg-primary',
                     )}

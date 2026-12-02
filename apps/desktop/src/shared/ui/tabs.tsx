@@ -10,7 +10,8 @@ import { cn } from '../lib/utils';
 // поверхности шапки `bg-sidebar` такие табы почти не читались.
 // Длинный список вкладок прокручивается. Jafari Terminal: размеры десктопные, без мобильных
 // брейкпоинтов (окно не уже 900 px, а `lg:` начинается с 1024 px) — те же, что у
-// SegmentedTabs: вкладка высотой токена `--control-md`, дорожка с отступом 2 px.
+// SegmentedTabs: вкладка высотой токена `--control-md`, дорожка с отступом 4 px и рамкой
+// внутренним кольцом — ряд ровно 40 px.
 const Tabs = TabsPrimitive.Root;
 
 function TabsList({ className, style, ...props }: React.ComponentProps<typeof TabsPrimitive.List>) {
@@ -21,7 +22,7 @@ function TabsList({ className, style, ...props }: React.ComponentProps<typeof Ta
     <TabsPrimitive.List
       data-slot="tabs-list"
       className={cn(
-        'inline-flex items-center gap-0.5 overflow-x-auto rounded-xl border border-border bg-muted/50 p-0.5 text-muted-foreground [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+        'inline-flex items-center gap-1 overflow-x-auto rounded-xl bg-muted/50 p-1 text-muted-foreground ring-1 ring-border ring-inset [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
         row.overflowing && 'cursor-grab',
         row.dragging && 'cursor-grabbing select-none',
         className,
@@ -38,7 +39,7 @@ function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPr
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       className={cn(
-        'inline-flex min-h-(--control-md) cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-medium whitespace-nowrap transition-[color,background-color] outline-none select-none hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring/20 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm',
+        'inline-flex min-h-(--control-md) cursor-pointer items-center justify-center gap-2 rounded-sm px-3 text-sm font-medium whitespace-nowrap transition-[color,background-color] outline-none select-none hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring/20 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm',
         className,
       )}
       {...props}

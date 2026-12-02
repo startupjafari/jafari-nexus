@@ -8,13 +8,24 @@ import {
   type SubmenuOptions,
 } from '@tauri-apps/api/menu';
 
+import { create } from 'zustand';
+
 import { keepsNativeContextMenu } from '../boot';
 import { describeError } from '../ipc/errors';
 import { toast } from '../stores/toasts';
+import { OS } from './platform';
 
 /**
- * Native context menus (Tauri core menu API: NSMenu, Win32 popup menu, GtkMenu),
- * opened by a right click, Shift+F10 or the Menu key.
+ * Context menus, opened by a right click, Shift+F10 or the Menu key: native on
+ * macOS and Linux (Tauri core menu API: NSMenu, GtkMenu), drawn in the page on
+ * Windows (`ContextMenuHost`, Radix).
+ *
+ * Why not native on Windows: a Win32 popup menu (`TrackPopupMenu`) runs a modal
+ * message loop on the window's UI thread — the thread that also hosts WebView2.
+ * Opened while WebView2 showed its own tooltip (a window of the browser process
+ * tied to that thread's input), the loop hung the whole app: the menu drawn, the
+ * tooltip over it, nothing answering (2026-12, the tab's «⋯»). In the page there
+ * is no second message loop and no cross-process window to wait for.
  *
  * How menus are written here (Apple HIG «Context menus», Windows «Menus and
  * context menus»):
@@ -69,7 +80,7 @@ function report(e: unknown) {
 }
 
 /** Runs a command chosen in a menu; a failure becomes an error toast. */
-function run(action: () => unknown) {
+export function run(action: () => unknown) {
   void Promise.resolve().then(action).catch(report);
 }
 
@@ -118,8 +129,83 @@ export function buildMenuItems(items: readonly CtxItem[]): NativeMenuItem[] {
  */
 let current: Menu | null = null;
 
-/** Shows a native context menu at `at` (CSS pixels in the window) or at the pointer. */
-export async function showContextMenu(items: readonly CtxItem[], at?: Point): Promise<void> {
+/** Whether menus are drawn in the page (Windows) instead of natively. */
+export function pageMenus(): boolean {
+  return OS === 'windows';
+}
+
+/** A menu drawn in the page: what `ContextMenuHost` renders. */
+export interface PageMenu {
+  /** Changes with every menu opened (the host remounts for a new one). */
+  seq: number;
+  items: readonly CtxItem[];
+  /** Top-left corner, CSS pixels in the window. */
+  at: Point;
+  /** The button that opened it: a second click there closes it instead. */
+  source: Element | null;
+  /** Where keyboard focus goes back to when it closes. */
+  restore: HTMLElement | null;
+}
+
+export const usePageMenu = create<{ menu: PageMenu | null }>(() => ({ menu: null }));
+
+let seq = 0;
+/** The pointer's last press: where a menu opened without a point goes. */
+let lastPointer: Point | null = null;
+/** What had focus before that press (a click on a button focuses the button). */
+let focusBeforePointer: Element | null = null;
+/** A press on the open menu's own button closed it: that click must not reopen it. */
+let swallow: { source: Element; until: number } | null = null;
+
+/** Called by the host (capture phase, before focus moves). */
+export function notePointerDown(e: Pick<PointerEvent, 'clientX' | 'clientY'>) {
+  lastPointer = { x: e.clientX, y: e.clientY };
+  focusBeforePointer = document.activeElement;
+}
+
+/** Called by the host: a press on `source` closed its menu, so the click after it is not a reopen. */
+export function swallowNextOpen(source: Element) {
+  swallow = { source, until: performance.now() + 600 };
+}
+
+/** Closes the page menu `seq` (a later one stays). */
+export function closePageMenu(which: number) {
+  if (usePageMenu.getState().menu?.seq === which) usePageMenu.setState({ menu: null });
+}
+
+function focusTarget(source: Element | null): HTMLElement | null {
+  const active = document.activeElement;
+  // A click on a menu button focuses it: focus goes back to what had it before.
+  const fromClick = source && active && source.contains(active);
+  const el = fromClick || active === document.body ? focusBeforePointer : active;
+  return el instanceof HTMLElement && el !== document.body ? el : null;
+}
+
+function openPageMenu(items: readonly CtxItem[], at: Point | undefined, source: Element | null) {
+  if (buildMenuItems(items).length === 0) return;
+  if (source && swallow?.source === source && performance.now() < swallow.until) {
+    swallow = null;
+    return;
+  }
+  swallow = null;
+  const point = at ?? lastPointer ?? { x: window.innerWidth / 2, y: window.innerHeight / 3 };
+  seq += 1;
+  usePageMenu.setState({ menu: { seq, items, at: point, source, restore: focusTarget(source) } });
+}
+
+/**
+ * Shows a context menu at `at` (CSS pixels in the window) or at the pointer.
+ * `source`: the button that opened it, if any — clicking it again closes the menu.
+ */
+export async function showContextMenu(
+  items: readonly CtxItem[],
+  at?: Point,
+  source?: Element | null,
+): Promise<void> {
+  if (pageMenus()) {
+    openPageMenu(items, at, source ?? null);
+    return;
+  }
   const native = buildMenuItems(items);
   if (native.length === 0) return;
   try {

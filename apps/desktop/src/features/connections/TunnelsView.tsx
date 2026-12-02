@@ -111,8 +111,8 @@ function tunnelColumns(
         const st = statuses[t.id];
         const state = stateOf(statuses, t.id);
         return (
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className={cn('size-1.5 shrink-0 rounded-full', TUNNEL_STATE[state].dot)} />
+          <span className="flex min-w-0 items-center gap-2">
+            <span className={cn('size-2 shrink-0 rounded-full', TUNNEL_STATE[state].dot)} />
             <span className="truncate">
               {TUNNEL_STATE[state].label}
               {state === 'running' && st?.listening && (
@@ -175,7 +175,7 @@ export function TunnelsView() {
         actions={
           <Button
             variant="primary"
-            icon={<Plus size={14} />}
+            icon={<Plus size={16} />}
             disabled={profiles.length === 0}
             onClick={() => editTunnel('new')}
           >
@@ -186,7 +186,7 @@ export function TunnelsView() {
       <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
         {tunnels.length === 0 ? (
           <EmptyState
-            icon={<ArrowLeftRight size={22} />}
+            icon={<ArrowLeftRight size={24} />}
             title={profiles.length === 0 ? 'Сначала добавьте SSH-сервер' : 'Туннелей пока нет'}
             description="Туннель пробрасывает порт через SSH: база данных за сервером становится доступной на 127.0.0.1, или сервер получает прокси SOCKS5."
           />
@@ -242,22 +242,22 @@ function TunnelDetails({
           <p className="truncate text-sm font-medium">{t.name}</p>
           <p className="truncate font-mono text-xs text-muted-foreground">{describeTunnel(t)}</p>
         </div>
-        <span role="status" className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <span className={cn('size-1.5 rounded-full', TUNNEL_STATE[state].dot)} />
+        <span role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span className={cn('size-2 rounded-full', TUNNEL_STATE[state].dot)} />
           {TUNNEL_STATE[state].label}
           {st?.listening && state === 'running' && (
             <span className="font-mono">· {st.listening}</span>
           )}
         </span>
         {active ? (
-          <Button size="sm" icon={<Square size={11} />} onClick={() => void stopTunnel(t)}>
+          <Button size="sm" icon={<Square size={16} />} onClick={() => void stopTunnel(t)}>
             Остановить
           </Button>
         ) : (
           <Button
             size="sm"
             variant="primary"
-            icon={<Play size={11} />}
+            icon={<Play size={16} />}
             onClick={() => void startTunnel(t)}
           >
             Запустить
@@ -265,13 +265,13 @@ function TunnelDetails({
         )}
         <Button
           size="sm"
-          icon={<Pencil size={12} />}
+          icon={<Pencil size={16} />}
           disabled={active}
           onClick={() => editTunnel(t)}
         >
           Изменить…
         </Button>
-        <Button size="sm" icon={<Trash2 size={12} />} onClick={() => void removeTunnel(t)}>
+        <Button size="sm" icon={<Trash2 size={16} />} onClick={() => void removeTunnel(t)}>
           Удалить
         </Button>
       </div>
@@ -283,10 +283,7 @@ function TunnelDetails({
         </p>
       )}
       {state === 'error' && st?.error && (
-        <p
-          role="alert"
-          className="rounded-md bg-destructive/10 px-2 py-1.5 text-xs text-destructive"
-        >
+        <p role="alert" className="rounded-md bg-destructive/10 p-2 text-xs text-destructive">
           {describeError(st.error)}
         </p>
       )}

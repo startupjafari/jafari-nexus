@@ -195,6 +195,12 @@ impl Actor {
                             "SFTP needs an SSH session",
                         )));
                     }
+                    Some(Command::Exec { reply, .. }) => {
+                        let _ = reply.send(Err(CoreError::domain(
+                            "exec.unavailable",
+                            "host metrics need an SSH session",
+                        )));
+                    }
                     Some(Command::Reconnect { reply, .. }) => {
                         let _ = reply.send(Err(CoreError::Conflict(
                             "local terminals cannot reconnect; open a new one".into(),

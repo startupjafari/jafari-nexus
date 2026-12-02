@@ -16,10 +16,12 @@ pub mod events;
 pub mod files;
 pub mod flow;
 mod hostkeys;
+pub mod hostprobe;
 pub mod logging;
 pub mod paths;
 pub mod platform;
 pub mod session;
+pub mod sshconfig;
 pub mod tunnels;
 
 pub use crate::core::{AppInfo, Core, CoreOptions, ImportReport};

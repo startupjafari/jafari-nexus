@@ -6,6 +6,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { applyInitialAppearance } from './app/appearance';
 import { windowRole, type WindowRole } from './app/auxWindows';
 import { applyPlatformAttributes } from './app/platform';
+import { ContextMenuHost } from './components/ContextMenuHost';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import './styles/index.css';
 
@@ -44,6 +45,8 @@ void ROOTS[windowRole(currentLabel())]().then((Root) =>
     <StrictMode>
       <ErrorBoundary>
         <Root />
+        {/* Windows: context menus drawn in the page (app/contextMenu.ts). */}
+        <ContextMenuHost />
       </ErrorBoundary>
     </StrictMode>,
   ),

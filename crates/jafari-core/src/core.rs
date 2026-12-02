@@ -166,6 +166,15 @@ impl Core {
         self.files.reopen(&self.sessions, browser).await
     }
 
+    /// Host metrics of a connected SSH session (`crate::hostprobe`).
+    pub async fn host_probe(
+        &self,
+        session_id: &str,
+        kind: &str,
+    ) -> CoreResult<crate::hostprobe::HostProbe> {
+        crate::hostprobe::run(&self.sessions, session_id, kind).await
+    }
+
     pub fn paths(&self) -> &Paths {
         &self.paths
     }
@@ -584,6 +593,82 @@ impl Core {
             added: added as u32,
             already_known: existing as u32,
             stats,
+        })
+    }
+
+    /// Imports the hosts of an OpenSSH client config (default `~/.ssh/config`)
+    /// as profiles. A host already saved (same name, or same address, port
+    /// and user) or one the profile rules reject is skipped, not an error.
+    pub async fn import_ssh_config(
+        &self,
+        path: Option<std::path::PathBuf>,
+    ) -> CoreResult<crate::sshconfig::SshConfigImport> {
+        let home = home_dir();
+        let path = match path {
+            Some(p) => p,
+            None => home
+                .clone()
+                .ok_or_else(|| CoreError::Internal("no home directory".into()))?
+                .join(".ssh")
+                .join("config"),
+        };
+        let text = tokio::fs::read_to_string(&path).await.map_err(|e| {
+            CoreError::domain(
+                "ssh_config.unreadable",
+                format!("cannot read {}: {e}", path.display()),
+            )
+        })?;
+        let hosts = crate::sshconfig::parse(&text, home.as_deref());
+        let me = std::env::var("USER")
+            .or_else(|_| std::env::var("USERNAME"))
+            .ok()
+            .filter(|u| !u.trim().is_empty());
+        let (added, skipped) = self
+            .db(move |s| {
+                let mut known = s.list_profiles()?;
+                let (mut added, mut skipped) = (0u32, 0u32);
+                for h in hosts {
+                    let Some(user) = h.user.clone().or_else(|| me.clone()) else {
+                        skipped += 1;
+                        continue;
+                    };
+                    let saved = known.iter().any(|p| {
+                        p.name.eq_ignore_ascii_case(&h.alias)
+                            || (p.host.eq_ignore_ascii_case(&h.host)
+                                && p.port == h.port
+                                && p.username == user)
+                    });
+                    if saved {
+                        skipped += 1;
+                        continue;
+                    }
+                    let mut input = SshProfileInput::new(&h.alias, &h.host, &user);
+                    input.port = h.port;
+                    if let Some(key) = h.identity {
+                        input.auth_method = jafari_storage::AuthMethod::Key;
+                        input.key_path = key;
+                    }
+                    if let Some(jump) = h.proxy_jump {
+                        input.notes = format!("ProxyJump {jump} (из ~/.ssh/config)");
+                    }
+                    match s.create_profile(input) {
+                        Ok(p) => {
+                            known.push(p);
+                            added += 1;
+                        }
+                        Err(_) => skipped += 1,
+                    }
+                }
+                Ok((added, skipped))
+            })
+            .await?;
+        if added > 0 {
+            self.events.publish(CoreEvent::ProfilesChanged);
+        }
+        Ok(crate::sshconfig::SshConfigImport {
+            path: path.display().to_string(),
+            added,
+            skipped,
         })
     }
 

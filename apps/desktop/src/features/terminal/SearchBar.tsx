@@ -14,7 +14,10 @@ const DECORATIONS: ISearchOptions['decorations'] = {
   activeMatchColorOverviewRuler: '#f59e0b',
 };
 
-/** Find in the scrollback of one terminal (Ctrl+Shift+F). */
+/**
+ * Find in the scrollback of one terminal (Ctrl+F). Sits in the terminal's top-right
+ * corner on the content padding; one 32 px row of 24 px controls, 16 px icons.
+ */
 export function SearchBar({ sessionId }: { sessionId: string }) {
   const close = () => {
     getTerm(sessionId)?.search.clearDecorations();
@@ -70,7 +73,7 @@ export function SearchBar({ sessionId }: { sessionId: string }) {
         setOpts(next);
         find('next', true, query, next);
       }}
-      className={`flex size-(--control-sm) items-center justify-center rounded-lg transition-colors ${opts[k] ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
+      className={`flex size-(--control-sm) items-center justify-center rounded-sm transition-colors ${opts[k] ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
     >
       {icon}
     </button>
@@ -80,9 +83,11 @@ export function SearchBar({ sessionId }: { sessionId: string }) {
     <div
       role="search"
       aria-label="Поиск в терминале"
-      className="absolute top-2 right-4 z-10 flex flex-col gap-1 rounded-(--radius-surface) border border-border bg-popover p-1 shadow-float"
+      // The frame is an inset ring, not a border: it takes no room, so the row is
+      // exactly the bar height. Controls are 4 px in: radius 8 − 4 = 4 (rounded-sm).
+      className="absolute top-(--content-pad) right-(--content-pad) z-10 flex flex-col rounded-(--radius-surface) bg-popover shadow-float ring-1 ring-border ring-inset"
     >
-      <div className="flex items-center gap-1">
+      <div className="flex h-(--h-md) items-center gap-1 px-1">
         <input
           ref={input}
           aria-label="Найти"
@@ -102,11 +107,11 @@ export function SearchBar({ sessionId }: { sessionId: string }) {
               close();
             }
           }}
-          className={`h-(--control-sm) w-60 rounded-lg border bg-background px-2 text-sm transition-[border-color] dark:bg-input/30 ${problem ? 'border-destructive [--focus-ring-color:var(--destructive)]' : 'border-input focus:border-ring'}`}
+          className={`h-(--control-sm) w-60 rounded-sm border bg-background px-2 text-sm transition-[border-color] dark:bg-input/30 ${problem ? 'border-destructive [--focus-ring-color:var(--destructive)]' : 'border-input focus:border-ring'}`}
         />
-        {toggle('caseSensitive', 'Учитывать регистр', <CaseSensitive size={14} />)}
-        {toggle('wholeWord', 'Слово целиком', <WholeWord size={14} />)}
-        {toggle('regex', 'Регулярное выражение', <Regex size={14} />)}
+        {toggle('caseSensitive', 'Учитывать регистр', <CaseSensitive size={16} />)}
+        {toggle('wholeWord', 'Слово целиком', <WholeWord size={16} />)}
+        {toggle('regex', 'Регулярное выражение', <Regex size={16} />)}
         <span
           className="w-16 text-center text-xs text-muted-foreground tabular-nums"
           aria-live="polite"
@@ -119,18 +124,25 @@ export function SearchBar({ sessionId }: { sessionId: string }) {
         </span>
         <IconButton
           label="Предыдущее (Shift+Enter)"
-          icon={<ArrowUp size={14} />}
+          className="rounded-sm"
+          icon={<ArrowUp size={16} />}
           onClick={() => find('prev')}
         />
         <IconButton
           label="Следующее (Enter)"
-          icon={<ArrowDown size={14} />}
+          className="rounded-sm"
+          icon={<ArrowDown size={16} />}
           onClick={() => find('next')}
         />
-        <IconButton label="Закрыть поиск (Esc)" icon={<X size={14} />} onClick={close} />
+        <IconButton
+          label="Закрыть поиск (Esc)"
+          className="rounded-sm"
+          icon={<X size={16} />}
+          onClick={close}
+        />
       </div>
       {problem && (
-        <p role="alert" className="px-1 text-xs text-destructive">
+        <p role="alert" className="px-2 pb-1 text-xs text-destructive">
           {problem}
         </p>
       )}

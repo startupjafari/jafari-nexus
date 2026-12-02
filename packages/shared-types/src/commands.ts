@@ -100,6 +100,8 @@ export const COMMANDS = [
   'system_accent',
   'app_window_chrome',
   'window_controls',
+  'session_host_probe',
+  'profiles_import_ssh_config',
 ] as const;
 
 export type CommandName = (typeof COMMANDS)[number];

@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowDownUp, Network, Radio } from 'lucide-react';
 import type {
   SessionInfo,
@@ -8,7 +8,10 @@ import type {
 } from '@jafari-terminal/shared-types';
 
 import { showTransfers } from '../features/files/openSftp';
-import { activePane, activeTab, type LayoutState } from '../features/workspace/layout';
+import { clock } from '../features/metrics/format';
+import { StatusChips } from '../features/metrics/StatusChips';
+import { activeTabSession, useMetrics } from '../features/metrics/store';
+import { plural, useFleetSummary, type FleetSummary } from '../features/metrics/summary';
 import { cn } from '../shared/lib/utils';
 import { useBroadcast } from '../stores/broadcast';
 import { useFiles } from '../stores/files';
@@ -17,6 +20,9 @@ import { useSessions } from '../stores/sessions';
 import { useTunnels } from '../stores/tunnels';
 import { useUi } from '../stores/ui';
 import { useStatusBar } from './statusBarStore';
+
+/** The session the active tab shows: its focused pane's, or the one an SFTP tab rides on. */
+export { activeTabSession };
 
 /** What the dot next to the session means, for people and screen readers. */
 export const SESSION_STATE_TEXT: Record<SessionState, string> = {
@@ -71,23 +77,22 @@ export function transfersSummary(
   return { count, percent: size > 0 ? Math.floor((done / size) * 100) : null };
 }
 
-/** The session the active tab shows: its focused pane's, or the one an SFTP tab rides on. */
-export function activeTabSession(layout: LayoutState): string | null {
-  const tab = activeTab(layout);
-  if (tab?.kind === 'sftp') return tab.sessionId;
-  return activePane(layout)?.sessionId ?? null;
-}
-
 /** Tunnels that are up and forwarding. */
 export function runningTunnels(statuses: Record<string, { state: string }>): number {
   return Object.values(statuses).filter((s) => s.state === 'running').length;
 }
 
 /**
- * The main window's status bar (task 17): what the active tab is connected
- * to, then what runs in the background — tunnels, SFTP transfers — and the
- * modes that change what typing does (Broadcast) or where output goes (REC).
- * 24 px, `text-xs`; each indicator that leads somewhere is a button.
+ * The main window's status bar (task 17, redesign §7): 28 px, three zones on
+ * a `1fr auto 1fr` grid so the centre sits in the middle of the bar, the
+ * same band as the sidebar's footer beside it.
+ * - Terminals: left — `● user@host` of the active tab (and REC); centre —
+ *   the server's KPI chips (`features/metrics/StatusChips`, connected SSH
+ *   only); right — what runs in the background (Broadcast, tunnels, SFTP
+ *   transfers, each a button) and `UTF-8 · shell · ping · session time`.
+ * - Домой and the lists: the fleet in one line — «N онлайн · N сессий ·
+ *   N туннелей» (`useFleetSummary`, the Домой cards' numbers); only what is
+ *   in progress (Broadcast, transfers) stays on the right.
  * Visibility: `useStatusBar` (View → Строка состояния; off by default on macOS).
  */
 export function StatusBar() {
@@ -96,12 +101,20 @@ export function StatusBar() {
 }
 
 function Bar() {
+  const view = useUi((s) => s.view);
   const sessionId = useLayout((s) => activeTabSession(s.layout));
   const session = useSessions((s) => (sessionId ? s.sessions[sessionId] : undefined));
-  const tunnels = useTunnels((s) => runningTunnels(s.statuses));
+  const fleet = useFleetSummary();
   const transfers = useFiles((s) => s.transfers);
   const broadcast = useBroadcast((s) => s.ids.length);
   const transfer = transfersSummary(transfers);
+  const bar = useRef<HTMLElement>(null);
+  const left = useRef<HTMLDivElement>(null);
+  const right = useRef<HTMLDivElement>(null);
+  // Домой, servers, tunnels, history: no tab is in front, the fleet is.
+  const terminals = view === 'terminals';
+  const chips =
+    terminals && session?.kind.type === 'ssh' && session.state === 'connected' ? session : null;
 
   // Tunnels started with the app report before the window listens: ask once.
   useEffect(() => {
@@ -111,65 +124,171 @@ function Bar() {
 
   return (
     <footer
+      ref={bar}
       aria-label="Строка состояния"
-      className="flex h-6 shrink-0 items-center gap-1 border-t border-border bg-sidebar px-3 text-xs text-muted-foreground select-none"
+      className="grid h-(--h-sm) shrink-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 overflow-hidden border-t border-border bg-sidebar px-(--pad-x) text-xs text-muted-foreground select-none"
     >
-      <div className="flex min-w-0 flex-1 items-center gap-1">
-        {session ? (
-          <span
-            className="flex min-w-0 items-center gap-1.5 px-1"
-            title={`${sessionLabel(session)} — ${SESSION_STATE_TEXT[session.state]}`}
-          >
-            <span aria-hidden className={cn('size-2 shrink-0 rounded-full', DOT[session.state])} />
-            <span className="truncate text-foreground">{sessionLabel(session)}</span>
-            <span className="sr-only">{SESSION_STATE_TEXT[session.state]}</span>
-          </span>
-        ) : (
-          <span className="px-1">Нет активной сессии</span>
-        )}
-        {session?.logging && (
-          <span
-            className="flex items-center gap-1 px-1 font-semibold text-destructive"
-            title={`Запись журнала: ${session.logging}`}
-          >
-            <span aria-hidden className="size-2 rounded-full bg-destructive" />
-            REC
-          </span>
-        )}
-        {broadcast > 0 && (
-          <Indicator
-            icon={<Radio size={12} aria-hidden />}
-            title={`Broadcast включён (сессий: ${broadcast}) — изменить`}
-            className="font-semibold text-warning-foreground dark:text-warning"
-            onClick={() => {
-              useUi.getState().setView('terminals');
-              useBroadcast.getState().setPicking(true);
-            }}
-          >
-            BROADCAST
-          </Indicator>
-        )}
+      <div className="flex min-w-0 justify-start">
+        <div ref={left} className="flex max-w-full min-w-0 items-center gap-2">
+          {terminals &&
+            (session ? (
+              <>
+                <SessionLabel session={session} />
+                {session.logging && (
+                  <span
+                    className="flex h-(--h-xs) shrink-0 items-center gap-1 px-1 font-semibold text-destructive"
+                    title={`Запись журнала: ${session.logging}`}
+                  >
+                    <span aria-hidden className="size-2 rounded-full bg-destructive" />
+                    REC
+                  </span>
+                )}
+              </>
+            ) : (
+              <span className="truncate">Нет активной сессии</span>
+            ))}
+        </div>
       </div>
-      {tunnels > 0 && (
-        <Indicator
-          icon={<Network size={12} aria-hidden />}
-          title="Открыть туннели"
-          onClick={() => useUi.getState().setView('tunnels')}
-        >
-          Туннели: {tunnels}
-        </Indicator>
-      )}
-      {transfer && (
-        <Indicator
-          icon={<ArrowDownUp size={12} aria-hidden />}
-          title="Показать очередь передач"
-          onClick={showTransfers}
-        >
-          Передачи: {transfer.count}
-          {transfer.percent !== null && ` · ${transfer.percent}\u00a0%`}
-        </Indicator>
-      )}
+      <div className="flex items-center justify-center justify-self-center">
+        {!terminals ? (
+          <FleetLine fleet={fleet} />
+        ) : chips ? (
+          <StatusChips key={chips.id} sessionId={chips.id} bar={bar} left={left} right={right} />
+        ) : null}
+      </div>
+      <div className="flex min-w-0 justify-end">
+        <div ref={right} className="flex max-w-full min-w-0 items-center gap-2">
+          {broadcast > 0 && (
+            <Indicator
+              icon={<Radio size={16} aria-hidden />}
+              title={`Broadcast включён (сессий: ${broadcast}) — изменить`}
+              className="font-semibold text-warning-foreground dark:text-warning"
+              onClick={() => {
+                useUi.getState().setView('terminals');
+                useBroadcast.getState().setPicking(true);
+              }}
+            >
+              BROADCAST
+            </Indicator>
+          )}
+          {terminals && fleet.tunnels > 0 && (
+            <Indicator
+              icon={<Network size={16} aria-hidden />}
+              title="Открыть туннели"
+              onClick={() => useUi.getState().setView('tunnels')}
+            >
+              Туннели: {fleet.tunnels}
+            </Indicator>
+          )}
+          {transfer && (
+            <Indicator
+              icon={<ArrowDownUp size={16} aria-hidden />}
+              title="Показать очередь передач"
+              onClick={showTransfers}
+            >
+              Передачи: {transfer.count}
+              {transfer.percent !== null && ` · ${transfer.percent}\u00a0%`}
+            </Indicator>
+          )}
+          {terminals && session && <SessionMeta session={session} />}
+        </div>
+      </div>
     </footer>
+  );
+}
+
+function SessionLabel({ session }: { session: SessionInfo }) {
+  const label = sessionLabel(session);
+  return (
+    <span
+      className="flex min-w-0 items-center gap-2"
+      title={`${label} — ${SESSION_STATE_TEXT[session.state]}`}
+    >
+      <span aria-hidden className={cn('size-2 shrink-0 rounded-full', DOT[session.state])} />
+      {/* `data-truncate`: the chips' fitting counts its full width (StatusChips). */}
+      <span data-truncate className="truncate text-foreground">
+        {label}
+      </span>
+      <span className="sr-only">{SESSION_STATE_TEXT[session.state]}</span>
+    </span>
+  );
+}
+
+/** «UTF-8 · bash · 23 мс · 00:42»: what the terminal speaks and how long it has been up. */
+function SessionMeta({ session }: { session: SessionInfo }) {
+  const m = useMetrics((s) => s.bySession[session.id]);
+  const k = session.kind;
+  const shell = k.type === 'local' ? k.shellName : (m?.info?.shell ?? null);
+  const rtt = k.type === 'ssh' && session.state === 'connected' ? (m?.rttMs ?? null) : null;
+  const parts: { key: string; text: ReactNode; title: string }[] = [
+    { key: 'enc', text: 'UTF-8', title: 'Кодировка' },
+  ];
+  if (shell) parts.push({ key: 'shell', text: shell, title: 'Оболочка' });
+  if (rtt !== null)
+    parts.push({ key: 'rtt', text: `${Math.round(rtt)} мс`, title: 'Задержка до сервера' });
+  parts.push({
+    key: 'time',
+    text: <SessionClock since={session.createdAt} />,
+    title: 'Время сессии',
+  });
+  return (
+    <span className="flex shrink-0 items-center gap-1 whitespace-nowrap tabular-nums">
+      {parts.map((p, i) => (
+        <span key={p.key} className="flex items-center gap-1" title={p.title}>
+          {i > 0 && <span aria-hidden>·</span>}
+          {p.text}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** Time since `since` (ms), «00:42»; ticks every second while the window is visible. */
+function SessionClock({ since }: { since: number }) {
+  const now = useSecondTick();
+  return <>{clock((now - since) / 1000)}</>;
+}
+
+function useSecondTick(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const tick = () => setNow(Date.now());
+    const start = () => {
+      if (timer === undefined && !document.hidden) timer = setInterval(tick, 1000);
+    };
+    const stop = () => {
+      clearInterval(timer);
+      timer = undefined;
+    };
+    // Hidden or minimised: no ticking; back in view — catch up at once.
+    const onVisibility = () => {
+      if (document.hidden) {
+        stop();
+      } else {
+        tick();
+        start();
+      }
+    };
+    start();
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
+  return now;
+}
+
+/** «2 онлайн · 3 сессии · 1 туннель». */
+function FleetLine({ fleet }: { fleet: FleetSummary }) {
+  const n = (v: number) => <span className="font-medium text-foreground">{v}</span>;
+  return (
+    <span className="whitespace-nowrap tabular-nums">
+      {n(fleet.online)} онлайн · {n(fleet.sessions)}{' '}
+      {plural(fleet.sessions, 'сессия', 'сессии', 'сессий')} · {n(fleet.tunnels)}{' '}
+      {plural(fleet.tunnels, 'туннель', 'туннеля', 'туннелей')}
+    </span>
   );
 }
 
@@ -192,7 +311,7 @@ function Indicator({
       title={title}
       onClick={onClick}
       className={cn(
-        'flex h-5 shrink-0 items-center gap-1 rounded px-1.5 tabular-nums transition-colors hover:bg-muted hover:text-foreground',
+        'flex h-(--h-xs) shrink-0 items-center gap-1 rounded-sm px-2 whitespace-nowrap tabular-nums transition-colors hover:bg-muted hover:text-foreground',
         className,
       )}
     >

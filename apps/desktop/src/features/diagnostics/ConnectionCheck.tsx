@@ -100,7 +100,7 @@ export function ConnectionCheck() {
             }))}
           />
           <Button
-            icon={<Stethoscope size={14} />}
+            icon={<Stethoscope size={16} />}
             busy={busy}
             disabled={!selected || busy}
             onClick={check}
@@ -129,19 +129,20 @@ export function ConnectionCheck() {
 
 function Steps({ report }: { report: ProbeReport }) {
   return (
-    <ul className="flex flex-col gap-1.5 text-sm">
+    <ul className="flex flex-col gap-2 text-sm">
       <li className="font-mono text-xs text-muted-foreground" data-selectable>
         {report.host}:{report.port}
       </li>
       {probeSteps(report).map((s) => (
         <li key={s.stage} className="flex items-start gap-2" data-state={s.state}>
-          {s.state === 'ok' && <CheckCircle2 size={15} className="mt-0.5 shrink-0 text-success" />}
-          {s.state === 'failed' && (
-            <XCircle size={15} className="mt-0.5 shrink-0 text-destructive" />
-          )}
-          {s.state === 'skipped' && (
-            <CircleSlash size={15} className="mt-0.5 shrink-0 text-muted-foreground/70" />
-          )}
+          {/* A line-high box centres the icon on the first line of text. */}
+          <span className="flex h-5 shrink-0 items-center">
+            {s.state === 'ok' && <CheckCircle2 size={16} className="text-success" />}
+            {s.state === 'failed' && <XCircle size={16} className="text-destructive" />}
+            {s.state === 'skipped' && (
+              <CircleSlash size={16} className="text-muted-foreground/70" />
+            )}
+          </span>
           <span className="w-28 shrink-0 text-muted-foreground">{s.label}</span>
           <span
             className={`min-w-0 font-mono text-xs break-all ${s.state === 'skipped' ? 'text-muted-foreground/70' : ''}`}

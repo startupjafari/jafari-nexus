@@ -47,7 +47,7 @@ describe('sidebar tree', () => {
       '  laptop',
       '▾ Туннели',
       '  Postgres',
-      'Недавние',
+      '▾ Недавние',
     ]);
     // A favourite is listed twice, under two keys.
     expect(rows.filter((r) => r.label === 'web').map((r) => r.key)).toEqual(['fav:web', 'srv:web']);

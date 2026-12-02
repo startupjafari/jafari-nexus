@@ -84,7 +84,6 @@ describe('Sidebar', () => {
       serverSelection: [],
       focusedServer: null,
       selectedTunnel: null,
-      sidebarOverlay: false,
     });
   });
 

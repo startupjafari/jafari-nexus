@@ -60,7 +60,7 @@ export function SessionBanner({ session: info }: { session: SessionInfo }) {
     ? `jump host ${String(error?.details?.username)}@${String(error?.details?.host)}`
     : `${kind.username}@${kind.host}`;
 
-  let icon = <Loader2 size={14} className="animate-spin text-primary" />;
+  let icon = <Loader2 size={16} className="animate-spin text-primary" />;
   let text = '';
   let tone = 'border-border bg-card';
   let actions: React.ReactNode = null;
@@ -70,10 +70,10 @@ export function SessionBanner({ session: info }: { session: SessionInfo }) {
     text = 'Связь потеряна — переподключение…';
     tone = 'border-warning/40 bg-warning/10';
   } else if (info.state === 'disconnected') {
-    icon = <Unplug size={14} className="text-muted-foreground" />;
+    icon = <Unplug size={16} className="text-muted-foreground" />;
     text = `Сессия завершена${info.exit ? ` (код ${info.exit.code})` : ''}.`;
     actions = (
-      <Button size="sm" icon={<RotateCw size={12} />} onClick={() => void reconnect(info.id)}>
+      <Button size="sm" icon={<RotateCw size={16} />} onClick={() => void reconnect(info.id)}>
         Переподключить
       </Button>
     );
@@ -81,9 +81,9 @@ export function SessionBanner({ session: info }: { session: SessionInfo }) {
     const p = promptFor(error.code);
     const changed = error.code === 'ssh.hostkey_changed';
     icon = changed ? (
-      <ShieldAlert size={14} className="text-destructive" />
+      <ShieldAlert size={16} className="text-destructive" />
     ) : (
-      <ShieldQuestion size={14} className="text-warning" />
+      <ShieldQuestion size={16} className="text-warning" />
     );
     tone = changed ? 'border-destructive/50 bg-destructive/10' : 'border-warning/40 bg-warning/10';
     text = `${viaJump ? 'Jump host: ' : ''}${describeError(error)}`;
@@ -95,13 +95,13 @@ export function SessionBanner({ session: info }: { session: SessionInfo }) {
       <Button
         size="sm"
         variant="primary"
-        icon={<KeyRound size={12} />}
+        icon={<KeyRound size={16} />}
         onClick={() => setPrompt(p)}
       >
         {p === 'hostkey' ? 'Проверить ключ' : p === 'vault' ? 'Разблокировать' : 'Ввести'}
       </Button>
     ) : (
-      <Button size="sm" icon={<RotateCw size={12} />} onClick={() => void reconnect(info.id)}>
+      <Button size="sm" icon={<RotateCw size={16} />} onClick={() => void reconnect(info.id)}>
         Повторить
       </Button>
     );
@@ -211,8 +211,8 @@ export function HostKeyDialog({
     >
       <div className="flex flex-col gap-4 text-sm">
         <p className="flex gap-3">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-warning/15 text-warning">
-            <ShieldAlert size={18} />
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-warning/15 text-warning">
+            <ShieldAlert size={16} />
           </span>
           <span>
             Подлинность сервера{' '}
@@ -227,7 +227,7 @@ export function HostKeyDialog({
           </span>
         </p>
         {otherAlgo && (
-          <p className="rounded-xl bg-warning/10 px-3 py-2.5 text-warning-foreground dark:text-foreground text-xs">
+          <p className="rounded-xl bg-warning/10 p-3 text-warning-foreground dark:text-foreground text-xs">
             Для этого хоста уже сохранён ключ другого типа (
             {verification?.knownFingerprints?.join(', ')}). Сервер предъявил новый алгоритм —
             убедитесь, что это ожидаемо.

@@ -379,6 +379,13 @@ impl Actor {
                 )));
                 None
             }
+            Some(Command::Exec { reply, .. }) => {
+                let _ = reply.send(Err(CoreError::domain(
+                    "exec.not_connected",
+                    "the SSH session is not connected",
+                )));
+                None
+            }
             Some(Command::Logging { enable, reply }) => {
                 let title = self.info.borrow().title.clone();
                 let r = self.pump.set_logging(&title, enable);
@@ -537,6 +544,15 @@ impl Actor {
                                 .map_err(|e| CoreError::domain(e.code(), e.to_string())),
                             Err(e) => Err(CoreError::domain(e.code(), e.to_string())),
                         };
+                        let _ = reply.send(r);
+                    }
+                    Some(Command::Exec { command, reply }) => {
+                        // Like SFTP: only the channel is opened here; the
+                        // caller waits for the output outside this loop.
+                        let r = conn
+                            .exec_start(&command)
+                            .await
+                            .map_err(|e| CoreError::domain(e.code(), e.to_string()));
                         let _ = reply.send(r);
                     }
                     other => if let Some(Outcome::Close(reply)) = self.common(other) {

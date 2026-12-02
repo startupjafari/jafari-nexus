@@ -28,6 +28,7 @@
 | [0017](0017-ui-studenthub-design-system.md) | Интерфейс на дизайн-системе StudentHub | Accepted |
 | [0018](0018-desktop-shell-plugins.md) | Плагины Tauri для оболочки: window-state, single-instance, dialog (без прав `fs`), notification | Accepted |
 | [0019](0019-integrated-title-bar.md) | Встроенный заголовок окна: вкладки в строке заголовка (по умолчанию), системный — настройкой | Accepted |
+| [0020](0020-grid-home-kpi.md) | Сетка 4 px и токены размеров, вкладка «Домой», показатели сервера без агента в строке статуса, меню страницей на Windows | Accepted |
 
 ## Шаблон
 

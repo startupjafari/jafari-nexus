@@ -28,7 +28,7 @@ describe('window buttons', () => {
     calls = windowApi();
   });
 
-  it('Windows: minimize, maximize, close — 46 px, not Tab stops, through the window API', async () => {
+  it('Windows: minimize, maximize, close — 48 px, not Tab stops, through the window API', async () => {
     render(
       <CaptionButtons
         os="windows"
@@ -41,7 +41,7 @@ describe('window buttons', () => {
     for (const b of screen.getAllByRole('button')) {
       expect(b).toHaveAttribute('tabindex', '-1');
       expect(b).toHaveAttribute('title', b.getAttribute('aria-label'));
-      expect(b.className).toContain('w-[46px]');
+      expect(b.className).toContain('w-12');
       expect(b.querySelector('svg')).toHaveAttribute('width', '10');
     }
     expect(screen.getByRole('button', { name: 'Закрыть' }).className).toContain(

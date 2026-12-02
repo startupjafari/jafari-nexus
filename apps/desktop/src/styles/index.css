@@ -8,6 +8,7 @@
  */
 
 @import 'tailwindcss';
+@import './tokens.css';
 @import 'tw-animate-css';
 @import './shadcn-tailwind.css';
 @import './desktop.css';
@@ -59,13 +60,7 @@
   --color-foreground: var(--foreground);
   --color-background: var(--background);
   --color-overlay: var(--overlay);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  /* Радиусы — токены `--r-*` (tokens.css). */
 
   /* Движение (DESIGN_SYSTEM §7): утилиты Tailwind и tw-animate-css по умолчанию едут по
      кривой и длительности из токенов ниже. Кривая и длительность в классе (`ease-*`,
@@ -118,9 +113,9 @@
   --chart-3: oklch(0.696 0.149 162.5);
   --chart-4: oklch(0.769 0.165 70.1);
   --chart-5: oklch(0.637 0.208 25.3);
-  /* 4 px (в StudentHub 10 px): rounded-lg 4, -xl ≈ 6 — контролы, -2xl ≈ 7 (Windows Geometry:
-     4 px у контролов). Парящие слои — 8 px (`--radius-surface`, desktop.css). */
-  --radius: 0.25rem;
+  /* Базовый радиус кита (тосты sonner и пр.) — токен `--r-sm` (tokens.css, ADR-0020); шкала
+     `rounded-*` целиком задана в tokens.css: контролы 6 px, поверхности 8 px. */
+  --radius: var(--r-sm);
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.546 0.215 262.9);
@@ -203,8 +198,9 @@
     scrollbar-color: var(--border) transparent;
   }
   ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
+    /* 12 px с прозрачной рамкой 2 px: ползунок 8 px — на сетке 4 px. */
+    width: var(--s-3);
+    height: var(--s-3);
   }
   ::-webkit-scrollbar-track {
     background: transparent;
@@ -247,7 +243,7 @@
   content: '';
   position: absolute;
   inset: 0 0 auto 0;
-  height: 3px;
+  height: var(--s-1);
   background: var(--muted-foreground);
 }
 .cn-toast[data-type='success']::before {
@@ -318,7 +314,7 @@ summary {
   display: grid;
   grid-template-columns: minmax(0, max-content) minmax(6rem, 1fr);
   align-items: center;
-  column-gap: 0.75rem;
+  column-gap: var(--s-3);
 }
 :where(div, fieldset, section):has(> label:first-child):has(> [data-field-error]):not(
     :has(> label:first-child + [data-field-error])

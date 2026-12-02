@@ -205,7 +205,7 @@ export function TransferForm({ mode, onDone }: { mode: 'import' | 'export'; onDo
               onChange={(e) => setPath(e.target.value)}
             />
             <Button
-              icon={<FolderOpen size={14} />}
+              icon={<FolderOpen size={16} />}
               busy={picking}
               title={mode === 'import' ? 'Выбрать файл для импорта' : 'Выбрать, куда сохранить'}
               onClick={() => void browse()}

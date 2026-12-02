@@ -54,7 +54,7 @@ export function PageHeader({
       className={cn(
         // Jafari Terminal: 16 px до краёв окна (Windows Content basics), а не 24 px веба; высоту полосы
         // держит min-h `--header-height` обёртки (components/PageHeader), а не отступы.
-        'flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border bg-sidebar px-4 py-0.5',
+        'flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border bg-sidebar px-4',
         // Значения зеркалят padding области контента: p-6.
         bleed && '-mx-6 -mt-6',
         className,
@@ -65,11 +65,11 @@ export function PageHeader({
           variant="ghost"
           size="sm"
           icon
-          className="-ml-1.5 shrink-0"
+          className="-ml-1 shrink-0"
           onClick={onBack}
           aria-label={backLabel}
         >
-          <ArrowLeft className="size-5" aria-hidden />
+          <ArrowLeft className="size-4" aria-hidden />
         </Button>
       )}
       <div className="flex min-w-0 items-center gap-3">

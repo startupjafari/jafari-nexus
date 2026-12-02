@@ -134,6 +134,8 @@ jafari_terminal_commands![
     system_accent,
     app_window_chrome,
     window_controls,
+    session_host_probe,
+    profiles_import_ssh_config,
 ];
 
 /// A workspace for the UI to open as soon as it listens: `--workspace <id>`

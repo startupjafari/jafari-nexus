@@ -13,7 +13,7 @@ const PopoverClose = PopoverPrimitive.Close;
 
 function PopoverContent({
   className,
-  sideOffset = 6,
+  sideOffset = 4,
   align = 'start',
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {

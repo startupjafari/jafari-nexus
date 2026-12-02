@@ -9,6 +9,7 @@ import { resetWindowsForTesting, TAB_DRAG_TYPE, useMainWindows } from '../../app
 import { useLayout } from '../../stores/layout';
 import { useProfiles } from '../../stores/profiles';
 import { useSessions } from '../../stores/sessions';
+import { useUi } from '../../stores/ui';
 import {
   chooseMenuItem,
   lastMenu,
@@ -68,7 +69,10 @@ const COLORS = [
   'Серый',
 ];
 
-/** a (pinned, not started) · b (local shell, active) · c (SSH, disconnected). */
+/**
+ * Домой · a (pinned, not started) · b (local shell, active) · c (SSH,
+ * disconnected); the terminals view is shown.
+ */
 function setup() {
   const panes: Record<string, Pane> = {
     pa: { id: 'pa', spec: { type: 'local', shellId: null }, sessionId: null },
@@ -89,6 +93,7 @@ function setup() {
     remoteTitles: {},
   });
   useProfiles.setState({ profiles: [{ id: 'p1', name: 'web' } as never] });
+  useUi.setState({ view: 'terminals' });
   render(<TabBar />);
 }
 
@@ -186,16 +191,24 @@ describe('tab bar', () => {
     b.focus();
     fireEvent.keyDown(b, { key: 'ArrowRight' });
     expect(document.activeElement).toBe(tabEl('C'));
+    // Past the last tab: Домой, the first of the row.
     fireEvent.keyDown(tabEl('C'), { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(tabEl('Домой'));
+    fireEvent.keyDown(tabEl('Домой'), { key: 'ArrowRight' });
     expect(document.activeElement).toBe(tabEl('A'));
     fireEvent.keyDown(tabEl('A'), { key: 'End' });
     expect(document.activeElement).toBe(tabEl('C'));
     fireEvent.keyDown(tabEl('C'), { key: 'Home' });
-    expect(document.activeElement).toBe(tabEl('A'));
+    expect(document.activeElement).toBe(tabEl('Домой'));
     // Focus alone does not switch tabs (manual activation).
     expect(useLayout.getState().layout.activeTab).toBe('b');
+    fireEvent.keyDown(tabEl('Домой'), { key: 'Enter' });
+    expect(useUi.getState().view).toBe('home');
+    expect(tabEl('Домой')).toHaveAttribute('aria-selected', 'true');
+    expect(tabEl('B')).toHaveAttribute('aria-selected', 'false');
     fireEvent.keyDown(tabEl('A'), { key: 'Enter' });
     expect(useLayout.getState().layout.activeTab).toBe('a');
+    expect(useUi.getState().view).toBe('terminals');
 
     fireEvent.keyDown(tabEl('C'), { key: 'F10', shiftKey: true });
     await waitFor(() => expect(menuLabels()).toContain('Переподключить'));
@@ -302,9 +315,9 @@ describe('tab bar', () => {
     expect(closeB.className).toContain('opacity-100');
     expect(closeB.className).not.toMatch(/(^|\s)opacity-0/);
     expect(closeC.className).toMatch(/(^|\s)opacity-0/);
-    expect(closeB).toHaveAttribute('title', 'Закрыть (Ctrl+Shift+W — панель)');
-    act(() => setCustomBindings({ closePane: 'Ctrl+Alt+W' }));
-    expect(closeB).toHaveAttribute('title', 'Закрыть (Ctrl+Alt+W — панель)');
+    expect(closeB).toHaveAttribute('title', 'Закрыть (Ctrl+W)');
+    act(() => setCustomBindings({ closeTab: 'Ctrl+Alt+W' }));
+    expect(closeB).toHaveAttribute('title', 'Закрыть (Ctrl+Alt+W)');
 
     // The «…» button opens the same menu under itself.
     fireEvent.click(screen.getByRole('button', { name: 'Меню вкладки «B»' }));

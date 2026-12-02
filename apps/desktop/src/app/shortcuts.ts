@@ -44,8 +44,16 @@ export type AppAction =
   | { type: 'diagnostics' }
   /** Show/hide the main window's status bar (Вид). */
   | { type: 'toggleStatusBar' }
-  /** Fold the sidebar to its rail / unfold it (Вид). */
-  | { type: 'toggleSidebar' }
+  /** The pinned Домой tab (features/home). */
+  | { type: 'home' }
+  /** Close the active tab (every pane of it). */
+  | { type: 'closeTab' }
+  /** Keyboard focus to the sidebar's server filter. */
+  | { type: 'focusFilter' }
+  /** An SFTP tab on the active tab's SSH server. */
+  | { type: 'openSftp' }
+  /** The 4 px debug grid over the window. */
+  | { type: 'debugGrid' }
   /** The servers view's inspector pane (Вид). */
   | { type: 'toggleInspector' }
   /** Terminal font size: +1 / −1 point, 0 = back to the default. */
@@ -77,6 +85,7 @@ export const SECTIONS: View[] = ['terminals', 'servers', 'tunnels', 'history'];
 // their own windows (`settings`, `diagnostics`).
 
 export const VIEW_LABELS: Record<View, string> = {
+  home: 'Домой',
   terminals: 'Терминалы',
   servers: 'Серверы',
   tunnels: 'Туннели',
@@ -248,6 +257,57 @@ const SPECS: Spec[] = [
     keywords: 'close pane',
     action: { type: 'closePane' },
   },
+  // The redesign's table (ADR-0020): Ctrl+<key> on Windows/Linux for the
+  // main window's everyday moves. These chords are taken from the shell
+  // (Ctrl+W, Ctrl+K, Ctrl+F … no longer reach it); rebind in Settings.
+  {
+    id: 'home',
+    label: 'Домой',
+    group: 'Вкладки',
+    pc: 'Ctrl+H',
+    pcAlso: ['Ctrl+1'],
+    // ⌘H hides the app on macOS.
+    mac: 'Shift+Meta+H',
+    macAlso: ['Meta+1'],
+    keywords: 'home start page dashboard',
+    action: { type: 'home' },
+  },
+  {
+    id: 'closeTab',
+    label: 'Закрыть вкладку',
+    group: 'Вкладки',
+    pc: 'Ctrl+W',
+    mac: null,
+    keywords: 'close tab',
+    action: { type: 'closeTab' },
+  },
+  {
+    id: 'focusFilter',
+    label: 'Фильтр серверов',
+    group: 'Общее',
+    pc: 'Ctrl+K',
+    mac: 'Meta+K',
+    keywords: 'filter servers find sidebar',
+    action: { type: 'focusFilter' },
+  },
+  {
+    id: 'openSftp',
+    label: 'SFTP к текущему серверу',
+    group: 'Вкладки',
+    pc: 'Ctrl+Shift+S',
+    mac: 'Shift+Meta+S',
+    keywords: 'sftp files transfer current server',
+    action: { type: 'openSftp' },
+  },
+  {
+    id: 'debugGrid',
+    label: 'Отладочная сетка 4 px',
+    group: 'Окно',
+    pc: 'Ctrl+Shift+G',
+    mac: 'Shift+Meta+G',
+    keywords: 'debug grid layout symmetry',
+    action: { type: 'debugGrid' },
+  },
   {
     id: 'nextTab',
     label: 'Следующая вкладка',
@@ -268,13 +328,14 @@ const SPECS: Spec[] = [
     keywords: 'previous tab',
     action: { type: 'prevTab' },
   },
-  ...Array.from({ length: 9 }, (_, i): Spec => ({
+  // Домой is tab 1 (Ctrl+1): session tabs are 2–9.
+  ...Array.from({ length: 8 }, (_, i): Spec => ({
     id: `gotoTab.${i + 1}`,
-    label: `Перейти на вкладку ${i + 1}`,
+    label: `Перейти на вкладку ${i + 2}`,
     group: 'Вкладки',
-    pc: `Alt+${i + 1}`,
-    mac: `Meta+${i + 1}`,
-    keywords: `go to tab ${i + 1}`,
+    pc: `Ctrl+${i + 2}`,
+    mac: `Meta+${i + 2}`,
+    keywords: `go to tab ${i + 2}`,
     action: { type: 'gotoTab', index: i },
   })),
   {
@@ -308,8 +369,9 @@ const SPECS: Spec[] = [
     id: 'saveWorkspace',
     label: 'Сохранить workspace',
     group: 'Вкладки',
-    pc: 'Ctrl+Shift+S',
-    mac: 'Shift+Meta+S',
+    // Ctrl+Shift+S is SFTP now (ADR-0020).
+    pc: 'Ctrl+Alt+S',
+    mac: 'Alt+Meta+S',
     keywords: 'save workspace',
     action: { type: 'saveWorkspace' },
   },
@@ -371,7 +433,8 @@ const SPECS: Spec[] = [
     id: 'search',
     label: 'Поиск в терминале',
     group: 'Терминал',
-    pc: 'Ctrl+Shift+F',
+    pc: 'Ctrl+F',
+    pcAlso: ['Ctrl+Shift+F'],
     mac: 'Meta+F',
     keywords: 'search find terminal',
     action: { type: 'search' },
@@ -437,9 +500,10 @@ const SPECS: Spec[] = [
   // older action already uses one of these chords, the older action keeps it.
   {
     id: 'connect',
-    label: 'Подключиться к серверу…',
+    label: 'Новое подключение…',
     group: 'Общее',
-    pc: 'Ctrl+Shift+O',
+    pc: 'Ctrl+T',
+    pcAlso: ['Ctrl+Shift+O'],
     mac: 'Meta+O',
     keywords: 'connect open ssh server host',
     action: { type: 'connect' },
@@ -481,17 +545,6 @@ const SPECS: Spec[] = [
     mac: null,
     keywords: 'full screen fullscreen',
     action: { type: 'toggleFullscreen' },
-  },
-  {
-    id: 'toggleSidebar',
-    label: 'Скрыть/показать боковую панель',
-    group: 'Окно',
-    // ⌃⌘S: macOS's Show/Hide Sidebar. Windows' Ctrl+Shift+B is Broadcast here,
-    // so it is unbound there (Settings → Горячие клавиши can bind it).
-    pc: null,
-    mac: 'Ctrl+Meta+S',
-    keywords: 'sidebar toggle show hide panel navigation source list',
-    action: { type: 'toggleSidebar' },
   },
   {
     id: 'toggleInspector',
@@ -902,6 +955,24 @@ export const SHORTCUT_LABELS = {
     return familyLabel('resizePane.left', 'стрелки');
   },
   get gotoTab() {
-    return familyLabel('gotoTab.1', '1…9');
+    return familyLabel('gotoTab.1', '2…9');
+  },
+  get home() {
+    return label('home');
+  },
+  get closeTab() {
+    return label('closeTab');
+  },
+  get focusFilter() {
+    return label('focusFilter');
+  },
+  get openSftp() {
+    return label('openSftp');
+  },
+  get search() {
+    return label('search');
+  },
+  get connect() {
+    return label('connect');
   },
 };

@@ -101,4 +101,6 @@ pub const COMMANDS: &[&str] = &[
     "system_accent",
     "app_window_chrome",
     "window_controls",
+    "session_host_probe",
+    "profiles_import_ssh_config",
 ];

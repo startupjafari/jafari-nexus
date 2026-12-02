@@ -93,7 +93,7 @@ export function LogsSection({
             Логов нет. Запись включается в меню вкладки или палитрой команд.
           </p>
         ) : (
-          <ul aria-label="Файлы логов" className="flex max-h-60 flex-col gap-0.5 overflow-auto">
+          <ul aria-label="Файлы логов" className="flex max-h-60 flex-col gap-1 overflow-auto">
             {files.map((f) => (
               <li
                 key={f.name}
@@ -104,12 +104,12 @@ export function LogsSection({
                 <span className="text-muted-foreground/70 tabular-nums">{formatSize(f.size)}</span>
                 <IconButton
                   label={`Экспортировать ${f.name}`}
-                  icon={<Download size={13} />}
+                  icon={<Download size={16} />}
                   onClick={() => setExporting(f.name)}
                 />
                 <IconButton
                   label={`Удалить ${f.name}`}
-                  icon={<Trash2 size={13} />}
+                  icon={<Trash2 size={16} />}
                   className="hover:bg-destructive/10 hover:text-destructive"
                   onClick={() => void removeLog(f.name)}
                 />
@@ -184,7 +184,7 @@ function ExportForm({ name, onDone }: { name: string; onDone: () => void }) {
               onChange={(e) => setDir(e.target.value)}
             />
             <Button
-              icon={<FolderOpen size={14} />}
+              icon={<FolderOpen size={16} />}
               busy={picking}
               title="Выбрать папку"
               onClick={() => void browse()}

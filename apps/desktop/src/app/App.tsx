@@ -3,9 +3,12 @@ import { useEffect } from 'react';
 import { reportToCore } from '../boot';
 import { api } from '../ipc/api';
 
+import { DebugGrid } from '../components/DebugGrid';
 import { Toasts } from '../components/Toasts';
 import { ConnectionEditors } from '../features/connections/editors';
 import { HistoryPanel } from '../features/connections/HistoryPanel';
+import { HomeView } from '../features/home/HomeView';
+import { startMetricsPolling } from '../features/metrics/store';
 import { TunnelsView } from '../features/connections/TunnelsView';
 import { ServersView } from '../features/servers/ServersView';
 import { BroadcastDialog } from '../features/broadcast/Broadcast';
@@ -64,6 +67,20 @@ export function App() {
   );
 
   useEffect(() => setCustomBindings(settings?.keybindings), [settings?.keybindings]);
+
+  // Host metrics of the active tab for the status bar (features/metrics).
+  useEffect(() => startMetricsPolling(), []);
+
+  // The last tab closed: back to Домой (the terminals view would be empty).
+  useEffect(
+    () =>
+      useLayout.subscribe((s, prev) => {
+        const ui = useUi.getState();
+        if (prev.layout.tabs.length > 0 && s.layout.tabs.length === 0 && ui.view === 'terminals')
+          ui.setView('home');
+      }),
+    [],
+  );
 
   // Live-apply terminal settings to open terminals.
   useEffect(() => {
@@ -194,6 +211,7 @@ export function App() {
       <div className={view === 'terminals' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
         <TerminalView />
       </div>
+      {view === 'home' && <HomeView />}
       {view === 'servers' && <ServersView />}
       {view === 'tunnels' && <TunnelsView />}
       {view === 'history' && <HistoryPanel />}
@@ -207,6 +225,7 @@ export function App() {
       <AboutDialog />
       <ShortcutsDialog />
       <Toasts />
+      <DebugGrid />
     </AppShell>
   );
 }

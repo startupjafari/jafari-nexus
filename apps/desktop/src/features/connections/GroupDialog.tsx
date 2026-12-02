@@ -107,7 +107,7 @@ function GroupForm({
           />
         )}
       </Field>
-      <fieldset className="flex flex-col gap-1.5">
+      <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 text-xs font-medium text-muted-foreground">Цвет</legend>
         <div className="flex flex-wrap gap-2">
           {GROUP_COLORS.map((c) => (
@@ -123,9 +123,9 @@ function GroupForm({
           ))}
         </div>
       </fieldset>
-      <fieldset className="flex flex-col gap-1.5">
+      <fieldset className="flex flex-col gap-2">
         <legend className="mb-1 text-xs font-medium text-muted-foreground">Значок</legend>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-2">
           {Object.keys(GROUP_ICONS).map((key) => (
             <button
               key={key}
@@ -137,7 +137,7 @@ function GroupForm({
                 icon === key ? 'border-primary bg-primary/10' : 'border-border hover:border-input'
               }`}
             >
-              <GroupIcon icon={key} color={icon === key ? color : 'currentColor'} size={15} />
+              <GroupIcon icon={key} color={icon === key ? color : 'currentColor'} size={16} />
             </button>
           ))}
         </div>

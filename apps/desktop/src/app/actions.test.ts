@@ -166,21 +166,6 @@ describe('actions', () => {
     expect(useUi.getState().view).toBe('servers');
   });
 
-  it('folds the sidebar, or opens it over the content on a narrow window', async () => {
-    useUi.setState({ sidebarHidden: false, narrow: false, sidebarOverlay: false });
-    await runAction({ type: 'toggleSidebar' });
-    expect(useUi.getState().sidebarHidden).toBe(true);
-    expect(localStorage.getItem('jafari-terminal.sidebar.collapsed')).toBe('1');
-    await runAction({ type: 'toggleSidebar' });
-    expect(useUi.getState().sidebarHidden).toBe(false);
-    useUi.setState({ narrow: true });
-    await runAction({ type: 'toggleSidebar' });
-    expect(useUi.getState()).toMatchObject({ sidebarHidden: false, sidebarOverlay: true });
-    await runAction({ type: 'toggleSidebar' });
-    expect(useUi.getState().sidebarOverlay).toBe(false);
-    useUi.setState({ narrow: false });
-  });
-
   it('toggles the inspector; from another view it shows the servers with it', async () => {
     useUi.setState({ view: 'servers', inspector: true });
     await runAction({ type: 'toggleInspector' });

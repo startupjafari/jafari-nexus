@@ -52,7 +52,7 @@ export function ReportSection() {
             />
             Скрыть хосты и имена
           </label>
-          <Button icon={<FileText size={14} />} busy={busy} onClick={() => build()}>
+          <Button icon={<FileText size={16} />} busy={busy} onClick={() => build()}>
             Сформировать
           </Button>
         </div>
@@ -134,7 +134,7 @@ function ExportForm({ mask, onDone }: { mask: boolean; onDone: () => void }) {
               onChange={(e) => setDir(e.target.value)}
             />
             <Button
-              icon={<FolderOpen size={14} />}
+              icon={<FolderOpen size={16} />}
               busy={picking}
               title="Выбрать папку"
               onClick={() => void browse()}

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 
 import { OS, type Os } from '../app/platform';
+import { CHIP_IDS, normalizeChips, PINNED_CHIPS, type ChipId } from '../features/metrics/chips';
 
 /** localStorage key: `1` shown, `0` hidden; absent — the platform default. */
 export const STATUS_BAR_KEY = 'jafari-terminal.statusBar.visible';
@@ -25,9 +26,27 @@ function readVisible(): boolean {
   return defaultStatusBarVisible();
 }
 
+/** localStorage key: the KPI chips shown, a JSON list of ids (`features/metrics/chips.ts`). */
+export const STATUS_CHIPS_KEY = 'jafari-terminal.statusbar.chips';
+
+/** The stored chip set; every chip when nothing (or nothing readable) is stored. */
+function readChips(): ChipId[] {
+  try {
+    const v = localStorage.getItem(STATUS_CHIPS_KEY);
+    if (v !== null) return normalizeChips(JSON.parse(v)) ?? [...CHIP_IDS];
+  } catch {
+    // Storage unavailable or not JSON: every chip.
+  }
+  return [...CHIP_IDS];
+}
+
 interface StatusBarState {
   visible: boolean;
   toggle: () => void;
+  /** KPI chips the user keeps on, in display order (CPU and RAM always). */
+  chips: ChipId[];
+  /** Turns chip `id` on or off; CPU and RAM stay on. */
+  toggleChip: (id: ChipId) => void;
 }
 
 /** Whether the main window shows its status bar; the choice is kept per install. */
@@ -42,9 +61,21 @@ export const useStatusBar = create<StatusBarState>((set, get) => ({
     }
     set({ visible });
   },
+  chips: readChips(),
+  toggleChip: (id) => {
+    if (PINNED_CHIPS.has(id)) return;
+    const on = get().chips;
+    const chips = normalizeChips(on.includes(id) ? on.filter((c) => c !== id) : [...on, id])!;
+    try {
+      localStorage.setItem(STATUS_CHIPS_KEY, JSON.stringify(chips));
+    } catch {
+      // Storage unavailable: the choice lasts for this run only.
+    }
+    set({ chips });
+  },
 }));
 
-/** Tests only: re-reads the stored choice (or the default for the current OS). */
+/** Tests only: re-reads the stored choices (or the defaults for the current OS). */
 export function resetStatusBarForTesting() {
-  useStatusBar.setState({ visible: readVisible() });
+  useStatusBar.setState({ visible: readVisible(), chips: readChips() });
 }

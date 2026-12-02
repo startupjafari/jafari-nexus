@@ -128,6 +128,11 @@ pub(crate) enum Command {
     },
     /// Opens an SFTP session on the live SSH connection.
     Sftp(oneshot::Sender<CoreResult<jafari_sftp::RemoteFs>>),
+    /// Starts a command on its own channel of the live SSH connection.
+    Exec {
+        command: String,
+        reply: oneshot::Sender<CoreResult<jafari_ssh::Exec>>,
+    },
     Close(oneshot::Sender<CloseReport>),
 }
 
@@ -231,6 +236,22 @@ impl SessionManager {
     pub async fn open_sftp(&self, id: &str) -> CoreResult<jafari_sftp::RemoteFs> {
         let (reply, rx) = oneshot::channel();
         self.send(id, Command::Sftp(reply)).await?;
+        rx.await
+            .map_err(|_| CoreError::Conflict("session is closing".into()))?
+    }
+
+    /// Starts `command` on a new channel of a connected SSH session (no
+    /// second login, the shell is untouched); the caller collects the output.
+    pub async fn exec(&self, id: &str, command: &str) -> CoreResult<jafari_ssh::Exec> {
+        let (reply, rx) = oneshot::channel();
+        self.send(
+            id,
+            Command::Exec {
+                command: command.to_owned(),
+                reply,
+            },
+        )
+        .await?;
         rx.await
             .map_err(|_| CoreError::Conflict("session is closing".into()))?
     }

@@ -1,5 +1,6 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 
+import { openSftpTab } from '../features/files/openSftp';
 import { openPalette } from '../features/palette/mode';
 import { openShortcuts } from '../features/shortcuts/store';
 import { requestNewSnippet, toggleSnippetsPane } from '../features/snippets/paneStore';
@@ -8,7 +9,7 @@ import { getTerm } from '../features/terminal/registry';
 import { describeError } from '../ipc/errors';
 import { useBroadcast } from '../stores/broadcast';
 import { activeSessionId, useLayout } from '../stores/layout';
-import { pasteInto } from '../stores/sessions';
+import { pasteInto, useSessions } from '../stores/sessions';
 import { useSettings } from '../stores/settings';
 import { toast } from '../stores/toasts';
 import { useUi } from '../stores/ui';
@@ -104,14 +105,40 @@ export async function runAction(action: AppAction): Promise<void> {
         await (tab.kind === 'sftp' ? layout.closeTab(tab.id) : layout.closePane(tab.activePane));
       return;
     }
-    case 'nextTab':
-      layout.cycleTab(1);
+    case 'home':
+      useUi.getState().setView('home');
       return;
+    case 'closeTab': {
+      const tab = layout.layout.tabs.find((t) => t.id === layout.layout.activeTab);
+      // Домой cannot be closed; pinned tabs close from their menu only.
+      if (inTerminals && tab && !tab.pinned) await layout.closeTab(tab.id);
+      return;
+    }
+    case 'focusFilter':
+      useUi.getState().requestFilter();
+      return;
+    case 'openSftp': {
+      const sid = activeSessionId();
+      const session = sid ? useSessions.getState().sessions[sid] : undefined;
+      if (!sid || session?.kind.type !== 'ssh' || session.state !== 'connected')
+        return toast.info('Нет подключённого SSH-сервера');
+      await openSftpTab({ sessionId: sid });
+      return;
+    }
+    case 'debugGrid':
+      useUi.getState().toggleDebugGrid();
+      return;
+    case 'nextTab':
     case 'prevTab':
-      layout.cycleTab(-1);
+      // From Домой (or another view) the first move shows the current tab.
+      if (!inTerminals && layout.layout.tabs.length > 0) useUi.getState().setView('terminals');
+      else layout.cycleTab(action.type === 'nextTab' ? 1 : -1);
       return;
     case 'gotoTab':
-      layout.gotoTab(action.index);
+      if (action.index < layout.layout.tabs.length) {
+        useUi.getState().setView('terminals');
+        layout.gotoTab(action.index);
+      }
       return;
     case 'moveTab':
       layout.moveActiveTab(action.delta);
@@ -209,9 +236,6 @@ export async function runAction(action: AppAction): Promise<void> {
       toggleLogging(sid);
       return;
     }
-    case 'toggleSidebar':
-      useUi.getState().toggleSidebar();
-      return;
     case 'toggleInspector':
       useUi.getState().toggleInspector();
       return;

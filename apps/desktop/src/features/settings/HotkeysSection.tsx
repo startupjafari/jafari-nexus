@@ -71,7 +71,7 @@ export function HotkeysSection({
         </div>
         {groups.map((g) => (
           <div key={g} className="px-4 py-3">
-            <p className="mb-1.5 text-xs font-semibold text-muted-foreground">{g}</p>
+            <p className="mb-2 text-xs font-semibold text-muted-foreground">{g}</p>
             <ul className="flex flex-col" aria-label={g}>
               {ACTIONS.filter((a) => a.group === g).map((a) => {
                 const chords = chordsOf(a, value);
@@ -126,7 +126,7 @@ export function HotkeysSection({
                           (text) => (
                             <kbd
                               key={text}
-                              className={`rounded-md px-1.5 py-0.5 font-sans text-xs font-medium ring-1 ${custom ? 'bg-primary/10 text-primary ring-primary/30' : 'bg-muted text-muted-foreground ring-foreground/10'}`}
+                              className={`rounded-md px-2 py-1 font-sans text-xs font-medium ring-1 ${custom ? 'bg-primary/10 text-primary ring-primary/30' : 'bg-muted text-muted-foreground ring-foreground/10'}`}
                             >
                               {text}
                             </kbd>
@@ -155,7 +155,7 @@ export function HotkeysSection({
                     </Button>
                     <IconButton
                       label={`Вернуть по умолчанию: ${a.label}`}
-                      icon={<RotateCcw size={12} />}
+                      icon={<RotateCcw size={16} />}
                       disabled={!custom}
                       onClick={() => {
                         const next = { ...value };

@@ -859,7 +859,8 @@ fn capability_grants_only_the_window_calls_the_ui_makes() {
     // integrated title bar (ADR-0019): dragging the window by its empty part
     // and double-clicking it (`data-tauri-drag-region` calls start-dragging
     // and internal-toggle-maximize), the maximize/restore button and its
-    // glyph. No resize permission: Tauri resizes undecorated windows itself.
+    // glyph. is-minimized: host metrics pause while the window is minimised
+    // (ADR-0020). No resize permission: Tauri resizes undecorated windows itself.
     assert_eq!(
         window,
         [
@@ -868,6 +869,7 @@ fn capability_grants_only_the_window_calls_the_ui_makes() {
             "core:window:allow-internal-toggle-maximize",
             "core:window:allow-is-fullscreen",
             "core:window:allow-is-maximized",
+            "core:window:allow-is-minimized",
             "core:window:allow-minimize",
             "core:window:allow-set-fullscreen",
             "core:window:allow-set-title",

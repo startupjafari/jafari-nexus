@@ -65,15 +65,30 @@ describe('session notices', () => {
   });
 
   it('never puts the raw core message (hosts, users) into a notice', () => {
+    for (const error of [
+      // A code without a text of its own.
+      { code: 'ssh.something_new', message: 'deploy@web1.internal.example: kex failed' },
+      // Texts that quote the core detail («…: <detail>»).
+      { code: 'ssh.channel_failed', message: 'SSH channel refused: deploy@web1.internal.example' },
+      { code: 'ssh.agent_unavailable', message: 'deploy@web1.internal.example: no socket' },
+      { code: 'sftp.failure', message: 'deploy@web1.internal.example quota' },
+    ]) {
+      const n = sessionNotice(ssh('connected'), ssh('error', { error }));
+      expect(n?.body, error.code).toBe('Переподключиться можно в панели сессии.');
+      expect(JSON.stringify(n)).not.toContain('internal.example');
+      expect(JSON.stringify(n)).not.toContain('deploy');
+    }
+  });
+
+  it('uses the UI text when it does not quote the core', () => {
     const n = sessionNotice(
       ssh('connected'),
       ssh('error', {
         error: { code: 'ssh.protocol', message: 'deploy@web1.internal.example: kex failed' },
       }),
     );
-    expect(n?.body).toBe('Переподключиться можно в панели сессии.');
+    expect(n?.body).toBe('Ошибка протокола SSH. Подробности — в журнале приложения.');
     expect(JSON.stringify(n)).not.toContain('internal.example');
-    expect(JSON.stringify(n)).not.toContain('deploy');
   });
 
   it('a shell on the server killed or failed', () => {

@@ -46,7 +46,7 @@ function DropdownMenuItem({
     <DropdownMenuPrimitive.Item
       data-slot="dropdown-menu-item"
       className={cn(
-        'relative flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm outline-none select-none focus:bg-muted focus:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:opacity-70',
+        'relative flex cursor-pointer items-center gap-2 rounded-sm px-2 py-2 text-body outline-none select-none focus:bg-muted focus:text-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:opacity-70',
         inset && 'pl-8',
         variant === 'destructive' &&
           'text-destructive focus:bg-destructive/10 focus:text-destructive [&>svg]:opacity-100',
@@ -67,7 +67,7 @@ function DropdownMenuCheckboxItem({
     <DropdownMenuPrimitive.CheckboxItem
       data-slot="dropdown-menu-checkbox-item"
       className={cn(
-        'relative flex cursor-pointer items-center gap-2 rounded-lg py-2 pr-2 pl-8 text-sm outline-none select-none focus:bg-muted data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
+        'relative flex cursor-pointer items-center gap-2 rounded-sm py-2 pr-2 pl-8 text-body outline-none select-none focus:bg-muted data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
         className,
       )}
       checked={checked}
@@ -92,7 +92,7 @@ function DropdownMenuRadioItem({
     <DropdownMenuPrimitive.RadioItem
       data-slot="dropdown-menu-radio-item"
       className={cn(
-        'relative flex cursor-pointer items-center gap-2 rounded-lg py-2 pr-2 pl-8 text-sm outline-none select-none focus:bg-muted data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
+        'relative flex cursor-pointer items-center gap-2 rounded-sm py-2 pr-2 pl-8 text-body outline-none select-none focus:bg-muted data-[disabled]:pointer-events-none data-[disabled]:opacity-50',
         className,
       )}
       {...props}
@@ -116,7 +116,7 @@ function DropdownMenuLabel({
     <DropdownMenuPrimitive.Label
       data-slot="dropdown-menu-label"
       className={cn(
-        'px-2 py-1 text-xs font-medium text-muted-foreground',
+        'px-2 py-1 text-caption font-medium text-muted-foreground',
         inset && 'pl-8',
         className,
       )}
@@ -148,7 +148,7 @@ function DropdownMenuSubTrigger({
     <DropdownMenuPrimitive.SubTrigger
       data-slot="dropdown-menu-sub-trigger"
       className={cn(
-        'flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 text-sm outline-none select-none focus:bg-muted data-[state=open]:bg-muted',
+        'flex cursor-pointer items-center gap-2 rounded-sm px-2 py-2 text-body outline-none select-none focus:bg-muted data-[state=open]:bg-muted',
         inset && 'pl-8',
         className,
       )}

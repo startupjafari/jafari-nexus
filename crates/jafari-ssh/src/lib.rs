@@ -114,7 +114,7 @@ pub enum SshError {
     KeyUnreadable { path: String, reason: String },
     #[error("ssh-agent is not available: {0}")]
     AgentUnavailable(String),
-    #[error("the server refused the session channel: {0}")]
+    #[error("SSH channel refused: {0}")]
     Channel(String),
     #[error("connection lost")]
     Disconnected,
@@ -234,7 +234,8 @@ pub struct PtyRequest {
 }
 
 /// Host-key algorithms we accept: russh defaults without `ssh-rsa`
-/// (SHA-1 signatures), per ADR-0002.
+/// (SHA-1 signatures), per ADR-0002. Compression is never negotiated
+/// (threat model T15): russh's default list would accept zlib.
 fn preferred() -> russh::Preferred {
     russh::Preferred {
         key: Cow::Borrowed(&[
@@ -255,6 +256,7 @@ fn preferred() -> russh::Preferred {
                 hash: Some(HashAlg::Sha256),
             },
         ]),
+        compression: Cow::Borrowed(&[russh::compression::NONE]),
         ..russh::Preferred::DEFAULT
     }
 }
@@ -383,12 +385,19 @@ fn classify_io(addr: &str, e: &std::io::Error) -> SshError {
             SshError::Unreachable(addr.into())
         }
         K::TimedOut => SshError::Timeout(Duration::ZERO),
+        // The peer (or a firewall in between) cut an established connection:
+        // a drop, not an unreachable host.
+        K::ConnectionReset | K::ConnectionAborted | K::BrokenPipe | K::UnexpectedEof => {
+            SshError::Disconnected
+        }
         _ => {
             let msg = e.to_string();
             if msg.contains("lookup")
                 || msg.contains("resolve")
+                || msg.contains("resolution")
                 || msg.contains("No such host")
                 || msg.contains("Name or service not known")
+                || msg.contains("nodename nor servname")
             {
                 SshError::Dns(addr.into())
             } else {
@@ -409,6 +418,27 @@ fn map_russh(e: russh::Error) -> SshError {
         }
         russh::Error::IO(io) => classify_io("server", &io),
         other => SshError::Protocol(other.to_string()),
+    }
+}
+
+/// The jump host could not open the hop to the target: say which way it failed.
+fn jump_hop_error(host: &str, port: u16, e: russh::Error) -> SshError {
+    use russh::ChannelOpenFailure as F;
+    match e {
+        // The bastion is up but cannot connect onwards: like an unreachable
+        // target (worth retrying), not a jump-host problem.
+        russh::Error::ChannelOpenFailure(F::ConnectFailed) => {
+            SshError::Unreachable(format!("{host}:{port} (via the jump host)"))
+        }
+        russh::Error::ChannelOpenFailure(F::AdministrativelyProhibited) => {
+            SshError::Channel(format!(
+                "the jump host does not allow forwarding to {host}:{port} (AllowTcpForwarding)"
+            ))
+        }
+        russh::Error::ChannelOpenFailure(other) => SshError::Channel(format!(
+            "the jump host cannot reach {host}:{port}: {other:?}"
+        )),
+        other => SshError::jump(map_russh(other)),
     }
 }
 
@@ -710,12 +740,7 @@ impl Connection {
                         0,
                     )
                     .await
-                    .map_err(|e| {
-                        SshError::Channel(format!(
-                            "jump host cannot reach {}:{}: {e}",
-                            target.host, target.port
-                        ))
-                    })?;
+                    .map_err(|e| jump_hop_error(&target.host, target.port, e))?;
                 // The target's key is verified on its own: trusting the
                 // bastion says nothing about what sits behind it.
                 let mut handle = handshake(
@@ -994,5 +1019,82 @@ impl Shell {
                 Some(_) => continue,
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Error, ErrorKind};
+
+    #[test]
+    fn io_errors_map_to_stable_codes() {
+        let code = |e: Error| classify_io("h:22", &e).code();
+        assert_eq!(code(ErrorKind::ConnectionRefused.into()), "ssh.refused");
+        assert_eq!(code(ErrorKind::TimedOut.into()), "ssh.timeout");
+        assert_eq!(code(ErrorKind::HostUnreachable.into()), "ssh.unreachable");
+        assert_eq!(
+            code(ErrorKind::NetworkUnreachable.into()),
+            "ssh.unreachable"
+        );
+        for reset in [
+            ErrorKind::ConnectionReset,
+            ErrorKind::ConnectionAborted,
+            ErrorKind::BrokenPipe,
+            ErrorKind::UnexpectedEof,
+        ] {
+            assert_eq!(code(reset.into()), "ssh.disconnected", "{reset:?}");
+        }
+        for dns in [
+            "failed to lookup address information: Name or service not known",
+            "No such host is known. (os error 11001)",
+            "This is usually a temporary error during hostname resolution (os error 11002)",
+            "nodename nor servname provided, or not known",
+        ] {
+            assert_eq!(code(Error::other(dns)), "ssh.dns", "{dns}");
+        }
+        assert!(classify_io("h:22", &ErrorKind::ConnectionReset.into()).is_transient());
+    }
+}
+
+#[cfg(test)]
+mod preferred_tests {
+    #[test]
+    fn compression_is_never_offered() {
+        let p = super::preferred();
+        assert_eq!(&*p.compression, &[russh::compression::NONE]);
+        assert!(
+            !p.key
+                .iter()
+                .any(|k| matches!(k, russh::keys::Algorithm::Rsa { hash: None })),
+            "ssh-rsa (SHA-1) stays out"
+        );
+    }
+}
+
+#[cfg(test)]
+mod jump_tests {
+    use super::*;
+    use russh::ChannelOpenFailure as F;
+
+    #[test]
+    fn a_failed_hop_says_which_way_it_failed() {
+        let e = jump_hop_error(
+            "db",
+            5432,
+            russh::Error::ChannelOpenFailure(F::ConnectFailed),
+        );
+        assert_eq!(e.code(), "ssh.unreachable");
+        assert!(e.is_transient() && !e.via_jump(), "{e}");
+        let e = jump_hop_error(
+            "db",
+            5432,
+            russh::Error::ChannelOpenFailure(F::AdministrativelyProhibited),
+        );
+        assert_eq!(e.code(), "ssh.channel_failed");
+        assert!(e.to_string().contains("AllowTcpForwarding"), "{e}");
+        let e = jump_hop_error("db", 5432, russh::Error::Disconnect);
+        assert_eq!(e.code(), "ssh.disconnected");
+        assert!(e.via_jump(), "the bastion itself went away");
     }
 }

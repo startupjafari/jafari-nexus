@@ -212,8 +212,11 @@ impl RemoteFs {
                         .map_err(|e| SftpError::from_sftp(&dir, e))?;
                     continue;
                 }
-                stack.push((dir.clone(), true));
-                for child in self.list(&dir).await? {
+                let children = self.list(&dir).await?;
+                // `list` stops at MAX_LIST entries: a bigger directory is
+                // listed again once this batch is gone, then removed.
+                stack.push((dir.clone(), children.len() < MAX_LIST));
+                for child in children {
                     if child.kind == EntryKind::Dir {
                         stack.push((child.path, false));
                     } else {

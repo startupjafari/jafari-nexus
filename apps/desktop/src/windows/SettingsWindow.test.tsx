@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { emit } from '@tauri-apps/api/event';
 import { mockIPC, mockWindows } from '@tauri-apps/api/mocks';
-import type { Settings } from '@jafari-terminal/shared-types';
+import type { Settings, ShellSpec } from '@jafari-terminal/shared-types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { AUX_PANE_EVENT } from '../app/auxWindows';
@@ -41,6 +41,7 @@ const SETTINGS: Settings = {
 function core() {
   let settings = structuredClone(SETTINGS);
   let chrome: WindowChromeInfo = { chrome: 'integrated', live: true };
+  let shells: ShellSpec[] = [];
   const calls: { cmd: string; args: unknown }[] = [];
   mockWindows('settings');
   mockIPC(
@@ -53,6 +54,7 @@ function core() {
           settings = (args as { settings: Settings }).settings;
           return settings;
         case 'shells_list':
+          return shells;
         case 'session_logs':
         case 'known_hosts_list':
           return [];
@@ -80,6 +82,9 @@ function core() {
     settings: () => settings,
     setSettings: (s: Settings) => {
       settings = s;
+    },
+    setShells: (list: ShellSpec[]) => {
+      shells = list;
     },
     /** What the main windows have (macOS: `live: false`). */
     setChrome: (c: WindowChromeInfo) => {
@@ -129,6 +134,48 @@ describe('settings window', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Безопасность' })).toBeInTheDocument();
     expect(await screen.findByText('Доверенные ключи хостов')).toBeInTheDocument();
     expect(screen.getByText('Хранилище паролей')).toBeInTheDocument();
+  });
+
+  it('one scroll container under a fixed pane title; nothing scrolls sideways', async () => {
+    setOsForTesting('windows');
+    core();
+    render(<SettingsWindow />);
+    await screen.findByRole('switch', { name: 'Системные уведомления' });
+    const panel = screen.getByRole('tabpanel');
+    const title = screen.getByRole('heading', { level: 1, name: 'Общие' });
+    // The title stays put: it is not inside what scrolls.
+    expect(panel).not.toContainElement(title);
+    expect(panel.className).toContain('overflow-y-auto');
+    expect(panel.className).toContain('overflow-x-hidden');
+    // Panes inside have no scroll containers of their own.
+    expect(panel.querySelector('.overflow-auto, .overflow-y-auto')).toBeNull();
+  });
+
+  it('terminal pane: each change keeps the others; a shell that is gone is shown', async () => {
+    setOsForTesting('linux');
+    const c = core();
+    c.setSettings({ ...SETTINGS, terminal: { ...SETTINGS.terminal, defaultShell: 'fish' } });
+    c.setShells([{ id: 'bash', name: 'Bash', program: '/bin/bash', args: [] }]);
+    localStorage.setItem(SETTINGS_PANE_KEY, 'terminal');
+    render(<SettingsWindow />);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('switch', { name: 'Мигающий курсор' }));
+    await user.click(screen.getByRole('switch', { name: 'Копировать при выделении' }));
+    await user.click(screen.getByRole('button', { name: 'Размер шрифта: больше' }));
+    await waitFor(() =>
+      expect(c.settings().terminal).toEqual({
+        ...SETTINGS.terminal,
+        defaultShell: 'fish',
+        cursorBlink: false,
+        copyOnSelect: true,
+        fontSize: 14,
+      }),
+    );
+    // `shells_list` knows no fish: the field says so instead of going blank.
+    expect(await screen.findByText(/«fish» не найден/)).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Shell по умолчанию' })).toHaveTextContent(
+      'fish (не найден)',
+    );
   });
 
   it('reopens on the pane viewed last', async () => {

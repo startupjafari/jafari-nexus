@@ -11,7 +11,7 @@ import { installFakeCore } from '../../test/fakeCore';
 import { chooseMenuItem, menuLabels, resetMenus } from '../../test/nativeMenu';
 import { tunnel as makeTunnel } from '../sidebar/fixtures';
 import { ConnectionEditors, useEditors } from './editors';
-import { TunnelsView, describeTunnel } from './TunnelsView';
+import { TunnelsView, describeTunnel, describeTunnelError } from './TunnelsView';
 
 vi.mock('@tauri-apps/api/menu', () => import('../../test/nativeMenu'));
 
@@ -108,6 +108,64 @@ describe('tunnels view', () => {
     await user.clear(host);
     await user.type(host, '0.0.0.0');
     expect(within(dialog).getByRole('alert')).toHaveTextContent('не loopback');
+  });
+
+  it('checks ports before saving and warns about low ones', async () => {
+    const core = installFakeCore();
+    renderView();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Туннель' }));
+    const dialog = screen.getByRole('dialog', { name: 'Новый туннель' });
+    await user.type(within(dialog).getByLabelText('Название'), 'pg');
+    const port = within(dialog).getByLabelText('Порт');
+    await user.clear(port);
+    await user.type(port, '70000');
+    await user.click(within(dialog).getByRole('button', { name: 'Создать' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('от 1 до 65535');
+    expect(core.calls.some((c) => c.cmd === 'tunnel_create')).toBe(false);
+    await user.clear(port);
+    await user.type(port, '80');
+    expect(dialog).toHaveTextContent('требует прав администратора');
+  });
+
+  it('a bind refused on a low port says how to get out of it', () => {
+    const t = { ...tunnel('local'), bindPort: 80 };
+    const text = describeTunnelError(t, {
+      code: 'tunnel.bind_failed',
+      message: 'cannot listen on 127.0.0.1:80: Permission denied (os error 13)',
+    });
+    expect(text).toContain('Не удалось открыть порт');
+    expect(text).toContain('выберите порт от 1024');
+  });
+
+  it('asks for the key passphrase when a tunnel needs it', async () => {
+    const core = installFakeCore();
+    core.setTunnels([tunnel('local')]);
+    renderView();
+    await rowOf('pg');
+    act(() =>
+      useTunnels.getState().applyStatus({
+        ...running(),
+        state: 'error',
+        listening: null,
+        revision: 5,
+        error: {
+          code: 'ssh.passphrase_required',
+          message: 'passphrase required',
+          details: { username: 'u', host: 'bastion', viaJump: false },
+        },
+      }),
+    );
+    const prompt = await screen.findByRole('dialog', { name: 'Парольная фраза ключа' });
+    const user = userEvent.setup();
+    await user.type(within(prompt).getByLabelText('Парольная фраза'), 'k3y');
+    await user.click(within(prompt).getByRole('button', { name: 'Подключиться' }));
+    await waitFor(() =>
+      expect(core.calls.find((c) => c.cmd === 'tunnel_start')?.args).toEqual({
+        id: 't1',
+        credentials: { passphrase: 'k3y' },
+      }),
+    );
   });
 
   it('has a row menu that follows the state; delete asks first', async () => {

@@ -6,6 +6,7 @@
  */
 import {
   bytes,
+  CRIT_PCT,
   DASH,
   duration,
   level,
@@ -14,6 +15,7 @@ import {
   LONG_UPTIME_SECS,
   pct,
   rate,
+  WARN_PCT,
   type Level,
 } from './format';
 import type { HostInfo, Sample } from './parse';
@@ -89,19 +91,41 @@ export const TONE_CLASS: Record<Tone, string> = {
   none: 'text-muted-foreground',
 };
 
+/** The same tones as fills (the Домой meters). */
+export const TONE_BG: Record<Tone, string> = {
+  ok: 'bg-success dark:bg-chart-3',
+  warn: 'bg-warning dark:bg-chart-4',
+  crit: 'bg-destructive',
+  plain: 'bg-primary',
+  none: 'bg-transparent',
+};
+
 export interface ChipView {
   id: ChipId;
   /** Short name before the value; null — the value speaks for itself (network arrows). */
   label: string | null;
   value: string;
   tone: Tone;
+  /** What the value is made of, without repeating it («1.2 ГБ из 4 ГБ»); null — nothing to add. */
+  detail: string | null;
   /** The exact numbers (tooltip). */
   tip: string;
 }
 
 const NBSP = '\u00a0';
 
-/** What chip `id` shows for sample `s` (null: no data — every number «—»). */
+/** «1.2 ГБ из 4 ГБ»; null unless both are known. */
+function usedOf(used: number | null | undefined, total: number | null | undefined): string | null {
+  return used != null && total != null && Number.isFinite(used) && Number.isFinite(total)
+    ? `${bytes(used)} из ${bytes(total)}`
+    : null;
+}
+
+/**
+ * What metric `id` shows for sample `s` (null: no data — every number «—»).
+ * The single formatter behind the status bar chips, their tooltips, the
+ * popover, the Домой cards and the inspector: same rounding, units, levels.
+ */
 export function chipView(
   id: ChipId,
   s: Sample | null,
@@ -109,48 +133,54 @@ export function chipView(
   mount = '/',
 ): ChipView {
   switch (id) {
-    case 'cpu':
+    case 'cpu': {
+      const cpus = info?.cpus ?? null;
+      const known = s?.cpu != null;
+      const detail = known && cpus ? `${cpus}${NBSP}CPU` : null;
       return {
         id,
         label: 'CPU',
         value: pct(s?.cpu),
         tone: level(s?.cpu),
-        tip: s?.cpu != null ? `${s.cpu.toFixed(1)}${NBSP}%` : DASH,
+        detail,
+        tip: known ? [pct(s?.cpu), detail].filter(Boolean).join(' · ') : DASH,
       };
-    case 'ram':
+    }
+    case 'ram': {
+      const detail = s?.mem != null ? usedOf(s.memUsed, s.memTotal) : null;
       return {
         id,
         label: 'RAM',
         value: pct(s?.mem),
         tone: level(s?.mem),
-        tip:
-          s?.mem != null && s.memUsed !== null && s.memTotal !== null
-            ? `${bytes(s.memUsed)} из ${bytes(s.memTotal)} (${Math.round(s.mem)}${NBSP}%)`
-            : DASH,
+        detail,
+        tip: s?.mem != null ? [pct(s.mem), detail].filter(Boolean).join(' · ') : DASH,
       };
-    case 'disk':
+    }
+    case 'disk': {
+      const used = s?.disk != null ? usedOf(s.diskUsed, s.diskSize) : null;
+      const detail = used ? `${used} на ${mount}` : null;
       return {
         id,
         label: 'Disk',
         value: pct(s?.disk),
         tone: level(s?.disk),
-        tip:
-          s?.disk != null && s.diskUsed !== null && s.diskSize !== null
-            ? `${bytes(s.diskUsed)} из ${bytes(s.diskSize)} на ${mount}`
-            : DASH,
+        detail,
+        tip: s?.disk != null ? [pct(s.disk), detail].filter(Boolean).join(' · ') : DASH,
       };
+    }
     case 'load': {
       const cpus = info?.cpus ?? null;
       const l1 = s?.load1 ?? null;
+      const perCpu = cpus ? ` · ${cpus}${NBSP}CPU` : '';
       return {
         id,
         label: 'Load',
         value: load(l1),
-        tone: level(loadPct(l1, cpus)),
-        tip:
-          l1 === null
-            ? DASH
-            : `${load(l1)} / ${load(s?.load5)} / ${load(s?.load15)}${cpus ? ` · ${cpus} CPU` : ''}`,
+        // Judged against the CPU count; without it a number is not «high» or «low».
+        tone: l1 === null ? 'none' : cpus ? level(loadPct(l1, cpus)) : 'plain',
+        detail: l1 === null ? null : `5/15 мин: ${load(s?.load5)} / ${load(s?.load15)}${perCpu}`,
+        tip: l1 === null ? DASH : `${load(l1)} / ${load(s?.load5)} / ${load(s?.load15)}${perCpu}`,
       };
     }
     case 'net': {
@@ -160,6 +190,7 @@ export function chipView(
         label: null,
         value: `↓${NBSP}${rate(s?.rx)} ↑${NBSP}${rate(s?.tx)}`,
         tone: known ? 'plain' : 'none',
+        detail: null,
         tip: known ? `↓ ${rate(s?.rx)} · ↑ ${rate(s?.tx)}` : DASH,
       };
     }
@@ -172,6 +203,7 @@ export function chipView(
         value: duration(up),
         // The Домой page lists such hosts under «Требуют внимания».
         tone: up === null ? 'none' : long ? 'warn' : 'plain',
+        detail: long ? 'давно без перезагрузки' : null,
         tip: up === null ? DASH : long ? `${duration(up)} — давно без перезагрузки` : duration(up),
       };
     }
@@ -196,6 +228,8 @@ export interface ChartSpec {
   fmt: (n: number | null) => string;
 }
 
+const PCT_LINES = [WARN_PCT, CRIT_PCT];
+
 const finite = (xs: (number | null)[]) =>
   xs.filter((x): x is number => x !== null && Number.isFinite(x));
 
@@ -206,19 +240,20 @@ export function chartSpec(id: ChipId, samples: Sample[], info: HostInfo | null):
   ];
   switch (id) {
     case 'cpu':
-      return { series: one(samples.map((s) => s.cpu)), max: 100, thresholds: [70, 90], fmt: pct };
+      return { series: one(samples.map((s) => s.cpu)), max: 100, thresholds: PCT_LINES, fmt: pct };
     case 'ram':
-      return { series: one(samples.map((s) => s.mem)), max: 100, thresholds: [70, 90], fmt: pct };
+      return { series: one(samples.map((s) => s.mem)), max: 100, thresholds: PCT_LINES, fmt: pct };
     case 'disk':
-      return { series: one(samples.map((s) => s.disk)), max: 100, thresholds: [70, 90], fmt: pct };
+      return { series: one(samples.map((s) => s.disk)), max: 100, thresholds: PCT_LINES, fmt: pct };
     case 'load': {
       // Judged against the CPU count, as the chip's colour: 1.0 per CPU is 100 %.
-      const cpus = Math.max(1, info?.cpus ?? 1);
+      // Unknown count: no lines (the chip is not coloured either).
+      const cpus = info?.cpus ?? null;
       const values = samples.map((s) => s.load1);
       return {
         series: one(values),
-        max: Math.max(cpus, ...finite(values)),
-        thresholds: [0.7 * cpus, 0.9 * cpus],
+        max: Math.max(cpus ?? 1, ...finite(values)),
+        thresholds: cpus ? PCT_LINES.map((t) => (t / 100) * cpus) : [],
         fmt: load,
       };
     }

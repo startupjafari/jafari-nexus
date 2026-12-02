@@ -151,6 +151,19 @@ describe('SFTP tab', () => {
     expect(core.calls.some((c) => c.cmd === 'sftp_open')).toBe(false);
   });
 
+  it('reopens the channel by itself when the SSH session comes back', async () => {
+    const core = installFakeCore();
+    setup('s1', [ssh('s1', 'connected')]);
+    render(<Shown />);
+    await waitFor(() => expect(viewOf(useFiles.getState(), 'f').browser?.id).toBeTruthy());
+    expect(core.calls.some((c) => c.cmd === 'sftp_reopen')).toBe(false);
+    act(() => useSessions.setState({ sessions: { s1: ssh('s1', 'reconnecting') } }));
+    expect(await screen.findByRole('status')).toHaveTextContent('SSH-сессия отключилась');
+    act(() => useSessions.setState({ sessions: { s1: ssh('s1', 'connected') } }));
+    await waitFor(() => expect(core.calls.filter((c) => c.cmd === 'sftp_reopen')).toHaveLength(1));
+    expect(core.calls.filter((c) => c.cmd === 'sftp_open')).toHaveLength(1);
+  });
+
   it('a failed open offers a retry instead of retrying by itself', async () => {
     let fail = true;
     const calls: string[] = [];

@@ -8,6 +8,7 @@ import type { LayoutState, TerminalTab } from '../features/workspace/layout';
 import { useLayout } from '../stores/layout';
 import { useSessions } from '../stores/sessions';
 import { useUi } from '../stores/ui';
+import { TooltipProvider } from '../shared/ui/tooltip';
 import { menuLabels, resetMenus, shownMenus } from '../test/nativeMenu';
 import { TitleBar, WindowCorner } from './TitleBar';
 import {
@@ -74,6 +75,8 @@ function setup(os: 'windows' | 'linux' | 'macos', frame: WindowFrame = FRAME) {
     <TitleBar os={os} plan={plan} frame={frame}>
       <TabBar place="titlebar" />
     </TitleBar>,
+    // AppShell mounts the one TooltipProvider; the tabs' tooltips need it.
+    { wrapper: TooltipProvider },
   );
   const bar = view.container.querySelector<HTMLElement>('[data-slot="title-bar"]')!;
   return { ...view, bar, plan };
@@ -100,10 +103,14 @@ describe('integrated title bar', () => {
     // The space kept free before the window buttons.
     const spacer = bar.querySelector('[aria-hidden].w-10')!;
     expect(wouldDrag(spacer)).toBe(true);
-    for (const t of screen.getAllByRole('tab')) {
+    // Домой (ADR-0020) first, then the session tabs.
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((t) => t.getAttribute('aria-label'))).toEqual(['Домой', 'A', 'B']);
+    for (const t of tabs) {
       expect(t).not.toHaveAttribute('data-tauri-drag-region');
       expect(wouldDrag(t)).toBe(false);
-      // The title text inside a tab belongs to the tab.
+      // Домой is only an icon; a session tab's title text belongs to the tab.
+      if (t.getAttribute('aria-label') === 'Домой') continue;
       expect(wouldDrag(within(t).getByText(t.getAttribute('aria-label')!))).toBe(false);
     }
     for (const b of within(bar).getAllByRole('button')) expect(wouldDrag(b)).toBe(false);
@@ -147,7 +154,8 @@ describe('integrated title bar', () => {
     const { bar } = setup('windows', { ...FRAME, fullscreen: true });
     expect(bar.querySelectorAll('[data-tauri-drag-region]')).toHaveLength(0);
     expect(within(bar).queryByRole('group', { name: 'Кнопки окна' })).toBeNull();
-    expect(screen.getAllByRole('tab')).toHaveLength(2);
+    // Домой and the two session tabs.
+    expect(screen.getAllByRole('tab')).toHaveLength(3);
   });
 
   it('a tab still drags out to another window and reorders', () => {
@@ -203,6 +211,7 @@ describe('where the tab row renders', () => {
           <TabBar place="titlebar" />
         </div>
       </>,
+      { wrapper: TooltipProvider },
     );
     expect(within(screen.getByTestId('view')).getByRole('tablist')).toBeInTheDocument();
     expect(screen.getByTestId('titlebar')).toBeEmptyDOMElement();

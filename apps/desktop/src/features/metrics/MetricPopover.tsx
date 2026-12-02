@@ -6,14 +6,16 @@ import {
   chartSpec,
   chipView,
   seriesStats,
+  TONE_CLASS,
   splitRuns,
   svgPoints,
   type ChartSpec,
   type ChipId,
 } from './chips';
-import { DASH, duration } from './format';
+import { ago, DASH, duration, freshness, type Freshness } from './format';
 import type { HostInfo, Sample } from './parse';
 import { HISTORY_MS, latest, useMetrics, type HostMetrics } from './store';
+import { useNow } from './summary';
 
 /** What the process table is: the reference command it mirrors. */
 export const TOP_COMMAND = 'ps aux --sort=-%cpu | head -6';
@@ -30,6 +32,9 @@ export function MetricPanel({ id, sessionId }: { id: ChipId; sessionId: string }
   const now = m?.failed ? null : latest(m);
   const view = chipView(id, now, info, m?.raw?.disk?.mount);
   const spec = chartSpec(id, samples, info);
+  // How old the newest numbers are: the right end of the chart is that sample.
+  const clock = useNow();
+  const fresh = freshness(now?.at, clock);
   // The sample under the pointer, by time: indices shift as old samples drop off.
   const [hoverAt, setHoverAt] = useState<number | null>(null);
   const hover = hoverAt === null ? -1 : samples.findIndex((s) => s.at === hoverAt);
@@ -47,11 +52,12 @@ export function MetricPanel({ id, sessionId }: { id: ChipId; sessionId: string }
         <Chart
           spec={spec}
           samples={samples}
+          fresh={fresh}
           hover={hover >= 0 ? hover : null}
           onHover={(i) => setHoverAt(i === null ? null : (samples[i]?.at ?? null))}
         />
       ) : (
-        <HostFacts sample={now} info={info} />
+        <HostFacts sample={now} info={info} age={now ? ago(now.at, clock) : DASH} />
       )}
       <div role="separator" className="h-px shrink-0 bg-border" />
       <TopProcesses sessionId={sessionId} metrics={m} />
@@ -76,11 +82,13 @@ const CH = 96;
 function Chart({
   spec,
   samples,
+  fresh,
   hover,
   onHover,
 }: {
   spec: ChartSpec;
   samples: Sample[];
+  fresh: Freshness | null;
   hover: number | null;
   onHover: (i: number | null) => void;
 }) {
@@ -201,9 +209,11 @@ function Chart({
           </div>
         )}
       </div>
-      <div className="flex items-center justify-between text-muted-foreground">
+      <div className="flex items-center justify-between gap-2 text-muted-foreground">
         <span>−15 мин</span>
-        <span>сейчас</span>
+        <span className={cn('truncate', fresh?.stale && TONE_CLASS.warn)}>
+          {fresh ? fresh.text : 'сейчас'}
+        </span>
       </div>
       <div className="flex flex-col gap-1">
         {spec.series.map((s) => {
@@ -242,7 +252,16 @@ function Chart({
 }
 
 /** Uptime has no chart worth drawing (it only climbs): when the host booted and what it is. */
-function HostFacts({ sample, info }: { sample: Sample | null; info: HostInfo | null }) {
+function HostFacts({
+  sample,
+  info,
+  age,
+}: {
+  sample: Sample | null;
+  info: HostInfo | null;
+  /** «12 с назад»: when these numbers were measured. */
+  age: string;
+}) {
   const up = sample?.uptime ?? null;
   const booted =
     sample && up !== null
@@ -261,6 +280,7 @@ function HostFacts({ sample, info }: { sample: Sample | null; info: HostInfo | n
     ['ОС', info?.os ?? DASH],
     ['Ядро', info?.kernel ?? DASH],
     ['CPU', info?.cpus ? String(info.cpus) : DASH],
+    ['Замер', age],
   ];
   return (
     <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">

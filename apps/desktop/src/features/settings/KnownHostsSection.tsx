@@ -14,7 +14,7 @@ import { useProfiles } from '../../stores/profiles';
 import { toast } from '../../stores/toasts';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { Badge } from '../../shared/ui/badge';
-import { Section } from './SettingsView';
+import { GroupBlock, Section } from './SettingsView';
 
 /**
  * Trusted host keys (ADR-0003): Settings → Безопасность. A new key is never
@@ -118,7 +118,7 @@ const COLUMNS: DataTableColumn<KnownHost>[] = [
         icon={<Trash2 size={16} />}
         // Delete and the row menu do the same; the grid stays one Tab stop.
         tabIndex={-1}
-        className="rounded-md hover:bg-destructive/10 hover:text-destructive"
+        className="hover:bg-destructive/10 hover:text-destructive"
         onClick={() => void removeKeys([k])}
       />
     ),
@@ -198,10 +198,10 @@ export function KnownHostsSection() {
       title="Доверенные ключи хостов"
       subtitle="Новый ключ не принимается сам; при смене ключа подключение блокируется, пока старый не удалён здесь"
     >
-      <div className="flex items-center gap-2 px-4 py-3">
+      <GroupBlock className="flex flex-wrap items-center gap-2">
         <TextInput
           aria-label="Путь к known_hosts"
-          className="min-w-0 flex-1 font-mono"
+          className="min-w-40 flex-1 basis-48 font-mono"
           placeholder="~/.ssh/known_hosts (по умолчанию)"
           value={path}
           onChange={(e) => setPath(e.target.value)}
@@ -217,7 +217,7 @@ export function KnownHostsSection() {
         <Button icon={<Download size={16} />} busy={busy} onClick={() => void importFile()}>
           Импортировать
         </Button>
-      </div>
+      </GroupBlock>
       {knownHosts.length === 0 ? (
         <EmptyState
           icon={<ShieldCheck size={20} />}
@@ -226,7 +226,12 @@ export function KnownHostsSection() {
           className="m-3 p-6"
         />
       ) : (
-        <div className="flex h-64 min-h-0 flex-col overflow-hidden">
+        // As high as its rows (header + keys), up to 256 px: a few keys show
+        // no second scroll bar inside the pane's own.
+        <div
+          className="flex max-h-64 min-h-0 flex-col overflow-hidden"
+          style={{ height: `calc(var(--table-row-height) * ${knownHosts.length + 1} + 1px)` }}
+        >
           <DataTable
             label="Доверенные ключи"
             tableId="settings-known-hosts"

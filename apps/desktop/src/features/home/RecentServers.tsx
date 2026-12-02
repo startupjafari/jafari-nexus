@@ -1,5 +1,5 @@
 import type { SyntheticEvent } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Clock } from 'lucide-react';
 import type { ConnectionGroup, SshProfile } from '@jafari-terminal/shared-types';
 
 import { contextMenuHandlers } from '../../app/contextMenu';
@@ -10,17 +10,14 @@ import { Card } from '../../shared/ui/card';
 import { useGroups } from '../../stores/groups';
 import { ALL_SERVERS, useUi } from '../../stores/ui';
 import { connectServer, openServerSftp, serverMenu } from '../connections/commands';
-import { ago, DASH, level, pct, type Level } from '../metrics/format';
-import { useOnlineProfiles } from '../metrics/summary';
+import { chipView, TONE_BG, TONE_CLASS, type ChipId, type ChipView } from '../metrics/chips';
+import { freshness } from '../metrics/format';
 import { useMetrics, type KnownHost } from '../metrics/store';
-import { address } from './hosts';
+import { useOnlineProfiles } from '../metrics/summary';
+import { hostPort } from '../servers/scope';
 
-const LEVEL_BG: Record<Level, string> = {
-  ok: 'bg-success',
-  warn: 'bg-warning',
-  crit: 'bg-destructive',
-  none: 'bg-transparent',
-};
+/** The meters of a card: what the status bar shows first, and the disk «Требуют внимания» watches. */
+const CARD_METERS: readonly ChipId[] = ['cpu', 'ram', 'disk'];
 
 /** «Недавние»: equal cards of the last used servers, double click connects. */
 export function RecentServers({ servers, now }: { servers: SshProfile[]; now: number }) {
@@ -31,7 +28,7 @@ export function RecentServers({ servers, now }: { servers: SshProfile[]; now: nu
 
   return (
     <section aria-labelledby="home-recent" className="col-span-12 flex flex-col gap-2">
-      <div className="flex h-8 items-center justify-between gap-2">
+      <div className="flex min-h-(--h-md) items-center justify-between gap-2">
         <h2 id="home-recent" className="text-sm font-semibold">
           Недавние
         </h2>
@@ -66,6 +63,8 @@ export function RecentServers({ servers, now }: { servers: SshProfile[]; now: nu
  * The live session's probe writes the server's last known snapshot as well
  * (`useMetrics.byProfile`, CPU carried over the first probe), so that one
  * snapshot is the newest data either way; `online` says whether it is live.
+ * Домой does not probe: values older than `STALE_MS` are dimmed and say how
+ * old they are.
  */
 function ServerCard({
   profile: p,
@@ -82,13 +81,15 @@ function ServerCard({
 }) {
   const sample = known?.sample ?? null;
   const info = known?.info ?? null;
-  const freshness = known ? ago(known.at, now) : null;
-  const caption = !freshness
-    ? 'Нет данных — подключитесь'
+  const fresh = freshness(known?.at, now);
+  const caption = fresh
+    ? fresh.text
     : online
-      ? `Обновлено ${freshness}`
-      : `Данные: ${freshness}`;
+      ? 'Нет данных — откройте вкладку сервера'
+      : 'Нет данных — подключитесь';
+  const stale = !fresh || fresh.stale;
   const stop = (e: SyntheticEvent) => e.stopPropagation();
+  const address = hostPort(p);
 
   return (
     <Card
@@ -122,20 +123,29 @@ function ServerCard({
             )}
             <span className="truncate">{group?.name ?? 'Без группы'}</span>
           </span>
-          <span className="truncate font-mono" title={`${p.username}@${address(p.host, p.port)}`}>
-            {address(p.host, p.port)}
+          <span className="truncate font-mono" title={`${p.username}@${address}`}>
+            {address}
           </span>
           <span className="truncate" title={info?.kernel ?? undefined}>
             {info?.os ?? 'ОС неизвестна'}
           </span>
         </div>
-        <div className="flex flex-col gap-1" title={caption}>
-          <Meter label="CPU" value={sample?.cpu} />
-          <Meter label="RAM" value={sample?.mem} />
+        <div className={cn('flex flex-col gap-1', stale && sample && 'opacity-60')}>
+          {CARD_METERS.map((id) => (
+            <Meter key={id} view={chipView(id, sample, info)} value={meterValue(id, sample)} />
+          ))}
         </div>
       </div>
       <div className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{caption}</span>
+        <span className="flex min-w-0 flex-1 items-center gap-1 text-xs text-muted-foreground">
+          {fresh?.stale && <Clock size={16} aria-hidden className="shrink-0" />}
+          <span
+            className="truncate"
+            title={known ? new Date(known.at).toLocaleString('ru-RU') : undefined}
+          >
+            {caption}
+          </span>
+        </span>
         <Button
           size="md"
           variant="outline"
@@ -157,28 +167,39 @@ function ServerCard({
   );
 }
 
-/** A mini bar: label, level-coloured fill, the value right-aligned. */
-function Meter({ label, value }: { label: string; value: number | null | undefined }) {
-  const known = value !== null && value !== undefined;
+/** The raw percentage behind a meter (its fill); null — unknown. */
+function meterValue(id: ChipId, s: KnownHost['sample']): number | null {
+  if (!s) return null;
+  if (id === 'cpu') return s.cpu;
+  if (id === 'ram') return s.mem;
+  if (id === 'disk') return s.disk;
+  return null;
+}
+
+/** A mini bar: the chip's label, its level-coloured fill, the chip's value right-aligned. */
+function Meter({ view, value }: { view: ChipView; value: number | null }) {
+  const known = value !== null && Number.isFinite(value);
   const width = known ? Math.min(100, Math.max(0, value)) : 0;
   return (
-    <div className="flex h-4 items-center gap-2 text-xs">
-      <span className="w-8 shrink-0 text-muted-foreground">{label}</span>
+    <div className="flex h-4 items-center gap-2 text-xs" title={view.tip}>
+      <span className="w-8 shrink-0 text-muted-foreground">{view.label}</span>
       <span
         role="meter"
-        aria-label={label}
+        aria-label={view.label ?? view.id}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={known ? Math.round(width) : undefined}
-        aria-valuetext={known ? pct(value) : 'нет данных'}
+        aria-valuetext={known ? view.value : 'нет данных'}
         className="h-1 min-w-0 flex-1 overflow-hidden rounded-full bg-muted"
       >
         <span
-          className={cn('block h-full rounded-full', LEVEL_BG[level(value)])}
+          className={cn('block h-full rounded-full', TONE_BG[view.tone])}
           style={{ width: `${width}%` }}
         />
       </span>
-      <span className="w-10 shrink-0 text-right tabular-nums">{known ? pct(value) : DASH}</span>
+      <span className={cn('w-10 shrink-0 text-right tabular-nums', known && TONE_CLASS[view.tone])}>
+        {view.value}
+      </span>
     </div>
   );
 }

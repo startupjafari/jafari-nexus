@@ -142,19 +142,28 @@ describe('menu model', () => {
     expect(outline(submenu(m, 'file').items)).toEqual([
       'Новое окно',
       'Новый терминал',
-      'Подключиться…',
+      'Новое подключение…',
+      'SFTP к текущему серверу',
       'Создать ▸',
       '---',
       'Сохранить workspace…',
       'Открыть workspace…',
       '---',
+      'Закрыть вкладку',
       'Закрыть панель',
       'Закрыть окно',
     ]);
+    // ADR-0020 chords: Ctrl+T, Ctrl+Shift+S (SFTP), Ctrl+Alt+S (workspace), Ctrl+W.
+    expect(item(m, 'connect').chord).toBe('Ctrl+T');
+    expect(item(m, 'openSftp').chord).toBe('Ctrl+Shift+S');
+    expect(item(m, 'saveWorkspace').chord).toBe('Ctrl+Alt+S');
+    expect(item(m, 'closeTab').chord).toBe('Ctrl+W');
     expect(outline(submenu(m, 'view').items)).toEqual([
       'Палитра команд',
       '---',
-      'Скрыть/показать боковую панель',
+      // The sidebar is always shown (ADR-0020): no toggle.
+      'Домой',
+      'Отладочная сетка 4 px',
       'Скрыть/показать инспектор',
       'Панель сниппетов',
       'Строка состояния',
@@ -179,13 +188,25 @@ describe('menu model', () => {
       'Broadcast…',
       'Запись журнала',
     ]);
+    // Window → Перейти на вкладку: Домой is tab 1, session tabs are 2–9.
+    const tabs = submenu(submenu(m, 'window').items, 'window.tabs');
+    expect(outline(tabs.items)).toEqual([
+      'Вкладка 1 — Домой',
+      ...Array.from({ length: 8 }, (_, i) => `Вкладка ${i + 2}`),
+    ]);
+    expect(actionEntries(tabs.items).map((e) => e.chord)).toEqual([
+      'Ctrl+H',
+      ...Array.from({ length: 8 }, (_, i) => `Ctrl+${i + 2}`),
+    ]);
     // macOS: full screen is the system's item.
     const mac = buildMenuModel('macos', {}, BUSY);
     expect(outline(submenu(mac, 'view').items).at(-1)).toBe('[fullscreen] На весь экран');
   });
 
-  it('every registry command is in the menu, apart from pane/tab movement keys', () => {
-    const keyboardOnly = /^(focusPane|resizePane|moveTab)\./;
+  it('every registry command is in the menu, apart from focus and pane/tab movement keys', () => {
+    // Keyboard focus moves (to a pane, to the sidebar's server filter) and
+    // moving tabs/pane borders are keys only.
+    const keyboardOnly = /^(focusPane|resizePane|moveTab)\.|^focusFilter$/;
     // macOS covers these with system items.
     const asRole: Record<string, string> = {
       copy: 'copy',
@@ -231,12 +252,24 @@ describe('menu model', () => {
 
   it('disables what cannot run now instead of hiding it', () => {
     const idle = buildMenuModel('linux', {}, IDLE_CONTEXT);
-    for (const id of ['closePane', 'split.right', 'renameTab', 'saveWorkspace', 'search', 'copy'])
+    for (const id of [
+      'closePane',
+      'closeTab',
+      'split.right',
+      'renameTab',
+      'saveWorkspace',
+      'search',
+      'copy',
+    ])
       expect(item(idle, id).enabled, id).toBe(false);
-    for (const id of ['newTerminal', 'connect', 'palette', 'settings', 'quit', 'history'])
+    for (const id of ['newTerminal', 'connect', 'palette', 'settings', 'quit', 'history', 'home'])
       expect(item(idle, id).enabled, id).toBe(true);
+    expect(item(idle, 'gotoTab.1').enabled).toBe(false);
     const busy = buildMenuModel('linux', {}, BUSY);
     expect(item(busy, 'closePane').enabled).toBe(true);
+    expect(item(busy, 'closeTab').enabled).toBe(true);
+    // Close Tab acts on the visible terminals too (actions.ts does nothing elsewhere).
+    expect(isAvailable('closeTab', { ...BUSY, view: 'home' })).toBe(false);
     expect(item(busy, 'gotoTab.3').enabled).toBe(true);
     expect(item(busy, 'gotoTab.4').enabled).toBe(false);
     // Pane commands act on the visible terminals.

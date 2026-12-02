@@ -577,6 +577,9 @@ select,
 }
 .nx-terminal .xterm-viewport {
   background-color: var(--terminal-bg) !important;
+  /* xterm 6 прокручивает через .xterm-scrollable-element; оставшийся от xterm 5
+     overflow-y: scroll рисовал пустую полосу прокрутки под последней строкой (WebView2). */
+  overflow: hidden;
 }
 
 /* Числовые поля без системных стрелок: значения вводятся с клавиатуры (порт, тайм-аут),

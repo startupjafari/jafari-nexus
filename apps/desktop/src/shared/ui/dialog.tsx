@@ -63,7 +63,8 @@ function DialogContent({
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
-            className="absolute top-5 right-4 inline-flex size-6 items-center justify-center rounded-md text-muted-foreground opacity-70 transition-opacity hover:bg-muted hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none"
+            // Фокус — общее кольцо 2 px (styles/desktop.css), без своего `ring`: иначе кольца два.
+            className="absolute top-5 right-4 inline-flex size-6 items-center justify-center rounded-sm text-muted-foreground opacity-70 transition-[opacity,background-color] hover:bg-muted hover:opacity-100 focus-visible:opacity-100 active:bg-foreground/15 disabled:pointer-events-none"
           >
             <X className="size-4" aria-hidden />
             <span className="sr-only">Закрыть</span>
@@ -94,7 +95,7 @@ function DialogTitle({ className, ...props }: React.ComponentProps<typeof Dialog
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn('text-lg font-semibold', className)}
+      className={cn('text-title', className)}
       {...props}
     />
   );
@@ -107,7 +108,7 @@ function DialogDescription({
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
-      className={cn('text-sm text-muted-foreground', className)}
+      className={cn('text-body text-muted-foreground', className)}
       {...props}
     />
   );

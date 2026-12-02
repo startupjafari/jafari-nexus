@@ -1,21 +1,65 @@
 import { create } from 'zustand';
-import type { Settings } from '@jafari-terminal/shared-types';
+import type { SessionLogSettings, Settings, TerminalSettings } from '@jafari-terminal/shared-types';
 
 import { api } from '../ipc/api';
 import { onCoreEvent } from '../ipc/events';
 
+/**
+ * A change to the settings. The nested groups take only the fields that
+ * change (`{ terminal: { fontSize: 14 } }`): they are merged into the saved
+ * group when the save runs, so two quick changes (a toggle, then ⌘+) never
+ * write each other's old values back.
+ */
+export type SettingsPatch = Omit<Partial<Settings>, 'terminal' | 'sessionLogging'> & {
+  terminal?: Partial<TerminalSettings>;
+  sessionLogging?: Partial<SessionLogSettings>;
+};
+
+export function mergeSettings(base: Settings, patch: SettingsPatch): Settings {
+  return {
+    ...base,
+    ...patch,
+    terminal: { ...base.terminal, ...patch.terminal },
+    sessionLogging: { ...base.sessionLogging, ...patch.sessionLogging },
+  };
+}
+
 interface SettingsState {
   settings: Settings | null;
   load: () => Promise<void>;
-  save: (patch: Partial<Settings>) => Promise<void>;
+  /** Saves through the core, one save after another; rejects with the core's refusal. */
+  save: (patch: SettingsPatch) => Promise<void>;
 }
+
+/** Saves not finished yet: a reload meanwhile may predate them. */
+let pending = 0;
+/** Bumped by every finished save: a reload that started before is stale. */
+let epoch = 0;
+/** Saves run one after another, each on top of the one before. */
+let queue: Promise<void> = Promise.resolve();
 
 export const useSettings = create<SettingsState>((set, get) => ({
   settings: null,
-  load: async () => set({ settings: await api.settingsGet() }),
+  load: async () => {
+    const at = epoch;
+    const settings = await api.settingsGet();
+    // A save in flight (or one that ended meanwhile) brings its own answer.
+    if (pending === 0 && at === epoch) set({ settings });
+  },
   save: async (patch) => {
-    const current = get().settings ?? (await api.settingsGet());
-    set({ settings: await api.settingsSave({ ...current, ...patch }) });
+    pending += 1;
+    const run = queue.then(async () => {
+      const base = get().settings ?? (await api.settingsGet());
+      const saved = await api.settingsSave(mergeSettings(base, patch));
+      epoch += 1;
+      set({ settings: saved });
+    });
+    queue = run.catch(() => {});
+    try {
+      await run;
+    } finally {
+      pending -= 1;
+    }
   },
 }));
 

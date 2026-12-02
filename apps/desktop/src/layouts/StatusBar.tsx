@@ -8,10 +8,11 @@ import type {
 } from '@jafari-terminal/shared-types';
 
 import { showTransfers } from '../features/files/openSftp';
-import { clock } from '../features/metrics/format';
+import { clock, pct } from '../features/metrics/format';
 import { StatusChips } from '../features/metrics/StatusChips';
 import { activeTabSession, useMetrics } from '../features/metrics/store';
 import { plural, useFleetSummary, type FleetSummary } from '../features/metrics/summary';
+import { hostPort } from '../features/servers/scope';
 import { cn } from '../shared/lib/utils';
 import { useBroadcast } from '../stores/broadcast';
 import { useFiles } from '../stores/files';
@@ -45,11 +46,11 @@ const DOT: Record<SessionState, string> = {
   closing: 'bg-muted-foreground/50',
 };
 
-/** `user@host` (with the port off 22) for SSH, the shell's name for a local terminal. */
+/** `user@host` (with the port off 22, as everywhere) for SSH, the shell's name for a local terminal. */
 export function sessionLabel(info: SessionInfo): string {
   const k = info.kind;
   if (k.type === 'local') return k.shellName;
-  return `${k.username}@${k.host}${k.port !== 22 ? `:${k.port}` : ''}`;
+  return `${k.username}@${hostPort(k)}`;
 }
 
 const ACTIVE_TRANSFER: ReadonlySet<TransferState> = new Set(['queued', 'running', 'conflict']);
@@ -187,7 +188,8 @@ function Bar() {
               onClick={showTransfers}
             >
               Передачи: {transfer.count}
-              {transfer.percent !== null && ` · ${transfer.percent}\u00a0%`}
+              {/* «57%», as the chips beside it write a percentage. */}
+              {transfer.percent !== null && ` · ${pct(transfer.percent)}`}
             </Indicator>
           )}
           {terminals && session && <SessionMeta session={session} />}

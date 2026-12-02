@@ -9,7 +9,8 @@ import { useProfiles } from '../../stores/profiles';
 import { useSessions } from '../../stores/sessions';
 import { useUi } from '../../stores/ui';
 import { installFakeCore } from '../../test/fakeCore';
-import { CommandPalette } from './CommandPalette';
+import { ACTIONS } from '../../app/shortcuts';
+import { actionsByGroup, CommandPalette } from './CommandPalette';
 import { openPalette, usePaletteMode } from './mode';
 
 describe('command palette', () => {
@@ -44,6 +45,22 @@ describe('command palette', () => {
     );
     expect(useUi.getState().view).toBe('terminals');
     expect(useUi.getState().palette).toBe(false);
+  });
+
+  it('with no query, each group has one heading (groups spread over the registry come together)', async () => {
+    installFakeCore();
+    render(<CommandPalette />);
+    useUi.getState().setPalette(true);
+    const list = await screen.findByRole('listbox', { name: 'Палитра команд' });
+    const headings = [...list.querySelectorAll('p[role="presentation"]')].map((p) => p.textContent);
+    expect(headings.length).toBeGreaterThan(3);
+    expect(new Set(headings).size).toBe(headings.length);
+    // Inside a group the registry's order stays.
+    const grouped = actionsByGroup(ACTIONS).map((a) => a.id);
+    expect(grouped.indexOf('newTerminal')).toBeLessThan(grouped.indexOf('home'));
+    expect(grouped.filter((id) => id.startsWith('gotoTab.'))).toEqual(
+      ACTIONS.filter((a) => a.id.startsWith('gotoTab.')).map((a) => a.id),
+    );
   });
 
   it('connects to a server and lists recent connections first', async () => {

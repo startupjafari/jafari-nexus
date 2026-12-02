@@ -9,8 +9,16 @@ import type {
 import { onSessionChanged } from '../app/notices';
 import { SHORTCUT_LABELS } from '../app/shortcuts';
 import { currentTheme } from '../app/theme';
-import { createTerm, getTerm, terminalOptions, writeFrame } from '../features/terminal/registry';
+import { INITIAL_GRID } from '../features/terminal/fit';
+import {
+  createTerm,
+  getTerm,
+  pasteText,
+  terminalOptions,
+  writeFrame,
+} from '../features/terminal/registry';
 import { isMultiline, sanitizeTitle } from '../features/terminal/sanitize';
+import { reportToCore } from '../boot';
 import { api, type Credentials } from '../ipc/api';
 import { describeError } from '../ipc/errors';
 import { useSettings } from './settings';
@@ -60,19 +68,20 @@ export const useSessions = create<SessionsState>((set, get) => ({
     const early: ArrayBuffer[] = [];
     const onOutput = (frame: ArrayBuffer) => (ready ? ready(frame) : early.push(frame));
     try {
+      // The pane is laid out once the session exists; until then the PTY and
+      // the grid share this size, so early output (motd, prompt) wraps alike.
+      const { cols, rows } = INITIAL_GRID;
       const info =
         spec.type === 'local'
-          ? await api.sessionOpenLocal(
-              spec.shellId ?? (terminal?.defaultShell || null),
-              100,
-              30,
-              onOutput,
+          ? await openLocalShell(spec.shellId, terminal?.defaultShell ?? '', (shellId) =>
+              api.sessionOpenLocal(shellId, cols, rows, onOutput),
             )
-          : await api.sessionOpenSsh(spec.profileId, 100, 30, credentials, onOutput);
+          : await api.sessionOpenSsh(spec.profileId, cols, rows, credentials, onOutput);
       const handle = createTerm(
         info.id,
         terminalOptions(terminal ?? DEFAULT_TERMINAL, currentTheme()),
         termHooks(info.id),
+        INITIAL_GRID,
       );
       const ack = (n: number) => void api.streamAck(info.id, n).catch(() => {});
       // A session handed to another window (`releaseSession`) has no
@@ -130,6 +139,9 @@ export const useSessions = create<SessionsState>((set, get) => ({
       // Lost for good while the window is in the background: tell the OS.
       onSessionChanged(known, session);
       if (session.state === 'connected' && known.state !== 'connected') {
+        // The remote PTY was requested with the size known when connecting
+        // started; the pane was usually fitted meanwhile.
+        if (session.kind.type === 'ssh') getTerm(session.id)?.sizer.resync();
         // After a dialog (host key, password) the user expects to type at once.
         setTimeout(() => focusIfActive(session.id), 0);
       }
@@ -145,10 +157,33 @@ export const useSessions = create<SessionsState>((set, get) => ({
   resolvePaste: (accept) => {
     const req = get().paste;
     set({ paste: null });
-    if (accept && req) getTerm(req.sessionId)?.term.paste(req.text);
-    if (req) getTerm(req.sessionId)?.term.focus();
+    const term = req ? getTerm(req.sessionId)?.term : undefined;
+    if (accept && req && term) pasteText(term, req.text);
+    term?.focus();
   },
 }));
+
+/**
+ * Opens a local shell: the pane's own shell, else the default from the
+ * settings, else the system's. A default shell that is gone (uninstalled,
+ * settings from another machine) falls back to the system's with a warning
+ * in the log — the settings page points it out. A shell the pane names
+ * itself still fails: the user asked for that one.
+ */
+export async function openLocalShell<T>(
+  paneShell: string | null,
+  defaultShell: string,
+  open: (shellId: string | null) => Promise<T>,
+): Promise<T> {
+  if (paneShell || !defaultShell) return open(paneShell);
+  try {
+    return await open(defaultShell);
+  } catch (e) {
+    if ((e as { code?: string }).code !== 'pty.shell_not_found') throw e;
+    reportToCore('warn', `default shell "${defaultShell}" not found; using the system default`);
+    return open(null);
+  }
+}
 
 /** How a moved session's screen arrives (`features/workspace/screen.ts`). */
 export interface AdoptedScreen {
@@ -274,7 +309,8 @@ function needsPasteConfirmation(sessionId: string, text: string): boolean {
 
 /** Paste from the app (the copy/paste chords) with the same guard as a native paste. */
 export function pasteInto(sessionId: string, text: string) {
-  if (!needsPasteConfirmation(sessionId, text)) getTerm(sessionId)?.term.paste(text);
+  const term = getTerm(sessionId)?.term;
+  if (term && !needsPasteConfirmation(sessionId, text)) pasteText(term, text);
 }
 
 /** Set by the shortcuts layer; lets xterm hand app chords back to the app. */

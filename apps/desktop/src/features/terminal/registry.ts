@@ -9,8 +9,15 @@ import type { TerminalRenderer, TerminalSettings } from '@jafari-terminal/shared
 import { isMac } from '../../app/platform';
 import { reportToCore } from '../../boot';
 import { api } from '../../ipc/api';
+import { clampGrid, measurable, TermSizer, type Grid } from './fit';
 import { InputQueue } from './input';
-import { DEFAULT_FONT_STACK, TERMINAL_LINE_HEIGHT, TERMINAL_THEMES } from './theme';
+import { sanitizePaste } from './sanitize';
+import {
+  DEFAULT_FONT_STACK,
+  TERMINAL_LINE_HEIGHT,
+  TERMINAL_MIN_CONTRAST,
+  TERMINAL_THEMES,
+} from './theme';
 
 /**
  * Live xterm.js instances, one per session, kept outside React so a tab can
@@ -23,6 +30,8 @@ export interface TermHandle {
   readonly host: HTMLDivElement;
   readonly input: InputQueue;
   readonly search: SearchAddon;
+  /** Keeps the grid and the PTY the same size (`fit.ts`). */
+  readonly sizer: TermSizer;
   renderer: 'webgl' | 'dom';
   /** The WebGL addon while the terminal is on screen with WebGL (Phase 8). */
   webgl: WebglAddon | null;
@@ -31,7 +40,11 @@ export interface TermHandle {
   /** Bytes received from the core so far (diagnostics / tests). */
   received: number;
   opened: boolean;
-  fit(): { cols: number; rows: number } | null;
+  /**
+   * Fits the grid to the host and tells the PTY once the size settles. Null
+   * while the terminal is off screen or hidden (0×0): nothing is resized then.
+   */
+  fit(): Grid | null;
   dispose(): void;
 }
 
@@ -74,6 +87,7 @@ export function terminalOptions(
     scrollback: settings.scrollback,
     cursorBlink: settings.cursorBlink,
     theme: TERMINAL_THEMES[theme],
+    minimumContrastRatio: TERMINAL_MIN_CONTRAST,
     allowProposedApi: true, // unicode11
     // Links from OSC 8 are not opened in this version (ADR-0008: only via the
     // core, after confirmation — not implemented yet). Never window.open().
@@ -83,16 +97,22 @@ export function terminalOptions(
   };
 }
 
-/** Creates the terminal for a session and wires input, title and keys. */
+/**
+ * Creates the terminal for a session and wires input, title and keys. `pty`
+ * is the size the session was opened with (the grid starts at it, so output
+ * that arrives before the pane is laid out wraps where the shell expects);
+ * null when unknown (a session adopted from another window).
+ */
 export function createTerm(
   sessionId: string,
   options: ITerminalOptions,
   hooks: TermHooks,
+  pty: Grid | null = null,
 ): TermHandle {
   const existing = handles.get(sessionId);
   if (existing) return existing;
 
-  const term = new Terminal(options);
+  const term = new Terminal(pty ? { ...options, cols: pty.cols, rows: pty.rows } : options);
   const fit = new FitAddon();
   term.loadAddon(fit);
   const unicode = new Unicode11Addon();
@@ -121,17 +141,34 @@ export function createTerm(
     if (sel) hooks.onSelection(sel);
   });
   term.attachCustomKeyEventHandler((e) => terminalKeyFilter(e, term, hooks));
-  // Capture phase: decide before xterm's own paste listener runs.
+  // Capture phase: every native paste (Shift+Insert, middle click, Edit → Paste)
+  // goes through the same guard and sanitising as the app's paste chord;
+  // xterm's own listener never sees it.
   host.addEventListener(
     'paste',
     (e) => {
       const text = e.clipboardData?.getData('text/plain') ?? '';
-      if (!hooks.onPaste(text)) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-      }
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (text && hooks.onPaste(text)) pasteText(term, text);
     },
     true,
+  );
+  const sizer = new TermSizer(
+    {
+      get cols() {
+        return term.cols;
+      },
+      get rows() {
+        return term.rows;
+      },
+      get lines() {
+        return term.buffer.normal.length;
+      },
+      resize: (cols, rows) => term.resize(cols, rows),
+    },
+    (grid) => api.sessionResize(sessionId, grid.cols, grid.rows),
+    pty,
   );
 
   const handle: TermHandle = {
@@ -140,22 +177,24 @@ export function createTerm(
     host,
     input,
     search,
+    sizer,
     renderer: 'dom',
     webgl: null,
     webglCanvases: [],
     received: 0,
     opened: false,
     fit() {
-      if (!handle.opened || !host.isConnected || host.clientWidth === 0) return null;
-      const dims = fit.proposeDimensions();
-      if (!dims || !Number.isFinite(dims.cols) || !Number.isFinite(dims.rows)) return null;
-      const cols = Math.max(2, Math.min(1000, dims.cols));
-      const rows = Math.max(1, Math.min(500, dims.rows));
-      if (cols !== term.cols || rows !== term.rows) term.resize(cols, rows);
-      return { cols, rows };
+      if (!handle.opened || !measurable(host)) return null;
+      // The addon measures the host (the pane's content box) and leaves room
+      // for the scrollbar, which xterm 6 draws over the right edge.
+      const grid = clampGrid(fit.proposeDimensions());
+      if (!grid) return null;
+      sizer.apply(grid);
+      return grid;
     },
     dispose() {
       handles.delete(sessionId);
+      sizer.dispose();
       detachWebgl(handle);
       term.dispose();
       host.remove();
@@ -195,8 +234,18 @@ export function terminalKeyFilter(
   return !appChord;
 }
 
+/**
+ * Pasted text as the terminal receives it: sanitised (`sanitizePaste`), then
+ * line ends and bracketed paste mode as xterm does them.
+ */
+export function pasteText(term: Pick<Terminal, 'paste'>, text: string) {
+  const clean = sanitizePaste(text);
+  if (clean) term.paste(clean);
+}
+
 /** Puts the terminal into `container`; opens it on first mount (xterm needs layout). */
 export function mountTerm(handle: TermHandle, container: HTMLElement) {
+  watchPixelRatio();
   container.appendChild(handle.host);
   if (!handle.opened) {
     handle.term.open(handle.host);
@@ -237,8 +286,38 @@ function reapply() {
     if (!h.opened || !h.host.isConnected) continue;
     detachWebgl(h);
     attachRenderer(h);
+    // WebGL snaps cells to device pixels, the DOM renderer does not: the
+    // same pane can hold a different number of columns.
+    h.fit();
     h.term.refresh(0, h.term.rows - 1);
   }
+}
+
+/** Fits every terminal on screen again (cell size changed without a pane resize). */
+export function refitAll() {
+  for (const h of handles.values()) h.fit();
+}
+
+let pixelRatioWatch: MediaQueryList | null = null;
+/**
+ * Another monitor or a zoom changes the device pixel ratio and with it the
+ * cell size (xterm measures again), but not the pane: no ResizeObserver
+ * callback. Without a refit the last columns would be cut off or left empty.
+ */
+function watchPixelRatio() {
+  if (pixelRatioWatch || typeof window.matchMedia !== 'function') return;
+  const query = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+  pixelRatioWatch = query;
+  query.addEventListener(
+    'change',
+    () => {
+      pixelRatioWatch = null;
+      watchPixelRatio();
+      // After xterm's own handler has measured the new cell size.
+      requestAnimationFrame(refitAll);
+    },
+    { once: true },
+  );
 }
 
 export function wantsWebgl(p: TerminalRenderer, software: boolean): boolean {
@@ -296,8 +375,12 @@ function attachRenderer(handle: TermHandle) {
   try {
     const before = new Set(handle.host.querySelectorAll('canvas'));
     const webgl = new WebglAddon();
-    // Lost GPU context (driver reset, VM): fall back to the DOM renderer.
-    webgl.onContextLoss(() => detachWebgl(handle));
+    // Lost GPU context (driver reset, VM): fall back to the DOM renderer,
+    // whose cells may hold a different number of columns.
+    webgl.onContextLoss(() => {
+      detachWebgl(handle);
+      handle.fit();
+    });
     handle.term.loadAddon(webgl);
     handle.webgl = webgl;
     handle.webglCanvases = [...handle.host.querySelectorAll('canvas')].filter(

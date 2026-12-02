@@ -859,7 +859,8 @@ fn capability_grants_only_the_window_calls_the_ui_makes() {
     // integrated title bar (ADR-0019): dragging the window by its empty part
     // and double-clicking it (`data-tauri-drag-region` calls start-dragging
     // and internal-toggle-maximize), the maximize/restore button and its
-    // glyph. No resize permission: Tauri resizes undecorated windows itself.
+    // glyph. is-minimized: host metrics pause while the window is minimised
+    // (ADR-0020). No resize permission: Tauri resizes undecorated windows itself.
     assert_eq!(
         window,
         [
@@ -868,6 +869,7 @@ fn capability_grants_only_the_window_calls_the_ui_makes() {
             "core:window:allow-internal-toggle-maximize",
             "core:window:allow-is-fullscreen",
             "core:window:allow-is-maximized",
+            "core:window:allow-is-minimized",
             "core:window:allow-minimize",
             "core:window:allow-set-fullscreen",
             "core:window:allow-set-title",
@@ -1357,4 +1359,22 @@ fn main_windows_follow_the_title_bar_setting() {
             [r#"{"chrome":"native","live":true}"#]
         );
     }
+}
+
+/// Threat model T7: the IPC credentials type never prints a typed secret.
+#[test]
+fn credentials_input_debug_hides_secrets() {
+    let c: crate::commands::CredentialsInput = serde_json::from_value(json!({
+        "password": "Canary-Pw-1",
+        "jumpPassphrase": "Canary-Pp-2",
+        "savePassword": true,
+    }))
+    .unwrap();
+    let text = format!("{c:?}");
+    assert!(!text.contains("Canary"), "{text}");
+    assert!(
+        text.contains("password: \"***\"") && text.contains("passphrase: \"None\""),
+        "{text}"
+    );
+    assert!(text.contains("save_password: true"), "{text}");
 }

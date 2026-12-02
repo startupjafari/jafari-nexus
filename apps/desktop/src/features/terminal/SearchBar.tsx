@@ -85,9 +85,11 @@ export function SearchBar({ sessionId }: { sessionId: string }) {
       aria-label="Поиск в терминале"
       // The frame is an inset ring, not a border: it takes no room, so the row is
       // exactly the bar height. Controls are 4 px in: radius 8 − 4 = 4 (rounded-sm).
-      className="absolute top-(--content-pad) right-(--content-pad) z-10 flex flex-col rounded-(--radius-surface) bg-popover shadow-float ring-1 ring-border ring-inset"
+      // A narrow split pane: the field gives way, the bar never spills into
+      // the neighbouring pane.
+      className="absolute top-(--content-pad) right-(--content-pad) z-10 flex max-w-[calc(100%-var(--content-pad)*2)] flex-col rounded-(--radius-surface) bg-popover shadow-float ring-1 ring-border ring-inset"
     >
-      <div className="flex h-(--h-md) items-center gap-1 px-1">
+      <div className="flex h-(--h-md) min-w-0 items-center gap-1 px-1">
         <input
           ref={input}
           aria-label="Найти"
@@ -107,7 +109,7 @@ export function SearchBar({ sessionId }: { sessionId: string }) {
               close();
             }
           }}
-          className={`h-(--control-sm) w-60 rounded-sm border bg-background px-2 text-sm transition-[border-color] dark:bg-input/30 ${problem ? 'border-destructive [--focus-ring-color:var(--destructive)]' : 'border-input focus:border-ring'}`}
+          className={`h-(--control-sm) w-60 min-w-0 shrink rounded-sm border bg-background px-2 text-sm transition-[border-color] dark:bg-input/30 ${problem ? 'border-destructive [--focus-ring-color:var(--destructive)]' : 'border-input focus:border-ring'}`}
         />
         {toggle('caseSensitive', 'Учитывать регистр', <CaseSensitive size={16} />)}
         {toggle('wholeWord', 'Слово целиком', <WholeWord size={16} />)}

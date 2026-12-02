@@ -30,10 +30,11 @@ export const GROUP_ICONS: Record<string, LucideIcon> = {
   terminal: SquareTerminal,
 };
 
+/** The group's icon in its colour; 16 px — the app's icon size — unless told otherwise. */
 export function GroupIcon({
   icon,
   color,
-  size = 14,
+  size = 16,
 }: {
   icon: string;
   color: string;

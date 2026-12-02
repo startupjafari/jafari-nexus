@@ -1,13 +1,20 @@
 //! Application logging: `tracing` to daily-rotated files (bounded count) and,
 //! in debug builds, to stderr. Sensitive values are wrapped in [`Sensitive`],
-//! which never prints its content.
+//! which never prints its content; as a last line of defence every formatted
+//! line passes [`redact`] (the diagnostics scrubber) before it is written, so
+//! a `password=…`, `"token": "…"` or private key block that slipped into an
+//! error string, a UI log line or a dependency's debug output never reaches
+//! the disk (threat model T7).
 
+use std::borrow::Cow;
 use std::fmt;
+use std::io::{self, Write};
 use std::path::Path;
 
 use tracing_appender::non_blocking::WorkerGuard;
 use tracing_appender::rolling::{Builder, Rotation};
 use tracing_subscriber::EnvFilter;
+use tracing_subscriber::fmt::MakeWriter;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
@@ -58,12 +65,12 @@ pub fn init_for(
     let filter =
         EnvFilter::try_from_env(LOG_ENV).unwrap_or_else(|_| EnvFilter::new(default_filter));
     let file_layer = tracing_subscriber::fmt::layer()
-        .with_writer(writer)
+        .with_writer(Redacting(writer))
         .with_ansi(false)
         .with_target(true);
     let stderr_layer = stderr.then(|| {
         tracing_subscriber::fmt::layer()
-            .with_writer(std::io::stderr)
+            .with_writer(Redacting(std::io::stderr))
             .with_target(true)
     });
     tracing_subscriber::registry()
@@ -73,6 +80,60 @@ pub fn init_for(
         .try_init()
         .map_err(|e| CoreError::Internal(format!("logging already initialised: {e}")))?;
     Ok(LoggingGuard { _file: guard })
+}
+
+/// Removes credentials from one formatted log line (see
+/// [`crate::diagnostics::scrub`]). Values written with `?` arrive with escaped
+/// quotes (`{\"password\": \"…\"}`), which the scrubber would not see as a
+/// key/value pair: such a line is scrubbed unescaped.
+pub fn redact(line: &str) -> Cow<'_, str> {
+    let unescaped = line.replace("\\\"", "\"");
+    if unescaped != line {
+        let clean = crate::diagnostics::scrub(&unescaped);
+        if clean != unescaped {
+            return Cow::Owned(clean);
+        }
+    }
+    let clean = crate::diagnostics::scrub(line);
+    if clean == line {
+        Cow::Borrowed(line)
+    } else {
+        Cow::Owned(clean)
+    }
+}
+
+/// A `MakeWriter` whose writers pass every formatted event through [`redact`].
+/// `tracing-subscriber` writes one whole event per `write_all`, so the
+/// scrubber always sees complete lines.
+#[derive(Clone, Debug)]
+pub struct Redacting<M>(pub M);
+
+impl<'a, M: MakeWriter<'a>> MakeWriter<'a> for Redacting<M> {
+    type Writer = RedactingWriter<M::Writer>;
+
+    fn make_writer(&'a self) -> Self::Writer {
+        RedactingWriter(self.0.make_writer())
+    }
+
+    fn make_writer_for(&'a self, meta: &tracing::Metadata<'_>) -> Self::Writer {
+        RedactingWriter(self.0.make_writer_for(meta))
+    }
+}
+
+/// Writer of [`Redacting`].
+#[derive(Debug)]
+pub struct RedactingWriter<W>(W);
+
+impl<W: Write> Write for RedactingWriter<W> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let text = String::from_utf8_lossy(buf);
+        self.0.write_all(redact(&text).as_bytes())?;
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.0.flush()
+    }
 }
 
 /// Wraps a value that must never reach logs, events or error messages.
@@ -142,6 +203,35 @@ mod tests {
         assert!(out.contains("***"), "{out}");
         assert!(!out.contains("c0ffee"), "secret leaked: {out}");
         assert_eq!(canary.expose(), "canary-c0ffee-5ecret");
+    }
+
+    #[test]
+    fn credentials_in_log_lines_are_redacted_before_writing() {
+        let capture = Capture::default();
+        let sink = capture.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(Redacting(move || sink.clone()))
+            .with_ansi(false)
+            .finish();
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::warn!("auth failed: password=Hunter2-c0ffee next");
+            tracing::error!(target: "ui", message = ?"save {\"password\": \"Js-c0ffee\"}");
+            tracing::info!(token = "tok-c0ffee", "parked");
+            tracing::info!(
+                "key:\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3Bl-c0ffee\n-----END OPENSSH PRIVATE KEY-----"
+            );
+            tracing::info!("a password is required; password_saved: true");
+        });
+        let out = String::from_utf8(capture.0.lock().unwrap().clone()).unwrap();
+        assert!(!out.contains("c0ffee"), "secret leaked: {out}");
+        assert!(out.contains("password=*** next"), "{out}");
+        assert!(out.contains("[private key removed]"), "{out}");
+        // Ordinary words around secret-ish keys are left alone.
+        assert!(
+            out.contains("a password is required; password_saved: true"),
+            "{out}"
+        );
+        assert_eq!(redact("nothing to hide"), "nothing to hide");
     }
 
     #[test]

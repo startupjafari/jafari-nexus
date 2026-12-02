@@ -11,7 +11,12 @@ import { useSessions } from '../../stores/sessions';
  * flag on groups: «Production», «prod», «Прод», «Продакшн»…
  */
 
-const PRODUCTION = /(^|[^a-zа-яё])(prod|production|прод|продакшн|продакшен|боевой)/i;
+/**
+ * A whole word (digits may follow: «prod2», «prod-eu»), so «Products»,
+ * «Продажи», «Продукт» or «reproduce» are not Production.
+ */
+const PRODUCTION =
+  /(^|[^a-zа-яё])(prod|production|прод|продакшн|продакшен|боевой|боевые)(?=$|[^a-zа-яё])/i;
 
 export function isProductionGroup(
   group: Pick<ConnectionGroup, 'name'> | null | undefined,

@@ -2,7 +2,8 @@
 //!
 //! A master password and SSH passwords with unique canary values go through
 //! every path that touches them — vault, saved password, a wrong password,
-//! a tunnel that reuses the saved password, session logs, history — with
+//! a tunnel that reuses the saved password, "forget password" with the vault
+//! locked and unlocked, session logs, history, careless log lines — with
 //! application logging at `trace`. Afterwards no event, no API response and
 //! no file anywhere under the app's directories may contain a canary.
 
@@ -257,6 +258,23 @@ async fn no_secret_reaches_events_responses_logs_or_disk() {
     note(&local);
 
     note(&core.probe_profile(profile.id.clone()).await.unwrap());
+
+    // "Forget password" needs the vault: locked, it is an error the UI acts
+    // on (not a success that leaves the secret behind); unlocked, it works.
+    note(&core.lock_vault());
+    let locked = core.forget_password(profile.id.clone()).await.unwrap_err();
+    assert_eq!(locked.payload().code, "secrets.vault_locked");
+    note(&locked.payload());
+    assert!(core.list_profiles().await.unwrap()[0].password_saved);
+    note(&core.unlock_vault(SecretString::new(MASTER)).await.unwrap());
+    core.forget_password(profile.id.clone()).await.unwrap();
+    assert!(!core.list_profiles().await.unwrap()[0].password_saved);
+
+    // A careless log line (an error string, a UI report) is redacted before
+    // it reaches the file (`logging::Redacting`).
+    tracing::warn!("careless: login with password={PASSWORD} failed");
+    tracing::error!(target: "ui", message = ?format!("ui: {{\"password\": \"{MASTER}\"}}"));
+    tracing::info!(token = PASSWORD, "careless field");
     let plain = core
         .diagnostic_report(ReportOptions { mask: false })
         .await

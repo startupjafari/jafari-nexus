@@ -228,6 +228,9 @@ impl Actor {
             } else {
                 SessionState::Reconnecting
             });
+            // The PTY is requested at this size; a resize during the
+            // handshake is applied once connected (run_connected).
+            let requested = self.size;
             let result = match self.connect_interruptible().await {
                 Err(close) => break 'session close,
                 Ok(r) => r,
@@ -248,7 +251,7 @@ impl Actor {
                         None,
                     )
                     .await;
-                    let ended = self.run_connected(conn, shell).await;
+                    let ended = self.run_connected(conn, shell, requested).await;
                     history_end(self.ctx.storage.clone(), row).await;
                     match ended {
                         Ended::Close(reply) => break 'session reply,
@@ -518,9 +521,18 @@ impl Actor {
         }
     }
 
-    async fn run_connected(&mut self, conn: Connection, mut shell: Shell) -> Ended {
+    async fn run_connected(
+        &mut self,
+        conn: Connection,
+        mut shell: Shell,
+        requested: (u16, u16),
+    ) -> Ended {
         self.writer.send_replace(Some(shell.writer()));
         let writer = shell.writer();
+        // The pane was resized while connecting: the PTY still has the old size.
+        if self.size != requested {
+            let _ = writer.resize(self.size.0, self.size.1).await;
+        }
         let mut exit: Option<ExitInfo> = None;
         let ended = loop {
             let can_read = self.pump.can_read();
@@ -538,20 +550,25 @@ impl Actor {
                     Some(Command::Sftp(reply)) => {
                         // Opening the channel is quick; done inline so the
                         // connection is guaranteed alive while it happens.
-                        let r = match conn.sftp_stream().await {
-                            Ok(stream) => jafari_sftp::RemoteFs::connect(stream)
-                                .await
-                                .map_err(|e| CoreError::domain(e.code(), e.to_string())),
-                            Err(e) => Err(CoreError::domain(e.code(), e.to_string())),
+                        let open = async {
+                            match conn.sftp_stream().await {
+                                Ok(stream) => jafari_sftp::RemoteFs::connect(stream)
+                                    .await
+                                    .map_err(|e| CoreError::domain(e.code(), e.to_string())),
+                                Err(e) => Err(CoreError::domain(e.code(), e.to_string())),
+                            }
                         };
+                        let r = tokio::time::timeout(CHANNEL_OPEN_TIMEOUT, open)
+                            .await
+                            .unwrap_or_else(|_| Err(channel_timeout("SFTP")));
                         let _ = reply.send(r);
                     }
                     Some(Command::Exec { command, reply }) => {
                         // Like SFTP: only the channel is opened here; the
                         // caller waits for the output outside this loop.
-                        let r = conn
-                            .exec_start(&command)
+                        let r = tokio::time::timeout(CHANNEL_OPEN_TIMEOUT, conn.exec_start(&command))
                             .await
+                            .unwrap_or_else(|_| Err(SshError::Timeout(CHANNEL_OPEN_TIMEOUT)))
                             .map_err(|e| CoreError::domain(e.code(), e.to_string()));
                         let _ = reply.send(r);
                     }
@@ -569,7 +586,7 @@ impl Actor {
                         self.pump.flush();
                         break match exit.take() {
                             Some(e) => Ended::Exited(e),
-                            None if conn.is_closed() => Ended::Dropped,
+                            None if connection_gone(&conn).await => Ended::Dropped,
                             // Channel closed without a status while the
                             // connection lives: the server ended the shell.
                             None => Ended::Exited(ExitInfo { code: 0, signal: None }),
@@ -590,6 +607,35 @@ impl Actor {
             self.jump.as_ref(),
             &self.ctx.host_keys,
         )
+    }
+}
+
+/// Longest wait for the server to open an SFTP or exec channel. These are
+/// awaited inside the session actor, so a server that never answers must not
+/// freeze the terminal's output for longer than this.
+const CHANNEL_OPEN_TIMEOUT: Duration = Duration::from_secs(10);
+
+fn channel_timeout(what: &str) -> CoreError {
+    CoreError::domain(
+        "ssh.timeout",
+        format!("the server did not open the {what} channel in {CHANNEL_OPEN_TIMEOUT:?}"),
+    )
+}
+
+/// Whether the shell channel closed because the whole connection died. The
+/// channel's end can be seen a moment before the connection reports itself
+/// closed; a short grace keeps a network drop from passing for a normal
+/// end of the shell (which would skip the automatic reconnect).
+async fn connection_gone(conn: &Connection) -> bool {
+    let deadline = Instant::now() + Duration::from_millis(300);
+    loop {
+        if conn.is_closed() {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
     }
 }
 

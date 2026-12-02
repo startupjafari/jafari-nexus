@@ -11,7 +11,7 @@ import { openDirectory } from '../../ipc/dialog';
 import { describeError } from '../../ipc/errors';
 import { toast } from '../../stores/toasts';
 import { formatSize } from '../files/format';
-import { Row, Section } from './SettingsView';
+import { GroupBlock, Row, Section } from './SettingsView';
 import { NumberInput, Toggle } from './TerminalSettingsSection';
 
 const fail = (e: unknown) => toast.error(describeError(e));
@@ -46,11 +46,13 @@ export function LogsSection({
       title="Логи сессий"
       subtitle="Запись вывода терминала в файл — только по вашему выбору"
     >
-      <p className="px-4 py-3 text-xs text-muted-foreground">
-        Пишется только вывод сессии (не ввод с клавиатуры). Включается для вкладки в её меню,
-        палитрой команд или для всех новых сессий ниже. Если команда сама печатает секрет, он
-        попадёт в лог.
-      </p>
+      <GroupBlock>
+        <p className="text-xs text-muted-foreground">
+          Пишется только вывод сессии (не ввод с клавиатуры). Включается для вкладки в её меню,
+          палитрой команд или для всех новых сессий ниже. Если команда сама печатает секрет, он
+          попадёт в лог.
+        </p>
+      </GroupBlock>
       <Toggle
         label="Записывать все новые сессии"
         hint="По умолчанию выключено"
@@ -81,8 +83,8 @@ export function LogsSection({
           onCommit={(keepFiles) => onChange({ keepFiles })}
         />
       </Row>
-      <div className="px-4 py-3">
-        <div className="mb-2 flex items-center justify-between">
+      <GroupBlock>
+        <div className="mb-2 flex min-h-(--h-md) items-center justify-between gap-4">
           <p className="text-sm font-medium">Файлы логов</p>
           <Button size="sm" onClick={() => void refresh()}>
             Обновить
@@ -93,15 +95,20 @@ export function LogsSection({
             Логов нет. Запись включается в меню вкладки или палитрой команд.
           </p>
         ) : (
-          <ul aria-label="Файлы логов" className="flex max-h-60 flex-col gap-1 overflow-auto">
+          // No scroll of its own: the pane is the one scroll container.
+          <ul aria-label="Файлы логов" className="-mx-2 flex flex-col">
             {files.map((f) => (
               <li
                 key={f.name}
                 aria-label={f.name}
-                className="flex items-center gap-2 rounded-lg px-2 py-1 text-xs transition-colors hover:bg-muted"
+                className="flex h-(--h-md) items-center gap-2 rounded-md px-2 text-xs transition-colors hover:bg-muted"
               >
-                <span className="min-w-0 flex-1 truncate font-mono">{f.name}</span>
-                <span className="text-muted-foreground/70 tabular-nums">{formatSize(f.size)}</span>
+                <span className="min-w-0 flex-1 truncate font-mono" title={f.name}>
+                  {f.name}
+                </span>
+                <span className="shrink-0 text-muted-foreground tabular-nums">
+                  {formatSize(f.size)}
+                </span>
                 <IconButton
                   label={`Экспортировать ${f.name}`}
                   icon={<Download size={16} />}
@@ -117,7 +124,7 @@ export function LogsSection({
             ))}
           </ul>
         )}
-      </div>
+      </GroupBlock>
       <Dialog open={exporting !== null} title="Экспорт лога" onClose={() => setExporting(null)}>
         {exporting && <ExportForm name={exporting} onDone={() => setExporting(null)} />}
       </Dialog>

@@ -54,9 +54,16 @@ export type { DataTableSort, SortDirection } from './dataTable/model';
  * one Tab stop; the focused row is its `aria-activedescendant`. Widths, hidden
  * optional columns and the sort are remembered per `tableId`.
  *
- * Row height: `rowHeight`, else the `--table-row-height` CSS variable, else
- * the density scale's `--control-sm` (24 px compact, 28 px comfortable — it
- * follows `data-density` on <html> live), else 24 px.
+ * Row height: `rowHeight`, else the `--table-row-height` token (styles/tokens.css:
+ * a list row, `--h-md` — 32 px compact, 40 px comfortable; it follows
+ * `data-density` on <html> live), else the scale's `--control-sm`, else 24 px
+ * (jsdom). The header row is as tall as a body row.
+ *
+ * Type: body cells `text-body`, the header `text-caption` medium in the muted
+ * tone, a column's own classes on top. An `end`-aligned column is a number
+ * column: right-aligned with tabular figures, and its header lines up with it.
+ * Focus: the grid is one Tab stop; its cursor row has a 1 px outline in the
+ * focus colour, 2 px (the app's focus ring) when focus came from the keyboard.
  */
 export interface DataTableColumn<T> {
   id: string;
@@ -66,6 +73,7 @@ export interface DataTableColumn<T> {
   width: number;
   /** Narrowest the user can drag it to; 40 px by default. */
   minWidth?: number;
+  /** `end` — a number column: right-aligned, tabular figures (header too). */
   align?: 'start' | 'end' | 'center';
   /** Takes the free width until the user sizes it (one column, usually the name). */
   grow?: boolean;
@@ -141,7 +149,7 @@ export interface DataTableProps<T> {
 }
 
 const DEFAULT_ROW_HEIGHT = 24;
-/** Own override first, then the density scale's table-row height (styles/desktop.css). */
+/** The table-row token first (styles/tokens.css), then the density scale. */
 const ROW_HEIGHT_VARS = ['--table-row-height', '--control-sm'];
 const MIN_WIDTH = 40;
 const MAX_FIT = 800;
@@ -619,8 +627,9 @@ export function DataTable<T>({
       onContextMenu={handleContextMenu}
       onScroll={(e) => setFirstRow(Math.floor(e.currentTarget.scrollTop / rh))}
       className={cn(
-        'group/grid relative min-h-0 overflow-auto text-sm outline-none',
-        'data-[empty]:focus-visible:ring-2 data-[empty]:focus-visible:ring-ring/40 data-[empty]:focus-visible:ring-inset',
+        'group/grid relative min-h-0 overflow-auto text-body outline-none',
+        // An empty grid has no cursor row to show focus on: the ring goes round the grid.
+        'data-[empty]:focus-visible:ring-2 data-[empty]:focus-visible:ring-ring data-[empty]:focus-visible:ring-inset',
         resizing && 'cursor-col-resize',
         className,
       )}
@@ -629,7 +638,7 @@ export function DataTable<T>({
         <div
           role="row"
           aria-rowindex={1}
-          className="flex border-b border-border bg-card/95 text-xs font-medium text-muted-foreground backdrop-blur"
+          className="flex border-b border-border bg-card text-caption font-medium text-muted-foreground"
           style={{ height: headerHeight }}
         >
           {shown.map((c, ci) => {
@@ -731,7 +740,7 @@ export function DataTable<T>({
                   'not-aria-selected:hover:bg-muted/70',
                   'aria-selected:bg-foreground/[0.07] group-focus-within/grid:aria-selected:bg-primary/15',
                   isFocused &&
-                    'group-focus/grid:outline group-focus/grid:outline-1 group-focus/grid:-outline-offset-1 group-focus/grid:outline-primary',
+                    'group-focus/grid:outline group-focus/grid:outline-1 group-focus/grid:-outline-offset-1 group-focus/grid:outline-ring group-focus-visible/grid:outline-2 group-focus-visible/grid:-outline-offset-2',
                   extra?.className,
                 )}
                 style={{ top: i * rh, height: rh, scrollMarginTop: headerHeight }}
@@ -750,7 +759,15 @@ export function DataTable<T>({
                     )}
                     style={cellStyle(c)}
                   >
-                    <div className={cn('min-w-0 flex-1 truncate', alignText(c))}>{c.cell(row)}</div>
+                    <div
+                      className={cn(
+                        'min-w-0 flex-1 truncate',
+                        alignText(c),
+                        c.align === 'end' && 'tabular-nums',
+                      )}
+                    >
+                      {c.cell(row)}
+                    </div>
                   </div>
                 ))}
               </div>

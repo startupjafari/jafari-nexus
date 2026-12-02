@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { setOsForTesting } from './platform';
 import {
   ACTIONS,
+  actionById,
   appShortcut,
   appShortcutDef,
   chordFor,
@@ -42,10 +43,21 @@ describe('appShortcut', () => {
     expect(key('KeyD')).toEqual({ type: 'split', direction: 'row' });
     expect(key('KeyE')).toEqual({ type: 'split', direction: 'column' });
     expect(key('PageDown')).toEqual({ type: 'moveTab', delta: 1 });
-    expect(key('Digit3', { ctrlKey: false, shiftKey: false, altKey: true })).toEqual({
-      type: 'gotoTab',
-      index: 2,
-    });
+    // ADR-0020: Домой is tab 1 (Ctrl+1, Ctrl+H), session tabs 2–9 are Ctrl+2…9.
+    const ctrl = (code: string) => key(code, { shiftKey: false });
+    expect(ctrl('Digit1')).toEqual({ type: 'home' });
+    expect(ctrl('KeyH')).toEqual({ type: 'home' });
+    expect(ctrl('Digit2')).toEqual({ type: 'gotoTab', index: 0 });
+    expect(ctrl('Digit9')).toEqual({ type: 'gotoTab', index: 7 });
+    // The old Alt+digit chords are gone (Alt+digit is the shell's again).
+    expect(key('Digit3', { ctrlKey: false, shiftKey: false, altKey: true })).toBeNull();
+    expect(ctrl('KeyT')).toEqual({ type: 'connect' });
+    expect(ctrl('KeyW')).toEqual({ type: 'closeTab' });
+    expect(ctrl('KeyK')).toEqual({ type: 'focusFilter' });
+    expect(ctrl('KeyF')).toEqual({ type: 'search' });
+    expect(key('KeyS')).toEqual({ type: 'openSftp' });
+    expect(key('KeyS', { shiftKey: false, altKey: true })).toEqual({ type: 'saveWorkspace' });
+    expect(key('KeyG')).toEqual({ type: 'debugGrid' });
     expect(key('ArrowLeft', { ctrlKey: false, shiftKey: false, altKey: true })).toEqual({
       type: 'focusPane',
       dir: 'left',
@@ -112,9 +124,11 @@ describe('appShortcut', () => {
   });
 
   it('leaves shell keys alone', () => {
-    // Ctrl+C / Ctrl+W / Alt+letters belong to the shell.
+    // Ctrl+C / Alt+letters belong to the shell; Ctrl+W, Ctrl+K, Ctrl+F, Ctrl+T,
+    // Ctrl+H are the app's by default (ADR-0020, «Последствия»).
     expect(key('KeyC', { shiftKey: false })).toBeNull();
-    expect(key('KeyW', { shiftKey: false })).toBeNull();
+    for (const code of ['KeyA', 'KeyD', 'KeyE', 'KeyL', 'KeyN', 'KeyR', 'KeyU', 'KeyZ'])
+      expect(key(code, { shiftKey: false }), code).toBeNull();
     expect(key('KeyB', { ctrlKey: false, shiftKey: false, altKey: true })).toBeNull(); // Alt+B: readline
     expect(key('Digit9')).toBeNull();
     expect(key('KeyT', { altKey: true })).toBeNull();
@@ -131,7 +145,13 @@ describe('appShortcut', () => {
     expect(chordLabel('palette')).toBe('Ctrl+Shift+P');
     expect(SHORTCUT_LABELS.focusPane).toBe('Alt+стрелки');
     expect(SHORTCUT_LABELS.resizePane).toBe('Alt+Shift+стрелки');
-    expect(SHORTCUT_LABELS.gotoTab).toBe('Alt+1…9');
+    expect(SHORTCUT_LABELS.gotoTab).toBe('Ctrl+2…9');
+    expect(SHORTCUT_LABELS.home).toBe('Ctrl+H');
+    expect(SHORTCUT_LABELS.closeTab).toBe('Ctrl+W');
+    expect(SHORTCUT_LABELS.focusFilter).toBe('Ctrl+K');
+    expect(SHORTCUT_LABELS.openSftp).toBe('Ctrl+Shift+S');
+    expect(SHORTCUT_LABELS.connect).toBe('Ctrl+T');
+    expect(SHORTCUT_LABELS.saveWorkspace).toBe('Ctrl+Alt+S');
   });
 
   it('has per-OS window commands: GNOME quits with Ctrl+Shift+Q, Windows with Alt+F4', () => {
@@ -176,8 +196,13 @@ describe('appShortcut', () => {
     expect(cmd('KeyD')).toEqual({ type: 'split', direction: 'row' });
     expect(cmd('KeyD', { shiftKey: true })).toEqual({ type: 'split', direction: 'column' });
     expect(cmd('KeyF')).toEqual({ type: 'search' });
-    expect(cmd('Digit1')).toEqual({ type: 'gotoTab', index: 0 });
-    expect(cmd('Digit9')).toEqual({ type: 'gotoTab', index: 8 });
+    // ⌘1 and ⇧⌘H: Домой; ⌘2…9: session tabs (ADR-0020).
+    expect(cmd('Digit1')).toEqual({ type: 'home' });
+    expect(cmd('KeyH', { shiftKey: true })).toEqual({ type: 'home' });
+    expect(cmd('Digit2')).toEqual({ type: 'gotoTab', index: 0 });
+    expect(cmd('Digit9')).toEqual({ type: 'gotoTab', index: 7 });
+    expect(cmd('KeyK')).toEqual({ type: 'focusFilter' });
+    expect(cmd('KeyG', { shiftKey: true })).toEqual({ type: 'debugGrid' });
     expect(cmd('BracketRight', { shiftKey: true })).toEqual({ type: 'nextTab' });
     expect(cmd('BracketLeft', { shiftKey: true })).toEqual({ type: 'prevTab' });
     // Ctrl+Tab stays as a second chord.
@@ -189,11 +214,14 @@ describe('appShortcut', () => {
     expect(cmd('KeyL', { shiftKey: true })).toEqual({ type: 'snippetPicker' });
     expect(cmd('KeyB', { shiftKey: true })).toEqual({ type: 'broadcast' });
     expect(cmd('KeyR', { shiftKey: true })).toEqual({ type: 'renameTab' });
-    expect(cmd('KeyS', { shiftKey: true })).toEqual({ type: 'saveWorkspace' });
+    // ⇧⌘S is SFTP now; the workspace moved to ⌥⌘S.
+    expect(cmd('KeyS', { shiftKey: true })).toEqual({ type: 'openSftp' });
+    expect(cmd('KeyS', { altKey: true })).toEqual({ type: 'saveWorkspace' });
     expect(cmd('Digit2', { altKey: true })).toEqual({ type: 'nav', view: 'servers' });
     expect(cmd('Digit4', { altKey: true })).toEqual({ type: 'nav', view: 'history' });
-    // ⌃⌘S: Show/Hide Sidebar; ⌥⌘I: the inspector (as in Apple's apps).
-    expect(cmd('KeyS', { ctrlKey: true })).toEqual({ type: 'toggleSidebar' });
+    // ⌥⌘I: the inspector (as in Apple's apps). The sidebar is always shown
+    // (ADR-0020): ⌃⌘S does nothing of ours.
+    expect(cmd('KeyS', { ctrlKey: true })).toBeNull();
     expect(cmd('KeyI', { altKey: true })).toEqual({ type: 'toggleInspector' });
     expect(cmd('Comma')).toEqual({ type: 'settings' });
     expect(cmd('Equal')).toEqual({ type: 'fontZoom', delta: 1 });
@@ -215,7 +243,8 @@ describe('appShortcut', () => {
     expect(chordLabel('nextTab')).toBe('⇧⌘]');
     expect(SHORTCUT_LABELS.newTerminal).toBe('⌘T');
     expect(SHORTCUT_LABELS.focusPane).toBe('⌥⌘ стрелки');
-    expect(SHORTCUT_LABELS.gotoTab).toBe('⌘1…9');
+    expect(SHORTCUT_LABELS.gotoTab).toBe('⌘2…9');
+    expect(SHORTCUT_LABELS.home).toBe('⇧⌘H');
   });
 
   it('opens a new window with ⌘N, Ctrl+Shift+N elsewhere (Ctrl+N stays with the shell)', () => {
@@ -242,20 +271,55 @@ describe('appShortcut', () => {
     }
   });
 
-  it('leaves the sidebar and inspector unbound on Windows/Linux (Ctrl+Shift+B is Broadcast)', () => {
+  it('leaves the inspector unbound on Windows/Linux; the sidebar has no toggle (ADR-0020)', () => {
+    // The sidebar is always shown: its action is gone, a stored binding of it is ignored.
+    expect(actionById('toggleSidebar')).toBeUndefined();
     for (const os of ['windows', 'linux'] as const) {
       setOsForTesting(os);
-      expect(chordFor('toggleSidebar'), os).toBeNull();
       expect(chordFor('toggleInspector'), os).toBeNull();
       expect(key('KeyB')).toEqual({ type: 'broadcast' });
       // A chord of the user's own works.
-      setCustomBindings({ toggleSidebar: 'Ctrl+Alt+B' });
-      expect(key('KeyB', { shiftKey: false, altKey: true })).toEqual({ type: 'toggleSidebar' });
+      setCustomBindings({ toggleInspector: 'Ctrl+Alt+I', toggleSidebar: 'Ctrl+Alt+B' });
+      expect(key('KeyI', { shiftKey: false, altKey: true })).toEqual({ type: 'toggleInspector' });
+      expect(key('KeyB', { shiftKey: false, altKey: true })).toBeNull();
       setCustomBindings({});
     }
     setOsForTesting('macos');
-    expect(chordLabel('toggleSidebar')).toBe('⌃⌘S');
     expect(chordLabel('toggleInspector')).toBe('⌥⌘I');
+  });
+
+  it('matches the ADR-0020 hotkey table on every OS', () => {
+    // [id, Windows/Linux chords, macOS chords]: the ADR's table is authoritative.
+    const table: [string, string[], string[]][] = [
+      ['home', ['Ctrl+H', 'Ctrl+1'], ['Shift+Meta+H', 'Meta+1']],
+      ...Array.from({ length: 8 }, (_, i): [string, string[], string[]] => [
+        `gotoTab.${i + 1}`,
+        [`Ctrl+${i + 2}`],
+        [`Meta+${i + 2}`],
+      ]),
+      ['connect', ['Ctrl+T', 'Ctrl+Shift+O'], ['Meta+O']],
+      ['closeTab', ['Ctrl+W'], []],
+      ['closePane', ['Ctrl+Shift+W'], ['Meta+W']],
+      ['focusFilter', ['Ctrl+K'], ['Meta+K']],
+      ['openSftp', ['Ctrl+Shift+S'], ['Shift+Meta+S']],
+      ['search', ['Ctrl+F', 'Ctrl+Shift+F'], ['Meta+F']],
+      ['debugGrid', ['Ctrl+Shift+G'], ['Shift+Meta+G']],
+      ['saveWorkspace', ['Ctrl+Alt+S'], ['Alt+Meta+S']],
+    ];
+    for (const [id, pc, mac] of table) {
+      const a = actionById(id);
+      expect(a, id).toBeDefined();
+      expect(chordsOf(a!, {}, 'windows'), `windows: ${id}`).toEqual(pc);
+      expect(chordsOf(a!, {}, 'linux'), `linux: ${id}`).toEqual(pc);
+      expect(chordsOf(a!, {}, 'macos'), `macos: ${id}`).toEqual(mac);
+    }
+    // Rebinding gives the chord back to the terminal (and Ctrl+letter stays
+    // out of custom chords).
+    setOsForTesting('linux');
+    setCustomBindings({ closeTab: 'Ctrl+Alt+W' });
+    expect(key('KeyW', { shiftKey: false })).toBeNull();
+    expect(key('KeyW', { shiftKey: false, altKey: true })).toEqual({ type: 'closeTab' });
+    expect(validateChord('Ctrl+W')).not.toBeNull();
   });
 
   it('falls back to the OS default for a binding saved on another OS', () => {

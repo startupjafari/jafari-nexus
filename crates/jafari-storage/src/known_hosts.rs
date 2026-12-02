@@ -73,6 +73,21 @@ fn from_row(r: &Row<'_>) -> rusqlite::Result<KnownHost> {
     })
 }
 
+/// A host name or address as stored: what the profile connects to. Port 0 and
+/// names with blanks or control characters can never be a real target.
+fn validate_target(host: &str, port: u16) -> StorageResult<()> {
+    if host.is_empty()
+        || host.len() > 255
+        || host.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Err(StorageError::invalid("host", "invalid host name"));
+    }
+    if port == 0 {
+        return Err(StorageError::invalid("port", "port must be 1–65535"));
+    }
+    Ok(())
+}
+
 fn validate(key: &PresentedKey) -> StorageResult<()> {
     let ok_algo = !key.algorithm.is_empty()
         && key.algorithm.len() <= 64
@@ -83,7 +98,11 @@ fn validate(key: &PresentedKey) -> StorageResult<()> {
     if !ok_algo {
         return Err(StorageError::invalid("algorithm", "invalid key algorithm"));
     }
-    if !key.fingerprint.starts_with("SHA256:") || key.public_key.len() > 16 * 1024 {
+    if !key.fingerprint.starts_with("SHA256:")
+        || key.public_key.len() > 16 * 1024
+        // `<type> <base64>`: the key line must be of the algorithm it is filed under.
+        || key.public_key.split_once(' ').map(|(t, _)| t) != Some(key.algorithm.as_str())
+    {
         return Err(StorageError::invalid("key", "invalid host key"));
     }
     Ok(())
@@ -142,6 +161,7 @@ impl Storage {
         key: &PresentedKey,
         source: &str,
     ) -> StorageResult<KnownHost> {
+        validate_target(host, port)?;
         validate(key)?;
         if !matches!(source, "user" | "imported") {
             return Err(StorageError::invalid("source", "user | imported"));
@@ -158,12 +178,19 @@ impl Storage {
              ON CONFLICT(host, port, algorithm) DO NOTHING",
             params![id, host, port, key.algorithm, key.public_key, key.fingerprint, source, now_ms()],
         )?;
-        let conn = self.conn();
-        Ok(conn.query_row(
+        let stored = self.conn().query_row(
             "SELECT * FROM known_hosts WHERE host = ?1 AND port = ?2 AND algorithm = ?3",
             params![host, port, key.algorithm],
             from_row,
-        )?)
+        )?;
+        // Another writer stored a different key of this type in between:
+        // never report that row as "the key you trusted".
+        if stored.public_key != key.public_key {
+            return Err(StorageError::Conflict(
+                "a different key of this type is trusted for this host; delete it first".into(),
+            ));
+        }
+        Ok(stored)
     }
 
     pub fn delete_known_host(&self, id: &str) -> StorageResult<()> {
@@ -180,7 +207,8 @@ impl Storage {
     }
 
     /// Imports parsed known_hosts entries; existing (host, port, algorithm)
-    /// rows are kept. Returns (added, already present or conflicting).
+    /// rows are kept. Returns (added, already present, conflicting or
+    /// malformed) — one bad line does not stop the rest of the file.
     pub fn import_known_hosts(
         &self,
         entries: &[(String, u16, PresentedKey)],
@@ -188,7 +216,10 @@ impl Storage {
         let mut added = 0;
         let mut skipped = 0;
         for (host, port, key) in entries {
-            validate(key)?;
+            if validate_target(host, *port).is_err() || validate(key).is_err() {
+                skipped += 1;
+                continue;
+            }
             let n = self.conn().execute(
                 "INSERT INTO known_hosts (id, host, port, algorithm, public_key, fingerprint, source, added_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'imported', ?7)
@@ -306,12 +337,83 @@ mod tests {
     }
 
     #[test]
+    fn port_specific_entries_and_several_key_types_per_host() {
+        let s = Storage::open_in_memory().unwrap();
+        let ed = key("ssh-ed25519", "ED");
+        let rsa = key("ssh-rsa", "RSA");
+        let other_port = key("ssh-ed25519", "ED2222");
+        s.trust_host_key("srv", 22, &ed, "user").unwrap();
+        s.trust_host_key("srv", 22, &rsa, "user").unwrap();
+        // `[srv]:2222` is its own entry, with its own key of the same type.
+        s.trust_host_key("srv", 2222, &other_port, "user").unwrap();
+        assert_eq!(s.list_known_hosts().unwrap().len(), 3);
+        for (port, k) in [(22, &ed), (22, &rsa), (2222, &other_port)] {
+            assert_eq!(
+                s.verify_host_key("srv", port, k).unwrap(),
+                HostKeyVerdict::Trusted
+            );
+        }
+        // The key of port 22 is a *changed* key on port 2222, not a match.
+        assert!(matches!(
+            s.verify_host_key("srv", 2222, &ed).unwrap(),
+            HostKeyVerdict::Changed { .. }
+        ));
+
+        // Removing one key type leaves the others; the removed type is then
+        // "another algorithm" (warned), never silently trusted.
+        let rsa_id = s
+            .list_known_hosts()
+            .unwrap()
+            .into_iter()
+            .find(|k| k.algorithm == "ssh-rsa")
+            .unwrap()
+            .id;
+        s.delete_known_host(&rsa_id).unwrap();
+        assert_eq!(
+            s.verify_host_key("srv", 22, &ed).unwrap(),
+            HostKeyVerdict::Trusted
+        );
+        assert_eq!(
+            s.verify_host_key("srv", 22, &rsa).unwrap(),
+            HostKeyVerdict::UnknownAlgorithm {
+                known_fingerprints: vec!["SHA256:ED".into()]
+            }
+        );
+        assert!(matches!(
+            s.delete_known_host(&rsa_id),
+            Err(StorageError::NotFound { .. })
+        ));
+    }
+
+    #[test]
+    fn rejects_bad_targets() {
+        let s = Storage::open_in_memory().unwrap();
+        let ed = key("ssh-ed25519", "ED");
+        for (host, port) in [("", 22), ("a b", 22), ("a\nb", 22), ("srv", 0)] {
+            assert!(
+                s.trust_host_key(host, port, &ed, "user").is_err(),
+                "{host:?}:{port}"
+            );
+            assert_eq!(
+                s.import_known_hosts(&[(host.into(), port, ed.clone())])
+                    .unwrap(),
+                (0, 1)
+            );
+        }
+        assert!(s.list_known_hosts().unwrap().is_empty());
+    }
+
+    #[test]
     fn rejects_malformed_keys() {
         let s = Storage::open_in_memory().unwrap();
         let mut bad = key("ssh-ed25519", "X");
         bad.fingerprint = "MD5:aa".into();
         assert!(s.trust_host_key("h", 22, &bad, "user").is_err());
         let bad = key("ssh ed25519; drop", "X");
+        assert!(s.trust_host_key("h", 22, &bad, "user").is_err());
+        // A key line of another type filed under ed25519.
+        let mut bad = key("ssh-ed25519", "X");
+        bad.public_key = "ssh-rsa X".into();
         assert!(s.trust_host_key("h", 22, &bad, "user").is_err());
     }
 }

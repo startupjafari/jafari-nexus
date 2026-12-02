@@ -13,6 +13,50 @@ import { toast } from '../../stores/toasts';
 
 const isLoopback = (h: string) => h === 'localhost' || h === '::1' || /^127\./.test(h);
 
+const isInt = (n: number, min: number, max: number) => Number.isInteger(n) && n >= min && n <= max;
+const badHost = (h: string) => !h.trim() || /\s/.test(h.trim()) || h.trim().startsWith('-');
+
+/**
+ * The core's checks, in Russian and before the round trip (a port above
+ * 65535 would not even reach it: the IPC layer rejects the number).
+ */
+export function validateTunnel(v: TunnelInput): { field: string; text: string } | null {
+  if (!v.name.trim()) return { field: 'name', text: 'Укажите название.' };
+  if (!v.profileId) return { field: 'profileId', text: 'Выберите SSH-сервер.' };
+  const bind = bindError(v);
+  if (bind) return bind;
+  if (v.kind !== 'dynamic') {
+    if (badHost(v.targetHost))
+      return { field: 'targetHost', text: 'Укажите адрес цели, например 127.0.0.1.' };
+    if (!isInt(v.targetPort, 1, 65535))
+      return { field: 'targetPort', text: 'Порт — целое число от 1 до 65535.' };
+  }
+  return null;
+}
+
+/** What is wrong with the listening address, if anything. */
+function bindError(v: TunnelInput): { field: string; text: string } | null {
+  if (badHost(v.bindHost))
+    return { field: 'bindHost', text: 'Адрес без пробелов, например 127.0.0.1.' };
+  if (!isInt(v.bindPort, v.kind === 'remote' ? 0 : 1, 65535))
+    return {
+      field: 'bindPort',
+      text:
+        v.kind === 'remote'
+          ? 'Порт — от 0 (выберет сервер) до 65535.'
+          : 'Порт — целое число от 1 до 65535.',
+    };
+  return null;
+}
+
+/** Ports below 1024 need extra rights to listen on (root on the server for `remote`). */
+export function privilegedPortHint(kind: TunnelType, port: number): string | null {
+  if (!(port > 0 && port < 1024)) return null;
+  return kind === 'remote'
+    ? 'Порт ниже 1024 сервер откроет только для root'
+    : 'Порт ниже 1024 в Linux и macOS требует прав администратора';
+}
+
 /** Create or edit a tunnel (opened through `editTunnel`, features/connections/editors). */
 export function TunnelDialog({
   open,
@@ -56,6 +100,8 @@ function TunnelForm({ initial, onDone }: { initial: TunnelProfile | null; onDone
   const set = <K extends keyof TunnelInput>(k: K, val: TunnelInput[K]) => {
     setV((o) => ({ ...o, [k]: val }));
     if (k === 'bindPort' || k === 'bindHost') setPortFree(null);
+    // An edited field drops its own error (the others stay).
+    setError((old) => (old?.field === k ? null : old));
   };
   const fieldError = (f: string) => (error?.field === f ? error.text : null);
   const localListen = v.kind !== 'remote';
@@ -66,6 +112,11 @@ function TunnelForm({ initial, onDone }: { initial: TunnelProfile | null; onDone
       className="grid grid-cols-6 gap-x-3 gap-y-3"
       onSubmit={async (e) => {
         e.preventDefault();
+        const invalid = validateTunnel(v);
+        if (invalid) {
+          setError(invalid);
+          return;
+        }
         setError(null);
         try {
           if (initial) await api.tunnelUpdate(initial.id, v);
@@ -142,13 +193,14 @@ function TunnelForm({ initial, onDone }: { initial: TunnelProfile | null; onDone
         <Field
           label="Порт"
           hint={
-            v.kind === 'remote'
+            privilegedPortHint(v.kind, v.bindPort) ??
+            (v.kind === 'remote'
               ? '0 — выберет сервер'
               : portFree === null
                 ? undefined
                 : portFree
                   ? 'свободен'
-                  : 'занят'
+                  : 'занят')
           }
           error={fieldError('bindPort')}
         >
@@ -165,8 +217,14 @@ function TunnelForm({ initial, onDone }: { initial: TunnelProfile | null; onDone
                 <Button
                   size="sm"
                   onClick={async () => {
+                    // Shown for local listeners only: port 0 is refused here too.
+                    const invalid = bindError(v);
+                    if (invalid) {
+                      setError(invalid);
+                      return;
+                    }
                     try {
-                      setPortFree(await api.tunnelCheckPort(v.bindHost, v.bindPort));
+                      setPortFree(await api.tunnelCheckPort(v.bindHost.trim(), v.bindPort));
                     } catch (e) {
                       toast.error(describeError(e));
                     }

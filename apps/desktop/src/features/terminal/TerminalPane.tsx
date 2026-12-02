@@ -1,9 +1,12 @@
 import { useEffect, useRef } from 'react';
 
-import { api } from '../../ipc/api';
 import { getTerm, mountTerm, unmountTerm } from './registry';
 
-/** Hosts one session's xterm instance and keeps the PTY size in sync. */
+/**
+ * Hosts one session's xterm instance. Every size change of the pane (window,
+ * sidebar, splitter, banner, a hidden tab or view shown again) refits the grid;
+ * the PTY follows once the size settles (`fit.ts`).
+ */
 export function TerminalPane({ sessionId, focused }: { sessionId: string; focused: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
 
@@ -12,27 +15,14 @@ export function TerminalPane({ sessionId, focused }: { sessionId: string; focuse
     const handle = getTerm(sessionId);
     if (!container || !handle) return;
     mountTerm(handle, container);
-
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let last = '';
-    const sync = () => {
-      const size = handle.fit();
-      if (!size) return;
-      const key = `${size.cols}x${size.rows}`;
-      if (key === last) return;
-      last = key;
-      // Debounced: a window drag fires dozens of resize events.
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        api.sessionResize(sessionId, size.cols, size.rows).catch(() => {});
-      }, 60);
-    };
-    sync();
-    const observer = new ResizeObserver(sync);
+    handle.fit();
+    // Also fires once right after `observe` — and on 0×0 while hidden, which
+    // `fit` ignores.
+    const observer = new ResizeObserver(() => handle.fit());
     observer.observe(container);
     return () => {
       observer.disconnect();
-      clearTimeout(timer);
+      // A PTY resize still pending goes out: the size was right while shown.
       unmountTerm(handle);
     };
   }, [sessionId]);

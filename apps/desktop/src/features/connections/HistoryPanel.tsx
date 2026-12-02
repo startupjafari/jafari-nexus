@@ -122,7 +122,6 @@ function historyColumns(now: number, known: ReadonlySet<string>): DataTableColum
             size="sm"
             // Enter and double-click do the same; the grid stays one Tab stop.
             tabIndex={-1}
-            className="rounded-md"
             disabled={!exists}
             title={exists ? undefined : 'Профиль удалён'}
             onClick={() => connectProfile(h.profileId!)}
@@ -193,7 +192,7 @@ export function HistoryPanel() {
             description="Здесь появятся подключения: к чему, когда и чем закончилось."
           />
         ) : (
-          <div className="flex min-h-0 flex-col overflow-hidden rounded-lg bg-card ring-1 ring-foreground/10">
+          <div className="flex min-h-0 flex-col overflow-hidden rounded-lg bg-card ring-1 ring-border">
             <DataTable
               label="История подключений"
               tableId="history"

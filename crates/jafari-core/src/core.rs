@@ -283,10 +283,26 @@ impl Core {
     pub async fn delete_profile(&self, id: String) -> CoreResult<()> {
         let key = crate::session::secret_key_for(&id);
         let secrets = self.secrets.clone();
+        // Its tunnels go with it (ON DELETE CASCADE): stop the running ones
+        // first, or they would keep their port and SSH connection unseen.
+        let pid = id.clone();
+        let tunnels: Vec<String> = self
+            .db(move |s| s.list_tunnels())
+            .await?
+            .into_iter()
+            .filter(|t| t.profile_id == pid)
+            .map(|t| t.id)
+            .collect();
+        for t in &tunnels {
+            self.tunnels.stop(t).await?;
+        }
         self.db(move |s| s.delete_profile(&id)).await?;
         // Best effort: a locked vault keeps the orphan entry until unlocked.
         let _ = tokio::task::spawn_blocking(move || secrets.delete(&key)).await;
         self.events.publish(CoreEvent::ProfilesChanged);
+        if !tunnels.is_empty() {
+            self.events.publish(CoreEvent::TunnelsChanged);
+        }
         Ok(())
     }
 
@@ -618,7 +634,9 @@ impl Core {
                 format!("cannot read {}: {e}", path.display()),
             )
         })?;
-        let hosts = crate::sshconfig::parse(&text, home.as_deref());
+        let mut hosts = crate::sshconfig::parse(&text, home.as_deref());
+        // Bastions first, so a `ProxyJump` alias defined later still links.
+        hosts.sort_by_key(|h| h.proxy_jump.is_some());
         let me = std::env::var("USER")
             .or_else(|_| std::env::var("USERNAME"))
             .ok()
@@ -650,6 +668,15 @@ impl Core {
                     }
                     if let Some(jump) = h.proxy_jump {
                         input.notes = format!("ProxyJump {jump} (из ~/.ssh/config)");
+                        // One alias naming a direct profile becomes its jump
+                        // host; `user@host:port` or a chain stays a note.
+                        input.jump_profile_id = known
+                            .iter()
+                            .find(|p| {
+                                p.name.eq_ignore_ascii_case(&jump) && p.jump_profile_id.is_none()
+                            })
+                            .filter(|_| !jump.contains([',', '@', ':']))
+                            .map(|p| p.id.clone());
                     }
                     match s.create_profile(input) {
                         Ok(p) => {

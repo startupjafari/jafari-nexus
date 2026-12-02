@@ -27,6 +27,7 @@ import {
   tunnelsMenu,
 } from './commands';
 import { editTunnel } from './editors';
+import { privilegedPortHint } from './TunnelDialog';
 
 export const KIND_LABEL: Record<TunnelType, string> = {
   local: 'Local (L)',
@@ -49,6 +50,15 @@ export function describeTunnel(t: TunnelProfile): string {
   if (t.kind === 'remote')
     return `сервер ${bind} → ${t.targetHost}:${t.targetPort} (на этом компьютере)`;
   return `SOCKS5 на ${bind}`;
+}
+
+/** A tunnel's last error for people, with the usual way out of a refused low port. */
+export function describeTunnelError(t: TunnelProfile, error: NonNullable<TunnelStatus['error']>) {
+  const text = describeError(error);
+  const hint = privilegedPortHint(t.kind, t.bindPort);
+  if (error.code === 'tunnel.bind_failed' && hint)
+    return `${text}. ${hint} — выберите порт от 1024.`;
+  return text;
 }
 
 const tunnelId = (t: TunnelProfile) => t.id;
@@ -105,7 +115,7 @@ function tunnelColumns(
       sortValue: (t) => TUNNEL_STATE[stateOf(statuses, t.id)].label,
       cellTitle: (t) => {
         const st = statuses[t.id];
-        return st?.state === 'error' && st.error ? describeError(st.error) : undefined;
+        return st?.state === 'error' && st.error ? describeTunnelError(t, st.error) : undefined;
       },
       cell: (t) => {
         const st = statuses[t.id];
@@ -192,7 +202,7 @@ export function TunnelsView() {
           />
         ) : (
           <>
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg bg-card ring-1 ring-foreground/10">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg bg-card ring-1 ring-border">
               <DataTable
                 label="Туннели"
                 tableId="tunnels"
@@ -235,7 +245,7 @@ function TunnelDetails({
   return (
     <section
       aria-label={`Туннель «${t.name}»`}
-      className="flex shrink-0 flex-col gap-2 rounded-lg bg-card px-3 py-2 ring-1 ring-foreground/10"
+      className="flex shrink-0 flex-col gap-2 rounded-lg bg-card px-3 py-2 ring-1 ring-border"
     >
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1">
@@ -284,7 +294,7 @@ function TunnelDetails({
       )}
       {state === 'error' && st?.error && (
         <p role="alert" className="rounded-md bg-destructive/10 p-2 text-xs text-destructive">
-          {describeError(st.error)}
+          {describeTunnelError(t, st.error)}
         </p>
       )}
     </section>

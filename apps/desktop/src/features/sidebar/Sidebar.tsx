@@ -205,7 +205,9 @@ export function Sidebar({ chrome }: { chrome?: SidebarChrome }) {
   const sessionStates = useServerSessionStates();
   const [filter, setFilter] = useState('');
   const [closed, setClosed] = useState(readClosed);
-  const [selected, setSelected] = useState<string | null>(null);
+  // A row picked in the tree, with the place the main area showed right after
+  // the pick: it stays lit only while the main area stays there.
+  const [pick, setPick] = useState<{ key: string; at: string | null } | null>(null);
   const treeBox = useRef<HTMLDivElement>(null);
   const filterField = useRef<HTMLInputElement>(null);
   // Where Ctrl+K came from: Esc in the filter goes back there.
@@ -295,8 +297,14 @@ export function Sidebar({ chrome }: { chrome?: SidebarChrome }) {
       return next;
     });
 
-  const select = (row: SidebarRow, how: SelectHow) => {
-    setSelected(row.key);
+  /** What the main area shows, as a row key (null while filtering). */
+  const here = () => {
+    const ui = useUi.getState();
+    return filter ? null : currentKey(ui.view, ui.serversScope);
+  };
+
+  /** What picking a row does in the main area. */
+  const follow = (row: SidebarRow, how: SelectHow) => {
     const p = rowProfile(row);
     if (p) return pickServer(p.id);
     if (row.node.kind === 'tunnel') return useUi.getState().selectTunnel(row.node.tunnel.id);
@@ -307,6 +315,12 @@ export function Sidebar({ chrome }: { chrome?: SidebarChrome }) {
     // Arrows only follow within the view already shown (a group's servers
     // while the servers are listed); a click goes there.
     if (how === 'click' || to.view === useUi.getState().view) go(to);
+  };
+
+  const select = (row: SidebarRow, how: SelectHow) => {
+    follow(row, how);
+    // After the move it made: a click on a group shows the group, and so on.
+    setPick({ key: row.key, at: here() });
   };
 
   const activate = (row: SidebarRow) => {
@@ -443,6 +457,11 @@ export function Sidebar({ chrome }: { chrome?: SidebarChrome }) {
     }
   };
 
+  const current = filter ? null : currentKey(view, scope);
+  // The main area went somewhere else (a tab, a hotkey, the last tab closed):
+  // the highlight follows it, an older pick in the tree does not stay lit.
+  const selected = pick && pick.at === current ? pick.key : null;
+
   const filterChord = chordFor('focusFilter');
   const settingsChord = chordText('settings');
 
@@ -504,7 +523,8 @@ export function Sidebar({ chrome }: { chrome?: SidebarChrome }) {
           label="Серверы и туннели"
           rows={rows}
           selected={selected}
-          current={filter ? null : currentKey(view, scope)}
+          current={current}
+          onLeave={() => setPick(null)}
           onSelect={select}
           onActivate={activate}
           onToggle={toggle}

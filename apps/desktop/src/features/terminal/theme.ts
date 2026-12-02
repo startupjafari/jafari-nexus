@@ -50,6 +50,15 @@ export const TERMINAL_THEMES: Record<'dark' | 'light', ITheme> = {
   },
 };
 
+/**
+ * Floor for the contrast of text against its background (WCAG ratio). The
+ * palettes keep their colours; xterm only adjusts text that would be near
+ * invisible — `white`/`brightWhite` (also bold white, drawn bright) on the
+ * light background, `black` on the dark one. Block and box-drawing glyphs
+ * (half-block images, powerline) are left as they are.
+ */
+export const TERMINAL_MIN_CONTRAST = 3;
+
 /** Line height of terminal text (a multiple of the font size). */
 export const TERMINAL_LINE_HEIGHT = 1.3;
 

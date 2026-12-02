@@ -43,10 +43,19 @@ export function HomeView() {
   );
 }
 
-/** Four equal cards; 2×2 when the page is narrower than 720 px. */
+/**
+ * Four equal cards; 2×2 when the page is narrower than 720 px. The numbers
+ * are `useFleetSummary` — the status bar's «N онлайн · N сессий · N туннелей».
+ */
 function Kpis() {
-  const { servers, online, sessions, tunnels, tunnelsTotal } = useFleetSummary();
-  const groups = useGroups((s) => s.groups.length);
+  const { servers, online, sessions, ssh, local, tunnels, tunnelsTotal } = useFleetSummary();
+  const profiles = useProfiles((s) => s.profiles);
+  const groups = useGroups((s) => s.groups);
+  // Groups that hold at least one server: an empty group is not where servers are.
+  const used = new Set(groups.map((g) => g.id));
+  const inGroups = new Set(
+    profiles.flatMap((p) => (p.groupId && used.has(p.groupId) ? [p.groupId] : [])),
+  ).size;
   return (
     <>
       <Kpi
@@ -54,7 +63,9 @@ function Kpis() {
         label="Серверы"
         value={servers}
         caption={
-          groups > 0 ? `в ${groups} ${plural(groups, 'группе', 'группах', 'группах')}` : 'без групп'
+          inGroups > 0
+            ? `в ${inGroups} ${plural(inGroups, 'группе', 'группах', 'группах')}`
+            : 'без групп'
         }
       />
       <Kpi
@@ -67,12 +78,12 @@ function Kpis() {
         icon={<SquareTerminal size={16} />}
         label="Активные сессии"
         value={sessions}
-        caption="SSH и локальные"
+        caption={`${ssh} SSH · ${local} ${plural(local, 'локальная', 'локальные', 'локальных')}`}
       />
       <Kpi
         icon={<Cable size={16} />}
         label="Туннели"
-        value={`${tunnels} / ${tunnelsTotal}`}
+        value={tunnelsTotal > 0 ? `${tunnels} / ${tunnelsTotal}` : 0}
         caption={tunnelsTotal > 0 ? 'запущено / всего' : 'не настроены'}
       />
     </>
@@ -102,7 +113,7 @@ function Kpi({
         </span>
         {label}
       </span>
-      <span className="text-3xl leading-10 font-semibold tabular-nums">{value}</span>
+      <span className="text-display tabular-nums">{value}</span>
       <span className="text-xs text-muted-foreground">{caption}</span>
     </Card>
   );
@@ -113,7 +124,7 @@ function NoServers() {
   const [importing, setImporting] = useState(false);
   return (
     <EmptyState
-      icon={<Server size={16} />}
+      icon={<Server size={24} />}
       title="Серверов пока нет"
       description="Добавьте сервер вручную или импортируйте хосты из ~/.ssh/config."
       action={

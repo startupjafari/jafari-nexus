@@ -1,6 +1,6 @@
 # Test Strategy — Jafari Terminal
 
-- Версия: 0.1 (Phase 0, 2026-11-30)
+- Версия: 0.2 (релиз v0.1.0: UI e2e, 2026-12-02; первая — Phase 0, 2026-11-30)
 
 ## 1. Принципы
 
@@ -23,7 +23,7 @@
 | Unit (Rust) | `cargo test` (по возможности `cargo nextest`), `proptest` для парсеров и санитайзеров | логика crates без внешних систем | все ОС в CI |
 | Integration (Rust) | реальный OpenSSH в Docker; in-process сервер `russh::server` там, где Docker недоступен | SSH/SFTP/туннели/host keys/reconnect | Linux CI (Docker); Windows/macOS — in-process сервер |
 | Unit/component (UI) | Vitest 5 + Testing Library; IPC мокается через `@tauri-apps/api/mocks` (`mockIPC`) | компоненты, сторы Zustand, обработка ошибок | все ОС |
-| UI E2E (быстрые) | Playwright против Vite dev-сервера с замоканным IPC; движки Chromium и WebKit | сценарии UI, горячие клавиши, Command Palette | Linux CI |
+| UI E2E (быстрые) | Playwright против Vite dev-сервера с замоканным IPC (§3.3); Chromium | сценарии UI, горячие клавиши, Command Palette | локально (в CI пока не подключён) |
 | App E2E (реальные) | WebDriver через `tauri-driver` (Linux — WebKitWebDriver, Windows — msedgedriver) | приложение целиком: окно, IPC, реальный Core | Linux и Windows CI; **macOS — ручной чек-лист** (нет WebDriver для WKWebView) |
 | Контракт IPC | сверка сгенерированных `ts-rs` типов (`git diff --exit-code`), список команд vs TS-обёртки | дрейф Rust ↔ TS | CI |
 | Производительность | собственные стенды + `criterion` для микро-бенчмарков | §6 спецификации | ручной запуск по методике, результаты в `docs/testing/benchmarks/` |
@@ -57,6 +57,41 @@ GitHub-раннеры macOS не дают Docker, Windows — только Windo
 (тот же crate, Apache-2.0), а полный набор против OpenSSH — на Linux. PTY-тесты
 (PowerShell, CMD, bash, zsh) — на соответствующих раннерах.
 
+### 3.3 UI e2e: Playwright с поддельным ядром (v0.1.0)
+
+Настоящий фронтенд на Vite dev-сервере (`apps/desktop/e2e/vite.config.ts`, порт 5199,
+`E2E_PORT` меняет), Rust-ядро в странице заменено тем же поддельным ядром, что и в
+unit-тестах (`src/test/fakeCore.ts`): `e2e/support/app.ts` вставляет
+`src/test/e2eBoot.ts` в `index.html` перед `main.tsx`. Окно Tauri не запускается, сети и
+SSH нет. `?window=settings` открывает окно настроек; настройки поддельного ядра
+переживают перезагрузку (localStorage); результаты IPC проходят через JSON, как в
+настоящем IPC. Браузер — Desktop Chrome, страница видит Windows (меню рисуются в
+странице, ADR-0020 §6). Тест падает при любой необработанной ошибке страницы.
+
+```sh
+# smoke (≈10 тестов, 15–30 с); один раз, если браузера нет: … exec playwright install chromium
+pnpm --filter @jafari-terminal/desktop e2e
+# скриншоты (Домой, Все серверы, Настройки → Вид; светлая и тёмная), по желанию:
+E2E_VISUAL=1 pnpm --filter @jafari-terminal/desktop e2e --project=visual --update-snapshots  # записать эталоны
+E2E_VISUAL=1 pnpm --filter @jafari-terminal/desktop e2e --project=visual                     # сравнить
+```
+
+Smoke покрывает: запуск в «Домой» (закреплённая вкладка, пустое состояние); переходы
+Серверы/Туннели/Терминалы/Домой (Ctrl+H, Ctrl+Shift+3) и открытие окна настроек; создание
+сервера в диалоге и его появление в списках; палитру (Ctrl+Shift+P → команда); импорт
+`~/.ssh/config` (повтор ничего не удваивает); быстрое подключение (сохранённый сервер →
+SSH-вкладка, новый адрес → заполненная форма); локальный терминал (Ctrl+Shift+T, ввод
+доходит до `session_write`, Ctrl+1/Ctrl+2, Ctrl+W); меню вкладки в странице; смену темы и
+сохранение настроек между перезапусками окна.
+
+Эталоны скриншотов зависят от машины (шрифты, растеризация), поэтому не хранятся в git:
+`apps/desktop/node_modules/.cache/jafari-visual/`. Записывать их на сборке, которой
+доверяем, сравнивать после изменения; допуск — 1 % пикселей.
+
+Не покрыто e2e (нужно настоящее ядро или ручная проверка): SSH/SFTP/туннели по сети,
+диалог host key, хранилище секретов, несколько окон, нативные меню macOS/Linux, строка
+статуса с метриками живой сессии.
+
 ## 4. CI-матрица (вводится в Phase 1)
 
 | Job | ubuntu-24.04 | windows-latest | macos-latest |
@@ -65,7 +100,7 @@ GitHub-раннеры macOS не дают Docker, Windows — только Windo
 | `cargo test` | ✔ | ✔ | ✔ |
 | `cargo deny check` (+ еженедельно по расписанию) | ✔ | — | — |
 | `pnpm lint`, `typecheck`, `vitest` | ✔ | ✔ | ✔ |
-| Playwright (mock IPC) | ✔ | — | — |
+| Playwright (mock IPC) — пока только локально, §3.3 | (✔) | — | — |
 | Интеграция SSH (Docker OpenSSH) | ✔ | — | — |
 | Интеграция SSH (in-process сервер) | ✔ | ✔ | ✔ |
 | `tauri build` (debug на PR, release по расписанию) | ✔ | ✔ | ✔ |

@@ -28,7 +28,7 @@ export function LogConfirm() {
         />
       }
     >
-      <div className="flex flex-col gap-2 text-[13px]">
+      <div className="flex flex-col gap-2 text-sm">
         <p>
           В файл пишется всё, что сессия <b>выводит</b> на экран.
         </p>

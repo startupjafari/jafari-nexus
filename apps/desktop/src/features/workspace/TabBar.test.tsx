@@ -18,6 +18,7 @@ import {
   shownMenus,
 } from '../../test/nativeMenu';
 import { useFiles } from '../../stores/files';
+import { TooltipProvider } from '../../shared/ui/tooltip';
 import type { LayoutState, Pane, SftpTab, TerminalTab } from './layout';
 import { TabBar } from './TabBar';
 
@@ -94,7 +95,8 @@ function setup() {
   });
   useProfiles.setState({ profiles: [{ id: 'p1', name: 'web' } as never] });
   useUi.setState({ view: 'terminals' });
-  render(<TabBar />);
+  // AppShell mounts the one TooltipProvider; the tabs' tooltips need it.
+  render(<TabBar />, { wrapper: TooltipProvider });
 }
 
 const tabEl = (name: string) => screen.getByRole('tab', { name });

@@ -356,9 +356,10 @@ pub fn scrub(text: &str) -> String {
             j += 1;
         }
         out.push_str(&text[i..j]);
-        // Separator: quotes, spaces, then `=` or `:`.
+        // Separator: quotes (also escaped ones, as in JSON inside a JSON
+        // string: `\"password\":\"…\"`), spaces, then `=` or `:`.
         let mut k = j;
-        while k < bytes.len() && matches!(bytes[k], b'"' | b'\'' | b' ' | b'\t') {
+        while k < bytes.len() && matches!(bytes[k], b'"' | b'\'' | b'\\' | b' ' | b'\t') {
             k += 1;
         }
         if k >= bytes.len() || !matches!(bytes[k], b'=' | b':') {
@@ -384,6 +385,12 @@ pub fn scrub(text: &str) -> String {
                 k += wrapper.len();
             }
         }
+        let is_quote = |b: Option<&u8>| matches!(b, Some(b'"' | b'\''));
+        // `\"value\"`: the value's quotes are themselves escaped.
+        let escaped = bytes.get(k) == Some(&b'\\') && is_quote(bytes.get(k + 1));
+        if escaped {
+            k += 1;
+        }
         let quote = bytes.get(k).copied().filter(|b| *b == b'"' || *b == b'\'');
         if quote.is_some() {
             k += 1;
@@ -392,12 +399,27 @@ pub fn scrub(text: &str) -> String {
         let mut end = k;
         while end < bytes.len() {
             let b = bytes[end];
-            let stop = match quote {
-                Some(q) => b == q || b == b'\n',
-                None => b.is_ascii_whitespace() || matches!(b, b',' | b'}' | b')' | b';' | b'&'),
-            };
-            if stop {
-                break;
+            match quote {
+                // Ends at `\"`; nothing inside is skipped as an escape.
+                Some(q) if escaped => {
+                    if b == b'\n' || (b == b'\\' && bytes.get(end + 1) == Some(&q)) {
+                        break;
+                    }
+                }
+                Some(q) => {
+                    if b == q || b == b'\n' {
+                        break;
+                    }
+                    // An escaped quote inside the value does not end it.
+                    if b == b'\\' && end + 1 < bytes.len() && bytes[end + 1] != b'\n' {
+                        end += 1;
+                    }
+                }
+                None => {
+                    if b.is_ascii_whitespace() || matches!(b, b',' | b'}' | b')' | b';' | b'&') {
+                        break;
+                    }
+                }
             }
             end += 1;
         }
@@ -559,6 +581,12 @@ mod tests {
                 "jump_passphrase: Some(\"x\")",
                 "jump_passphrase: Some(\"***\")",
             ),
+            // JSON inside a JSON string (a logged request body).
+            (
+                r#"{"body":"{\"password\":\"Hunter 2\",\"user\":\"u\"}"}"#,
+                r#"{"body":"{\"password\":\"***\",\"user\":\"u\"}"}"#,
+            ),
+            (r#""password": "Hun\"ter2", x"#, r#""password": "***", x"#),
         ];
         for (input, want) in cases {
             let got = scrub(input);

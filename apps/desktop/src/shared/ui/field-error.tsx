@@ -68,7 +68,7 @@ export function FieldError({
       role="alert"
       data-field-error=""
       title={overflow > 0 && typeof children === 'string' ? children : undefined}
-      className={cn('min-w-0 overflow-hidden text-xs leading-tight text-destructive', className)}
+      className={cn('min-w-0 overflow-hidden text-caption text-destructive', className)}
     >
       <span
         ref={text}

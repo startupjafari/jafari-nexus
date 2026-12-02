@@ -75,6 +75,18 @@ export function describeError(e: unknown): string {
       return `ssh-agent недоступен: ${err.message}`;
     case 'ssh.disconnected':
       return 'Соединение потеряно.';
+    case 'ssh.key_unreadable':
+      return `Не удалось прочитать закрытый ключ: ${err.message.replace(/^cannot read private key /, '')}`;
+    case 'ssh.channel_failed':
+      return `Сервер отказал в открытии SSH-канала: ${err.message.replace(/^SSH channel refused: /, '')}`;
+    case 'ssh.protocol':
+      return 'Ошибка протокола SSH. Подробности — в журнале приложения.';
+    case 'ssh_config.unreadable':
+      return 'Не удалось прочитать ~/.ssh/config.';
+    case 'pty.shell_not_found':
+      return 'Оболочка не найдена в системе.';
+    case 'pty.spawn_failed':
+      return 'Не удалось запустить оболочку. Подробности — в журнале приложения.';
     case 'sftp.not_found':
       return 'Файл или каталог не найден.';
     case 'sftp.permission_denied':
@@ -87,10 +99,16 @@ export function describeError(e: unknown): string {
       return 'SFTP-соединение потеряно.';
     case 'sftp.not_connected':
       return 'SSH-сессия не подключена.';
+    case 'sftp.not_empty':
+      return 'Каталог не пуст.';
+    case 'sftp.failure':
+      return `Ошибка SFTP: ${err.message}`;
     case 'tunnel.port_in_use':
       return `Порт занят: ${err.message.replace(/^port /, '').replace(/ is already in use$/, '')}`;
     case 'tunnel.bind_failed':
       return `Не удалось открыть порт: ${err.message}`;
+    case 'tunnel.socks':
+      return `Ошибка SOCKS-прокси: ${err.message.replace(/^SOCKS: /, '')}`;
     case 'tunnel.reconnect_failed':
       return 'Туннель не смог переподключиться к серверу.';
     case 'secrets.vault_locked':
